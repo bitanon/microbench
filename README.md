@@ -35,35 +35,29 @@ text or JSON, all from a benchmark that reads like a test.
 
 ## 📦 Install
 
-Benchmarks are a development tool, so add it as a dev dependency:
+Add `microbench` as a development dependency.
 
-```yaml
-dev_dependencies:
-  microbench: ^0.3.1
+```sh
+dart pub add dev:microbench
 ```
-
-or run `dart pub add dev:microbench`. Pick the import that fits:
-
-```dart
-import 'package:microbench/microbench.dart'; // the core: compare, matrix, tables
-import 'package:microbench/suite.dart'; // core + benchmark(), group()
-import 'package:microbench/io.dart'; // core + reports and runners (VM only)
-```
-
-Full API reference:
-[microbench library](https://pub.dev/documentation/microbench/latest/).
 
 ## ⚡ Quickstart
 
-New to benchmarking? [Your first benchmark](guides/getting-started.md)
-walks through this step by step. Put this in
-`benchmark/string_benchmark.dart`:
+Save this comparison as `benchmark/string_benchmark.dart`. Each variant
+returns the string it builds so the harness can consume the result.
 
 ```dart
 import 'package:microbench/suite.dart';
 
 void main() {
   group('Repeat one char, 1000 times', () {
+    benchmark('+ operator', () {
+      var s = '';
+      for (var i = 0; i < 1000; i++) {
+        s += 'x';
+      }
+      return s;
+    });
     benchmark('StringBuffer', () {
       final sb = StringBuffer();
       for (var i = 0; i < 1000; i++) {
@@ -76,19 +70,18 @@ void main() {
 }
 ```
 
-Return the result of the work from each benchmark, so the compiler cannot
-remove the work. Then run it:
+Run a quick comparison from the project root.
 
 ```sh
-dart run microbench benchmark/string_benchmark.dart -- --quick
+dart run microbench --quick
 ```
 
-This compiles the file to native code and runs it; options go after `--`.
-`dart run microbench -- --quick` runs every `*_benchmark.dart` under
-`benchmark/`.
+The runner discovers `*_benchmark.dart` files under `benchmark/` and compiles
+them to native executables. To run just this file, add
+`benchmark/string_benchmark.dart` to the command.
 
-The first benchmark of a group is the baseline the others are compared
-with. Here is [example/example.dart](example/example.dart) on one machine:
+The first row is the baseline. In this example, the ratios show how much
+faster each variant ran than `+ operator` on one machine.
 
 ```text
 Repeat one char, 1000 times  Rate
@@ -100,6 +93,20 @@ Repeat one char, 1000 times  Rate
 `benchmark` also takes `size` (units processed per run, to show
 throughput), and `setup` and `teardown` callbacks that run outside the
 timed part. Nested groups join their names.
+
+For a walkthrough of setup, timing, and the output, see
+[Your first benchmark](guides/getting-started.md).
+
+### Library imports
+
+```dart
+import 'package:microbench/microbench.dart'; // the core: compare, matrix, tables
+import 'package:microbench/suite.dart'; // core + benchmark(), group()
+import 'package:microbench/io.dart'; // core + reports and runners (VM only)
+```
+
+Full API reference:
+[microbench library](https://pub.dev/documentation/microbench/latest/).
 
 ### 🤝 One call: `compare`
 
@@ -153,7 +160,7 @@ operations per second.
 ## 🖥️ Command-line options
 
 Every `benchmark`, `compare`, `matrix` and `runComparison` picks up these
-options. Pass them after `--` to `dart run microbench`. To pass them to
+options. Pass them directly to `dart run microbench`. Use `--` to forward custom program arguments. To pass them to
 `dart run <file>` directly, hand `main`'s arguments over with
 `runSuite(args, body)` (or its twin `runMain`, from
 `package:microbench/microbench.dart`): Dart gives a program's arguments only
@@ -229,7 +236,7 @@ Machines differ, so compare runs from the same machine only.
 dart run microbench
 
 # Chosen files and runtimes; arguments after -- go to every program.
-dart run microbench --target=jit,aot,js,wasm benchmark/sort_benchmark.dart -- --quick
+dart run microbench --target=jit,aot,js,wasm benchmark/sort_benchmark.dart --quick
 ```
 
 `js` and `wasm` run on Node.js (dart2wasm needs Node.js 22 or later).

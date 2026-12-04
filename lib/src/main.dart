@@ -9,6 +9,7 @@ import 'diff.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
+import 'program_options.dart';
 import 'renderer.dart';
 import 'settings.dart';
 import 'suite.dart';
@@ -16,16 +17,7 @@ import 'suite.dart';
 /// The usage text of [runMain].
 const runMainUsage = '''
 Options:
-  --quick             short runs (BenchmarkOptions.quick)
-  --thorough          long runs (BenchmarkOptions.thorough)
-  --filter=REGEX      only rows whose "title / group / row" matches
-  --format=FORMAT     text, markdown, html or json
-                      (default: from the --out extension, else text)
-  --out=FILE          write the tables to FILE as well as to the console
-  --save=FILE         save all results as JSON lines, for --baseline
-  --baseline=FILE     compare with saved results; exit code 1 on regressions
-  --threshold=PCT     smallest change --baseline reports (default: 5)
-  --verify            check that the rows of a group return equal results
+$programOptionsUsage
   -h, --help          show this help
 
 With no arguments, options come from the MICROBENCH_ARGS environment
@@ -85,16 +77,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     }
     final eq = arg.indexOf('=');
     final key = eq < 0 ? arg : arg.substring(0, eq);
-    final flag = const ['--quick', '--thorough', '--verify'].contains(key);
-    final option = const [
-      '--filter',
-      '--format',
-      '--out',
-      '--save',
-      '--baseline',
-      '--threshold',
-    ].contains(key);
-    if (flag != (eq < 0) || !(flag || option)) {
+    if (!isProgramOption(arg)) {
       console.write('Invalid argument: $arg\n\n$runMainUsage');
       platform.setExitCode(64);
       return;

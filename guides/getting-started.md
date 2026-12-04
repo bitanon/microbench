@@ -73,13 +73,11 @@ What each part does:
 ## 3. Run it
 
 ```sh
-dart run microbench benchmark/join_benchmark.dart -- --quick
+dart run microbench benchmark/join_benchmark.dart --quick
 ```
 
-This compiles your file to native code, which gives the steadiest numbers,
-and runs it. Options for the benchmark go after `--`; `--quick` keeps the
-run short while you experiment. You will see something like this (your
-numbers will differ):
+The runner compiles the file to native code and runs it. `--quick` keeps
+the run short while you experiment. Your timings will vary.
 
 ```text
 Join 1000 words  Rate
@@ -108,14 +106,14 @@ longer run:
 
 ```sh
 dart run microbench benchmark/join_benchmark.dart                 # about 2 s per row
-dart run microbench benchmark/join_benchmark.dart -- --thorough   # about 5 s per row
+dart run microbench benchmark/join_benchmark.dart --thorough   # about 5 s per row
 ```
 
 Check that every version gives the same answer, because a fast wrong
 answer is no win:
 
 ```sh
-dart run microbench benchmark/join_benchmark.dart -- --quick --verify
+dart run microbench benchmark/join_benchmark.dart --quick --verify
 ```
 
 If any benchmark in a group returns something different from the first
@@ -127,7 +125,7 @@ As you add more files, name each one `something_benchmark.dart` and keep
 them in `benchmark/`. Then one command runs them all:
 
 ```sh
-dart run microbench -- --quick
+dart run microbench --quick
 ```
 
 ### Running the file directly

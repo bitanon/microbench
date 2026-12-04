@@ -3,7 +3,7 @@
 
 // Three ways to build a string, measured side by side.
 //
-//   dart run microbench example/example.dart -- --quick
+//   dart run microbench example/example.dart --quick
 //
 // The other files in this folder show the other ways to use microbench.
 

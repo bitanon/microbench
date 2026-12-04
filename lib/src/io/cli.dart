@@ -5,28 +5,33 @@ import 'dart:io';
 
 import '../comparison.dart';
 import '../diff.dart';
+import '../program_options.dart';
+import 'first_benchmark_hint.dart';
 import 'runner.dart';
 
 /// The usage text of [microbenchCommand].
-const microbenchUsage = '''
-Usage: dart run microbench [options] [paths...] [-- program arguments...]
-       dart run microbench diff [options] <before.json> <after.json>
+const microbenchUsage =
+    '''Usage: dart run microbench [run] [options] [paths...] [-- program arguments...]
+       dart run microbench diff [--threshold=PCT] <before.json> <after.json>
+       dart run microbench help
 
-Commands:
-  (none), or run [options] [paths...] [-- program arguments...]
-      Runs benchmark programs: each file given, and every *_benchmark.dart
-      under each directory (default: benchmark).
-      --target=LIST   comma-separated: jit, aot, js, wasm (default: aot)
-      --out-dir=DIR   where compiled files go (default: build/microbench)
-      Arguments after -- go to every program, e.g. -- --quick --format=md
+Run benchmarks
+  Give a file to run it directly, or a directory to discover *_benchmark.dart
+  files recursively. With no paths, the runner searches benchmark/.
+  --target=LIST       comma-separated: jit, aot, js, wasm (default: aot)
+  --out-dir=DIR       where compiled files go (default: build/microbench)
 
-  diff [options] <before.json> <after.json>
-      Compares results saved with --save, and exits with code 1 if any
-      benchmark got slower.
-      --threshold=PCT smallest change that counts (default: 5)
+  These options apply to each benchmark program. Use -- before custom arguments.
+$programOptionsUsage
 
-  help
-      Shows this help.
+Compare saved runs
+  diff compares two reports created with --save and exits with code 1 on a
+  regression. Use --threshold=PCT to set the minimum change (default: 5%).
+
+Examples
+  dart run microbench --quick
+  dart run microbench --target=jit --quick benchmark/string_benchmark.dart
+  dart run microbench diff before.json after.json
 ''';
 
 /// Runs the `microbench` command with [args] and returns its exit code.
@@ -57,6 +62,7 @@ Future<int> microbenchCommand(
     return 64;
   } on FileSystemException catch (e) {
     log('microbench: ${e.message}: ${e.path}');
+    if (e.path == 'benchmark' && command != 'diff') log(firstBenchmarkHint);
     return 1;
   }
 }
@@ -65,16 +71,18 @@ Future<int> _run(List<String> args, void Function(String line) log) {
   var targets = ['aot'];
   var outDir = 'build/microbench';
   final paths = <String>[];
-  var passed = <String>[];
+  final passed = <String>[];
   for (var i = 0; i < args.length; i++) {
     final arg = args[i];
     if (arg == '--') {
-      passed = args.sublist(i + 1);
+      passed.addAll(args.skip(i + 1));
       break;
     } else if (arg.startsWith('--target=')) {
       targets = arg.substring(9).split(',');
     } else if (arg.startsWith('--out-dir=')) {
       outDir = arg.substring(10);
+    } else if (isProgramOption(arg)) {
+      passed.add(arg);
     } else if (arg.startsWith('-')) {
       throw FormatException('unknown option $arg');
     } else {

@@ -290,13 +290,46 @@ void main() {
       expect((await command(['diff', '--threshold=x', 'a', 'b']))[0], 64);
     });
 
+    void expectStarter(List<Object> result, String message) {
+      expect(result.first, 1);
+      final output = result.last as String;
+      expect(output, startsWith(message));
+      expect(output, contains('benchmark/example_benchmark.dart'));
+      expect(output, contains("benchmark('join words'"));
+      expect(output, contains('dart run microbench --quick'));
+    }
+
+    test('forwards direct options and preserves everything after --', () async {
+      final script = write('options.dart', '''
+import 'dart:convert';
+import 'dart:io';
+void main(List<String> args) {
+  final expected = ['--quick', '--filter=a b', '--verify', '--custom', 'x'];
+  if (jsonEncode(args) != jsonEncode(expected) ||
+      Platform.environment['MICROBENCH_ARGS'] != jsonEncode(expected)) exitCode = 1;
+}
+''');
+      final result = await command([
+        '--quick',
+        script,
+        '--target=jit',
+        '--out-dir=${path('out')}',
+        '--filter=a b',
+        '--verify',
+        '--',
+        '--custom',
+        'x'
+      ]);
+      expect(result.first, 0);
+    });
+
     test('missing files', () async {
       expect((await command(['run', path('missing')]))[0], 1);
       // Not a command, so a path for run.
       expect(await command(['frob']),
           [1, 'microbench: No such file or directory: frob']);
       final none = await command(['run', '--target=jit', temp.path]);
-      expect(none, [1, 'No benchmark programs found in ${temp.path}']);
+      expectStarter(none, 'No benchmark programs found in ${temp.path}');
       expect((await command(['diff', path('a'), path('b')]))[0], 1);
     });
 
@@ -322,7 +355,8 @@ void main() {
           getCurrentDirectory: () => temp,
         );
         // No benchmark folder in the temporary directory.
-        expect(result, [1, 'microbench: No such file or directory: benchmark']);
+        expectStarter(
+            result, 'microbench: No such file or directory: benchmark');
       }
     });
 

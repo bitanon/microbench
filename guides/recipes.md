@@ -140,7 +140,7 @@ The file extension picks the format; the tables still appear on screen.
 Name each file `something_benchmark.dart` and put them under `benchmark/`:
 
 ```sh
-dart run microbench --target=jit -- --quick
+dart run microbench --target=jit --quick
 ```
 
 `--target=aot` (the default) compiles each to native code first, which

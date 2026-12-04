@@ -1,10 +1,20 @@
 # _next_
 
-- Preserve each group's baseline when filtering rows and reloading reports.
-- Match diff cells by their individual labels and report duplicate paths.
-- Accept indented JSON reports alongside compact JSON and JSON Lines.
-- Run every session teardown and preserve the first failure.
-- Continue with other benchmark targets when a process cannot start.
+- Pass benchmark options directly to the runner, for example
+  `dart run microbench --quick --filter=UTF8`. Use `--` to forward custom
+  arguments to benchmark programs.
+- When the runner finds no benchmarks, it shows a starter file and the
+  command to run it.
+- Filtered comparisons keep each group's original baseline, including when
+  reloaded from a saved report. Filtering out the baseline hides its ratios.
+- `microbench diff` distinguishes labels containing ` / ` and reports an
+  error if two cells have the same title, group, row, and column.
+- `parseComparisons` accepts indented JSON reports as well as compact JSON
+  and JSON Lines.
+- `measureAll` runs every open session's teardown, even if one throws, and
+  preserves the first failure and its stack trace.
+- If a benchmark process fails to start, the runner continues with the
+  remaining programs and targets and exits with a failure status.
 
 # 0.3.1
 

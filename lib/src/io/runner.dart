@@ -4,6 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'first_benchmark_hint.dart';
+
 /// The runtimes [planRun] can target: `jit` (`dart run`), `aot` (a native
 /// executable), `js` (dart2js on Node.js) and `wasm` (dart2wasm on Node.js
 /// 22 or later).
@@ -155,6 +157,7 @@ Future<int> runBenchmarks(
   final scripts = findBenchmarks(paths);
   if (scripts.isEmpty) {
     log('No benchmark programs found in ${paths.join(', ')}');
+    log(firstBenchmarkHint);
     return 1;
   }
   final plans = [

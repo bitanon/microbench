@@ -4,7 +4,7 @@
 // Benchmarks declared like tests, in a plain `main`: groups, nested groups,
 // untimed setup, and throughput from `size`.
 //
-//   dart run microbench example/suite_example.dart -- --quick --verify
+//   dart run microbench example/suite_example.dart --quick --verify
 //   dart run example/suite_example.dart          # default timing
 
 import 'dart:convert';
