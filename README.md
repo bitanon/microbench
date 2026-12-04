@@ -37,7 +37,9 @@ dart pub add dev:microbench
 
 ## Quick start
 
-Put this in `benchmark/string_benchmark.dart`:
+New to benchmarking? [Your first benchmark](guides/getting-started.md)
+walks through this step by step. Put this in
+`benchmark/string_benchmark.dart`:
 
 ```dart
 import 'package:microbench/microbench.dart';
@@ -370,6 +372,16 @@ dart run microbench:embed --source=PERF.md --target=doc/index.md
 ```
 
 ## Guides
+
+New to benchmarking? Start here:
+
+- [Your first benchmark](guides/getting-started.md): from install to a
+  result in five minutes
+- [Reading the results](guides/reading-results.md): every column, mark and
+  warning explained
+- [Recipes](guides/recipes.md): input sizes, async code, reports, CI checks
+
+Going further:
 
 - [Getting trustworthy numbers](guides/trustworthy-numbers.md)
 - [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md)
