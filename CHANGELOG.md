@@ -1,4 +1,4 @@
-# _next_
+# 0.3.0
 
 - **Breaking Changes**: `dart run microbench` with no command now runs the
   benchmarks under `benchmark/` instead of printing usage (exit code 64),
