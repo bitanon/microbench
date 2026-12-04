@@ -1,0 +1,66 @@
+# AGENTS.md
+
+Operating manual for AI coding agents in this repository.
+
+`microbench` is a **zero-dependency, general-purpose** microbenchmark
+harness for Dart, published to pub.dev by Sudipto Chandra
+(`bitanon/microbench`). hashlib, cipherlib and convertlib use it as a
+dev dependency, but it must stay useful to **any** Dart project.
+
+## Commands
+
+```sh
+dart pub get
+dart test -p vm                    # quick iteration
+dart test -p node                  # web (dart2js)
+dart test -P wasm                  # dart2wasm on Chrome; run it on its own
+dart format .                      # CI fails on any diff
+dart analyze --fatal-infos         # CI fails on ANY info
+dart run example/example.dart      # CI runs it
+dart pub global run coverage:test_with_coverage --platform vm -- -P coverage
+dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
+```
+
+`main` is the only branch (not `master`, unlike the sibling repositories).
+
+## Layout
+
+- `lib/microbench.dart`: web-safe core. **Never import `dart:io` here.**
+  `src/benchmark.dart` (timing loop), `src/options.dart`,
+  `src/measurement.dart`, `src/metric.dart`, `src/comparison.dart`
+  (`runComparison`), `src/renderer.dart`, `src/format.dart`.
+- `lib/io.dart`: VM-only helpers in `src/io/`; re-exports the core.
+- `bin/`: thin CLIs over `lib/src/io/` (`embed`, `exe`). Keep logic in
+  `lib/` so it is tested and covered.
+
+## Hard invariants
+
+- **Generic.** No project names, hard-coded libraries, units or emoji that a
+  user cannot change. Defaults are fine; lock-in is not.
+- **Zero runtime dependencies.** No `dependencies:` in `pubspec.yaml`.
+- **SDK floor 2.19.0.** No records, patterns, class modifiers, `switch`
+  expressions or inline classes. CI tests on 2.19.
+- **Runs on the web.** Ints are JS doubles on node: no 64-bit literals or
+  shifts past 31 bits, in tests too. VM-only tests use `@TestOn('vm')`.
+- **The timing loop is the product.** Any change to `measureSync`/`measure`
+  must keep: warmup, batch sizing from `BenchmarkOptions.batchSize`, the
+  `_blackhole` store on every run, `_keepAlive()` after measuring, and
+  teardown in `finally`.
+- **Public API is a contract** once published. Renames and removals need
+  the owner's decision and a `**Breaking Changes**:` CHANGELOG entry.
+- **100% dartdoc and line coverage.** Tests use fixed `Measurement`s (see
+  `test/utils.dart`) for anything that renders or ranks, so expected output
+  is exact and not timing-dependent.
+
+## Conventions
+
+Same as the sibling repositories: the file header with the creation year,
+dartdoc with `Parameters:` and `Throws:` lists, imperative capitalized commit
+titles with identifiers in backticks, `# _next_` at the top of CHANGELOG for
+unreleased changes, and never editing a released section.
+
+## Escalation
+
+Never `git commit`, `git push`, tag or publish unless the owner's *current*
+message asks for it. Ask before changing public API, the SDK floor, or CI
+thresholds.

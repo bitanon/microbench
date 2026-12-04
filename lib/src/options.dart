@@ -1,0 +1,73 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+/// Timing parameters for measuring one benchmark.
+///
+/// A measurement runs in three phases:
+///
+/// 1. **Warmup**: runs the benchmark repeatedly for at least [warmup], so a
+///    JIT can optimize it, and counts how many runs fit in that time.
+/// 2. **Batch sizing**: picks a batch size so one batch takes about
+///    [batchTarget], but never fewer than [minBatch] runs. Timing whole
+///    batches keeps every sample far above the timer resolution, which is
+///    coarsened to 0.1-1 ms on the web.
+/// 3. **Exercise**: times batches until at least [duration] has passed, and
+///    records one per-run sample from each batch.
+class BenchmarkOptions {
+  /// Creates options. All durations should be positive.
+  const BenchmarkOptions({
+    this.warmup = const Duration(milliseconds: 100),
+    this.duration = const Duration(seconds: 2),
+    this.batchTarget = const Duration(milliseconds: 25),
+    this.minBatch = 10,
+  });
+
+  /// The default options: 100 ms warmup, 2 s exercise, 25 ms batches.
+  static const standard = BenchmarkOptions();
+
+  /// Short runs for smoke tests and quick iteration: 20 ms warmup, 300 ms
+  /// exercise, 5 ms batches. Expect noisier numbers.
+  static const quick = BenchmarkOptions(
+    warmup: Duration(milliseconds: 20),
+    duration: Duration(milliseconds: 300),
+    batchTarget: Duration(milliseconds: 5),
+  );
+
+  /// Minimum time spent warming up before measuring.
+  final Duration warmup;
+
+  /// Minimum total time spent measuring.
+  final Duration duration;
+
+  /// Target wall-clock time of one measured batch.
+  final Duration batchTarget;
+
+  /// Fewest runs in a measured batch.
+  final int minBatch;
+
+  /// A copy of these options with the given fields replaced.
+  BenchmarkOptions copyWith({
+    Duration? warmup,
+    Duration? duration,
+    Duration? batchTarget,
+    int? minBatch,
+  }) {
+    return BenchmarkOptions(
+      warmup: warmup ?? this.warmup,
+      duration: duration ?? this.duration,
+      batchTarget: batchTarget ?? this.batchTarget,
+      minBatch: minBatch ?? this.minBatch,
+    );
+  }
+
+  /// The batch size for a warmup that did [runs] runs in [micros]
+  /// microseconds.
+  int batchSize(int runs, int micros) {
+    var batch = minBatch;
+    if (micros > 0) {
+      final fit = (batchTarget.inMicroseconds * runs / micros).ceil();
+      if (fit > batch) batch = fit;
+    }
+    return batch < 1 ? 1 : batch;
+  }
+}

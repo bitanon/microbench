@@ -1,0 +1,14 @@
+# package:test configuration
+# https://github.com/dart-lang/test/blob/master/pkgs/test/doc/configuration.md
+
+platforms: [vm, node]
+
+presets:
+  # dart2wasm on Chrome. Invoke explicitly with `dart test -P wasm`.
+  wasm:
+    platforms: [chrome]
+    compilers: [dart2wasm]
+
+  # VM only, the platform coverage is collected on.
+  coverage:
+    platforms: [vm]

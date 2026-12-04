@@ -1,0 +1,67 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+import 'format.dart';
+import 'measurement.dart';
+
+/// What a comparison ranks benchmarks by, and how it prints them.
+///
+/// [score] is higher-is-better: it picks the best cell, sizes the bars and
+/// gives the ratios. [format] is the text shown for a measurement.
+///
+/// Built-in metrics: [throughput], [rate] and [runtime]. Use
+/// [Metric.perSecond] for a custom unit, or construct your own.
+class Metric {
+  /// Creates a metric.
+  const Metric({
+    required this.name,
+    required this.score,
+    required this.format,
+  });
+
+  /// Units per second, for a benchmark whose `size` counts [unit]s:
+  /// `Metric.perSecond('chars')` prints `1.2M chars/s`.
+  factory Metric.perSecond(String unit) {
+    return Metric(
+      name: '$unit/s',
+      score: _speed,
+      format: (m) => '${formatCount(m.speed)} $unit/s',
+    );
+  }
+
+  /// Bits per second, for a benchmark whose `size` counts bytes per run.
+  static const throughput = Metric(
+    name: 'Throughput',
+    score: _speed,
+    format: _bitRate,
+  );
+
+  /// Runs per second, for a benchmark that does one operation per run.
+  static const rate = Metric(
+    name: 'Rate',
+    score: _rate,
+    format: _opsRate,
+  );
+
+  /// Median time of one run; a shorter time scores higher.
+  static const runtime = Metric(
+    name: 'Runtime',
+    score: _rate,
+    format: _runtime,
+  );
+
+  /// A short name, used in headings and JSON.
+  final String name;
+
+  /// The higher-is-better value of a measurement.
+  final double Function(Measurement m) score;
+
+  /// The text shown for a measurement.
+  final String Function(Measurement m) format;
+
+  static double _speed(Measurement m) => m.speed;
+  static double _rate(Measurement m) => m.rate;
+  static String _bitRate(Measurement m) => formatBitRate(m.speed);
+  static String _opsRate(Measurement m) => '${formatCount(m.rate)} ops/s';
+  static String _runtime(Measurement m) => formatDuration(m.runtimeMicros);
+}
