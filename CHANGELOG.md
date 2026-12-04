@@ -1,4 +1,4 @@
-# _next_
+# 0.2.0
 
 - **Breaking Changes**: text tables mark noise with `(≈ same)` and end with
   warnings; Markdown and HTML cells may end with `≈`; `Measurement` JSON
