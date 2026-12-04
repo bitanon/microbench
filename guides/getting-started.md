@@ -1,18 +1,9 @@
 # Your first benchmark
 
-This guide takes you from nothing to a working benchmark in about five
-minutes. You need a Dart project (any folder with a `pubspec.yaml`) and
-Dart 2.19 or later.
-
-## What is a microbenchmark?
-
-A microbenchmark times a small piece of code, such as a function or a loop,
-by running it many times. Use one when you need to choose between two ways
-of writing something and want to know which is faster, and by how much.
-
-Timing code by hand with a `Stopwatch` is easy to get wrong: the first runs
-are slow while Dart warms up, the clock is too coarse for short code, and
-the computer is busy with other things. microbench handles all of that.
+Compare three ways to join the same words and use the output to choose an
+implementation. You need a Dart project with a `pubspec.yaml` and Dart 2.19
+or later. The harness warms up each variant and times repeated calls in
+batches so even a short operation can be measured.
 
 ## 1. Add microbench
 
@@ -105,8 +96,8 @@ When you want numbers you can rely on, drop `--quick`, or ask for an even
 longer run:
 
 ```sh
-dart run microbench benchmark/join_benchmark.dart                 # about 2 s per row
-dart run microbench benchmark/join_benchmark.dart --thorough   # about 5 s per row
+dart run microbench benchmark/join_benchmark.dart                 # 2 s measurement target per row
+dart run microbench benchmark/join_benchmark.dart --thorough   # 5 s measurement target per row
 ```
 
 Check that every version gives the same answer, because a fast wrong
@@ -144,21 +135,10 @@ Dart only gives a program's arguments to `main`, so this is the one way
 for microbench to see them. `dart run microbench` passes them through
 an environment variable instead, so the plain `main` needs nothing.
 
-## Common beginner mistakes
+## Where to go next
 
-| Mistake                                  | What happens                                            | Fix                                               |
-| ---------------------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
-| Building test data inside the benchmark  | You time the data setup too                             | Build it once, outside `benchmark`                |
-| Not returning the result                 | Dart may skip the work; the time looks impossibly small | `return` the result                               |
-| Running something heavy at the same time | Numbers jump around                                     | Close other programs; run one benchmark at a time |
-| Trusting a 2% difference                 | It is often just noise                                  | Look for `≈` in the table; use `--thorough`       |
-| Comparing numbers from two computers     | They are not comparable                                 | Run everything on the same machine                |
+Learn how the harness ranks rows and what the spread means in [Reading the
+results](reading-results.md). To try async work or more than one input size,
+continue with [Designing comparisons](recipes.md).
 
-## Next steps
-
-- [Reading the results](reading-results.md): every column, mark and warning.
-- [Recipes](recipes.md): async code, several input sizes, saving reports,
-  checking for slowdowns in CI, and `compare`, which does all of the above
-  in one call.
-- [Getting trustworthy numbers](trustworthy-numbers.md): why numbers vary
-  and how to keep them steady.
+[All guides](README.md)

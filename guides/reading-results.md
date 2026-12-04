@@ -1,7 +1,7 @@
 # Reading the results
 
-This page explains everything microbench prints. All examples are real
-output; your numbers will differ.
+Read down a column to compare implementations on the same input. Start with
+the metric and baseline, then check the spread before acting on a small lead.
 
 ## The text table
 
@@ -16,9 +16,9 @@ Join 1000 words  Rate
   `compare`).
 - **The column header** is the metric (here `Rate`), or for `matrix`, the
   input of that column.
-- **The first row is the baseline.** Other rows show how much faster or
+- **The first row is the default baseline.** Other rows show how much faster or
   slower they are than it, _in the same column_.
-- **`[best]`** marks the highest value in a column.
+- **`[best]`** marks the best score in a column (lowest time for runtime).
 
 ## Metrics: what the numbers mean
 
@@ -36,7 +36,7 @@ microsecond is a millionth of a second.
 `benchmark`, `compare` and `matrix` show Rate unless you give a `size`,
 which switches to Throughput.
 
-## `≈ same`: probably no real difference
+## When the table shows `≈ same`
 
 ```text
 Same work twice  Rate
@@ -44,21 +44,22 @@ Same work twice  Rate
   second         109.66K ops/s [best] (≈ same)
 ```
 
-Both rows run the same code, yet one is "best". Every measurement wobbles
-a little, so microbench runs a statistical test on the samples. When the
-difference could easily be chance, it adds `≈`. Treat those rows as equally
-fast. In Markdown and HTML tables the mark is a `≈` after the value.
+The second row has the higher measured rate. The sample comparison did
+not detect a significant difference at the configured level (0.05 by
+default). The mark alone cannot establish that the implementations perform
+equally. If the difference matters, repeat the run on representative inputs.
+Markdown and HTML display the same result with a trailing `≈`.
 
 ## Markdown and HTML tables
 
 With `--format=md` (or `html`), cells get a bar and marks:
 
 ```text
-| Benchmark | Variant | Rate |
-| --- | --- | --- |
-| Join 1000 words | StringBuffer | `███████░░░░░░░░░` <br> 49.58K ops/s |
-|  | join | `████████████████` <br> **109.49K ops/s** 🔺2.21x |
-|  | + operator | `█░░░░░░░░░░░░░░░` <br> 3.61K ops/s 🔻13.72x |
+| Benchmark       | Variant      | Rate                                              |
+| --------------- | ------------ | ------------------------------------------------- |
+| Join 1000 words | StringBuffer | `███████░░░░░░░░░` <br> 49.58K ops/s              |
+|                 | join         | `████████████████` <br> **109.49K ops/s** 🔺2.21x |
+|                 | + operator   | `█░░░░░░░░░░░░░░░` <br> 3.61K ops/s 🔻13.72x      |
 ```
 
 - **The bar** shows each value next to the best one; a full bar is the
@@ -78,12 +79,10 @@ Warning: "g / fast" takes 0.5 ns per run in "x": its work may have been
 optimized away. Return the result from run().
 ```
 
-- **Under 1 ns per run**: no real work takes that little time. Dart has
-  probably removed the work because its result was unused. Return the
-  result from your function.
-- **Takes about as long for a big input as for a small one**: the function
-  probably ignores most of its input. Check that it really processes all of
-  it.
+- **Under 1 ns per run.** Check that the function returns its result and
+  that the compiler has work to do on each call.
+- **Time barely changes as input grows.** Check how much of each input the
+  function should visit. Constant time can be expected for an indexed lookup.
 
 ## The one-line summary
 
@@ -117,7 +116,7 @@ Join 1000 words / + operator / Rate    278.56 us  275.28 us  -1.2%   unchanged
   slower.
 - **Verdict** is `regression` (slower), `improvement` (faster) or
   `unchanged`. A change counts only if it is bigger than the threshold (5%
-  unless you pass `--threshold`) _and_ not likely to be noise. `added` and
+  unless you pass `--threshold`) and passes the significance check when both runs have enough samples. `added` and
   `removed` mark benchmarks found in only one of the runs.
 - Any regression makes the program exit with code 1, which fails a CI job.
 
@@ -131,3 +130,5 @@ but "join" returned word0word1word2 ...
 You ran with `--verify` and two benchmarks in a group returned different
 results. Fix the one that is wrong, or leave out `--verify` if the results are
 meant to differ.
+
+[All guides](README.md) · [Reports and regression checks](reports-and-ci.md)

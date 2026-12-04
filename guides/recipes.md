@@ -1,12 +1,15 @@
-# Recipes
+# Designing comparisons
 
-Short answers to "how do I...?". Each recipe goes inside the body of
-`runSuite` (see [Your first benchmark](getting-started.md)) unless it says
-otherwise.
+| Question | Start with |
+| --- | --- |
+| How do two functions perform on one input? | `compare` with one closure per variant |
+| Does the ranking change with input size? | `matrix` with one column per case |
+| Does each variant need setup or teardown? | `benchmark` declarations inside a `group` |
+| Do some variants support only certain inputs? | [Working with comparison tables](comparison-tables.md) |
 
-Most recipes use `compare` and `matrix`, which measure right away and fit in
-a few lines. Anything `compare` does, a `group` of `benchmark`s does too:
-see [the last recipe](#compare-or-benchmark).
+The examples below are fragments for an async body passed to `runMain`.
+Import `package:microbench/microbench.dart` for immediate comparisons, or
+`package:microbench/suite.dart` when using declarations.
 
 ## Test with several input sizes
 
@@ -69,31 +72,18 @@ await compare('Wait', {
 });
 ```
 
-## Prepare data without timing it
+## Give each variant equivalent starting data
 
-Build it before `compare`. For setup that must not be timed, or for
-cleanup, use a class (this one needs `import 'dart:io';`):
+Build reusable inputs before timing. For an operation that mutates its
+input, decide whether copying belongs in the operation you want to measure.
+The sorting example includes the cost of copying in **both** variants.
+Without a fresh copy, later runs would sort an already-sorted list.
 
-```dart
-class ReadFile extends AsyncBenchmark {
-  ReadFile() : super('read');
-
-  late File file;
-
-  @override
-  Future<void> setup() async {
-    file = File('data.bin')..writeAsBytesSync(List.filled(1 << 20, 1));
-  }
-
-  @override
-  Future<Object?> run() => file.readAsBytes();
-
-  @override
-  Future<void> teardown() async => file.deleteSync();
-}
-```
-
-`setup` runs once before timing and `teardown` once after.
+For resources that live for the whole measurement, attach `setup` and
+`teardown` to a declaration or override them in a benchmark class. They
+run once per session. For async work, return the future that completes
+after the operation finishes. [Sorting example](../example/matrix_example.dart)
+and [benchmark class example](../example/class_example.dart).
 
 ## Compare your code with another package
 
@@ -109,62 +99,17 @@ await compare('Base64 encode 1 KB', {
 
 Add the other package as a dev dependency too (`dart pub add dev:name`).
 
-## Check that all versions agree
+## Verify outputs and select rows
 
 ```sh
-dart run benchmark/my_benchmark.dart --verify
+dart run microbench --quick --verify benchmark/join_benchmark.dart
+dart run microbench --filter=join benchmark/join_benchmark.dart
 ```
 
-Lists, maps and sets are compared by their contents.
-
-## Run only some benchmarks
-
-```sh
-dart run benchmark/my_benchmark.dart --filter=join
-```
-
-The pattern is a regular expression, matched against
-`title / group / row`.
-
-## Save the results to a file
-
-```sh
-dart run benchmark/my_benchmark.dart --out=BENCHMARK.md   # Markdown
-dart run benchmark/my_benchmark.dart --out=results.html   # HTML
-```
-
-The file extension picks the format; the tables still appear on screen.
-
-## Run many benchmark files at once
-
-Name each file `something_benchmark.dart` and put them under `benchmark/`:
-
-```sh
-dart run microbench --target=jit --quick
-```
-
-`--target=aot` (the default) compiles each to native code first, which
-gives the steadiest numbers. Arguments after `--` go to every file.
-
-## Find out if a change made things slower
-
-```sh
-dart run benchmark/my_benchmark.dart --save=before.jsonl
-# ... edit your code ...
-dart run benchmark/my_benchmark.dart --baseline=before.jsonl
-```
-
-The second run lists what changed, and exits with code 1 if something got
-slower, so it can fail a CI job. Run both on the same machine.
-
-## Test on the web
-
-```sh
-dart run microbench --target=js,wasm benchmark/my_benchmark.dart
-```
-
-This needs Node.js (version 22 or later for `wasm`). Speeds on the web can
-be very different from the VM, so measure there if your code runs there.
+The filter is a regular expression matched against `title / group / row`.
+A group name that matches keeps every row in that group. Filtering out the
+original baseline hides its ratios. Verification compares the retained
+implementations, so keep at least two variants when checking agreement.
 
 ## `compare` or `benchmark`?
 
@@ -189,3 +134,5 @@ await compare('join', {
   (or `runMain`).
 - `compare` runs right away and returns the table, which helps when code
   should use the results. For many inputs, use `matrix`.
+
+[All guides](README.md) · [Getting trustworthy numbers](trustworthy-numbers.md)

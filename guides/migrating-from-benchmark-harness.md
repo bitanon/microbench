@@ -1,9 +1,8 @@
 # Migrating from benchmark_harness
 
-[benchmark_harness](https://pub.dev/packages/benchmark_harness) prints one
-time per benchmark. microbench measures the same way at heart (warmup, then
-timed runs), and adds comparison tables, significance, regression checks and
-a command line. Moving over takes a few minutes per benchmark.
+Port one benchmark first. Keep the input, setup, and timed operation the
+same, then establish a fresh baseline with microbench before moving the
+rest of the suite.
 
 ## Class by class
 
@@ -108,4 +107,4 @@ Measure the old and new code again with microbench, side by side, instead.
 - `dart run microbench --target=jit,aot,js,wasm`, to run on every
   runtime.
 
-See the [README](../README.md) for each.
+[All guides](README.md) · [Designing comparisons](recipes.md)

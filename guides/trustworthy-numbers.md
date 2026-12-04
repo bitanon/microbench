@@ -1,65 +1,38 @@
 # Getting trustworthy numbers
 
-A microbenchmark measures a few microseconds of work on a machine doing a
-thousand other things. These habits keep that noise out of your
-conclusions.
+Suppose two implementations are within 3% on your laptop. Before choosing one, check what each invocation does, how the harness samples it, and whether the difference repeats on the runtime you ship.
 
-## Measure the right code
+## Define one operation
 
-- **Return the result of the work** from `run()` or from your closure. If
-  nothing uses a result, the compiler may skip the work, and you measure an
-  empty loop. A run under 1 ns gets a warning below the table.
-- **Keep setup out of the timed part.** Build inputs in the constructor, in
-  `setup()`, or before `compare`, never inside `run()`.
-- **Check that variants agree.** `--verify` runs each row once and compares
-  its result with the baseline's before timing anything. A fast wrong answer
-  is not a win.
-- **Check that the work scales.** If 1 MB takes as long as 1 KB, `run()`
-  probably does not process its input. Tables warn about this as well.
+For a sorting benchmark, “sort this mutable list” and “return a sorted copy” have different costs. For the second question, clone the same unsorted input inside each timed variant and return the sorted copy. For a read-only operation, build the fixture once outside the timer. Use setup and teardown for resources that should live across all the invocations in a measurement.
 
-## Measure on the runtime you ship
+Run with `--verify` to compare the variants' first results. Agreement catches mistakes such as joining strings with different separators. A known-answer unit test can also catch a bug shared by both variants. Try more than one size or input shape if the deployed workload includes both. [Designing comparisons](recipes.md)
 
-- **Publish numbers from AOT-compiled code.** `dart run` uses the JIT,
-  which keeps optimizing while you measure. `dart run microbench`
-  compiles to native code by default.
-- **Measure the web on the web.** dart2js and dart2wasm have different
-  costs from the VM: integers are doubles on JavaScript, for one.
-  `--target=js,wasm` runs the same programs there.
-- Every saved result records its runtime, Dart version and time. Do not
-  mix results from different runtimes or machines in one comparison.
+## Understand what one sample represents
 
-## Control the machine
+1. **Warmup** invokes the operation before measurement. The harness uses the observed cost to estimate how many calls fit in a batch.
+2. **Batch timing** puts many fast calls under one timer. Elapsed batch time divided by its invocation count gives one per-run sample. A blocking pause during a batch affects that sample.
+3. **Alternating rounds** distribute a column's measurement budget across its variants. With two variants, one round visits A then B, the next B then A. This reduces sensitivity to gradual drift during a run.
+4. **Summary** uses the median of the batch samples. In a `Measurement`, `samples` counts measured batches and `rounds` counts measured invocations. The separate option `BenchmarkOptions.rounds` controls the alternation schedule.
 
-- Run on an idle machine, plugged in, with one benchmark process at a time.
-  Two benchmarks running at once slow each other down unevenly.
-- Close browsers, IDE indexers and builds.
-- For published numbers, run the same machine every time and name it in the
-  report.
+| Preset | Warmup | Measurement target per benchmark | Batch target | Alternating rounds |
+| --- | ---: | ---: | ---: | ---: |
+| `--quick` | 20 ms | 300 ms | 5 ms | 4 |
+| Default | 100 ms | 2 s | 25 ms | 4 |
+| `--thorough` | 500 ms | 5 s | 25 ms | 8 |
 
-microbench helps here: the rows of a column are measured in alternating
-rounds (A B B A), so a slowdown halfway through hits every row about
-equally instead of whichever row was running. Raise
-`BenchmarkOptions.rounds`, or use `--thorough`, when results jump around.
+These are timing targets. A slow operation can exceed the budget in a single batch. Start with a quick run to check the fixture, then use a longer preset to investigate a close result. The [benchmark class example](../example/class_example.dart) shows the lower-level benchmark API.
 
-## Read the result with its noise
+## Reproduce the execution environment
 
-- **`≈` means probably noise.** A cell whose samples do not differ
-  significantly from the baseline's (Mann-Whitney U test, p ≥ 0.05) is
-  marked `≈`. Its ratio is not evidence of anything.
-- **Look at the spread.** `Measurement.cv` (standard deviation over mean)
-  and `relativeDeviation` show how much samples vary. A 3% difference means
-  little when samples spread by 5%.
-- **Small differences need long runs.** `--thorough` measures 5 s per
-  benchmark in 8 rounds. If a difference only shows up with `--quick`,
-  it is not there.
-- **Regressions need a threshold.** `--baseline` reports a regression only
-  when a benchmark is slower by more than `--threshold` percent (default 5)
-  _and_ the difference is significant.
+The runner defaults to a native AOT executable. Use `--target=jit` for code deployed on the Dart VM with JIT compilation. For a web workload, `--target=js` runs compiled JavaScript on Node and `--target=wasm` runs the Wasm build on Node 22 or later. If browser APIs or rendering are part of the workload, measure in that browser as well.
 
-## Report honestly
+Use the same SDK, machine, power settings, runtime, and input for before/after runs. Schedule benchmark processes sequentially and let background builds finish. The report records the runtime and UTC time, plus the Dart version when available. Record the machine and workload with the results.
 
-- Say which machine, runtime and Dart version produced the numbers
-  (`environmentSummary()` from `package:microbench/io.dart`).
-- Keep the code that produced them next to them, so others can rerun it.
-- Show the inputs: a speedup on 32 bytes often vanishes at 1 MB, and the
-  other way round. `matrix` makes the input sizes columns.
+## Decide whether the difference matters
+
+Read the median together with its spread. `relativeDeviation` is the median absolute deviation divided by the median. `cv` is the sample standard deviation divided by the mean and responds more strongly to occasional slow batches. Neither is a confidence interval.
+
+If a small lead changes direction across repeated runs, collect more evidence before choosing an implementation. If it persists, consider its absolute effect: saving one microsecond in a function called ten times per request saves about ten microseconds per request. Use a threshold that reflects the cost your project cares about when checking regressions.
+
+[All guides](README.md) · [Reports and regression checks](reports-and-ci.md)
