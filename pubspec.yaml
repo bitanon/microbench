@@ -4,7 +4,7 @@ description: >-
   tables in Markdown, HTML or text, JSON output, and README embedding.
 homepage: https://github.com/bitanon/microbench
 issue_tracker: https://github.com/bitanon/microbench/issues
-version: 0.3.0
+version: 0.3.1
 
 topics:
   - benchmark

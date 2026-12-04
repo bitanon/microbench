@@ -1,3 +1,9 @@
+# 0.3.1
+
+- A benchmark whose batches outlast the whole `duration` (runs of seconds)
+  now sits out the remaining rounds, as before rounds existed, instead of
+  running at least one batch in every round.
+
 # 0.3.0
 
 - **Breaking Changes**: `dart run microbench` with no command now runs the
