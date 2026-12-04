@@ -18,7 +18,7 @@ so the report shows everything at once; then fix and re-run until green.
 | 5 | wasm | `dart test -P wasm` | always if Chrome is installed; else SKIPPED with reason |
 | 6 | example | `dart run example/example.dart` | always |
 | 7 | coverage | `dart pub global run coverage:test_with_coverage --platform vm -- -P coverage`, then `dart run tool/check_coverage.dart` | `lib/` changed |
-| 8 | executables | `dart run bin/embed.dart --help` and `dart run bin/exe.dart --help` | `bin/` or `lib/src/io/` changed |
+| 8 | executables | `dart run bin/microbench.dart help`, `dart run bin/embed.dart --help` and `dart run bin/exe.dart --help` | `bin/` or `lib/src/io/` changed |
 | 9 | publish | `dart pub publish --dry-run` | releases |
 
 - Run gate 5 as its **own command**, never chained after others: chained, it

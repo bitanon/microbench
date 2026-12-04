@@ -13,6 +13,11 @@
 ///    coarsened to 0.1-1 ms on the web.
 /// 3. **Exercise**: times batches until at least [duration] has passed, and
 ///    records one per-run sample from each batch.
+///
+/// When several benchmarks are measured together (`measureAll`,
+/// `measureDiff`, comparisons), each one's [duration] is split into [rounds]
+/// that alternate between them in A B B A order, so slow drift such as CPU
+/// heating affects all of them alike.
 class BenchmarkOptions {
   /// Creates options. All durations should be positive.
   const BenchmarkOptions({
@@ -20,10 +25,20 @@ class BenchmarkOptions {
     this.duration = const Duration(seconds: 2),
     this.batchTarget = const Duration(milliseconds: 25),
     this.minBatch = 10,
+    this.rounds = 4,
   });
 
-  /// The default options: 100 ms warmup, 2 s exercise, 25 ms batches.
+  /// The default options: 100 ms warmup, 2 s exercise in 4 rounds, 25 ms
+  /// batches.
   static const standard = BenchmarkOptions();
+
+  /// Longer runs for important decisions: 500 ms warmup, 5 s exercise in 8
+  /// rounds, 25 ms batches.
+  static const thorough = BenchmarkOptions(
+    warmup: Duration(milliseconds: 500),
+    duration: Duration(seconds: 5),
+    rounds: 8,
+  );
 
   /// Short runs for smoke tests and quick iteration: 20 ms warmup, 300 ms
   /// exercise, 5 ms batches. Expect noisier numbers.
@@ -45,18 +60,23 @@ class BenchmarkOptions {
   /// Fewest runs in a measured batch.
   final int minBatch;
 
+  /// Rounds that benchmarks measured together alternate in; at least 1.
+  final int rounds;
+
   /// A copy of these options with the given fields replaced.
   BenchmarkOptions copyWith({
     Duration? warmup,
     Duration? duration,
     Duration? batchTarget,
     int? minBatch,
+    int? rounds,
   }) {
     return BenchmarkOptions(
       warmup: warmup ?? this.warmup,
       duration: duration ?? this.duration,
       batchTarget: batchTarget ?? this.batchTarget,
       minBatch: minBatch ?? this.minBatch,
+      rounds: rounds ?? this.rounds,
     );
   }
 

@@ -5,25 +5,27 @@
 [![likes](https://img.shields.io/pub/likes/microbench?logo=dart)](https://pub.dev/packages/microbench/score)
 [![test](https://github.com/bitanon/microbench/actions/workflows/test.yml/badge.svg)](https://github.com/bitanon/microbench/actions/workflows/test.yml)
 
-A zero-dependency microbenchmark harness for Dart. Measure code reliably,
-compare implementations side by side, and publish the results as Markdown,
-HTML, plain text or JSON.
+A zero-dependency microbenchmark harness for Dart. Compare implementations
+side by side, know whether a difference is real, catch regressions in CI,
+and publish the results as Markdown, HTML, plain text or JSON.
 
-- **Robust timing**: warmup, batches sized well above the timer resolution
-  (which matters on the web), the median of many samples, and the spread
-  between them.
-- **Comparison tables**: groups of competing implementations across columns
-  such as input sizes, with the best result marked, proportional bars, and
-  ratios against a baseline you choose.
-- **Any metric**: throughput (bits per second), operations per second, time
-  per run, or units of your own such as `chars/s`.
-- **Any output**: Markdown, HTML (renders inside a README), aligned terminal
-  text, or JSON. Tables stream as they are measured, so a long run shows
-  progress.
-- **Report tooling**: write reports to files, embed them in a README between
-  marker comments, and run benchmarks as AOT-compiled executables.
-- **Runs everywhere**: the core works on the VM, in AOT executables, and on
-  the web (dart2js and dart2wasm). Supports Dart 2.19 and later.
+- **Two lines to a table**: `compare` takes a map of closures, `matrix`
+  runs every variant on every input, and `benchmark()`/`group()` work like
+  `package:test`.
+- **Numbers you can trust**: warmup, batches sized well above the timer
+  resolution, rounds that alternate between rows so drift hits all of them
+  equally, a significance test that marks noise with `≈`, warnings when the
+  work was likely optimized away, and `--verify` to check that every variant
+  returns the same result.
+- **A command line for free**: `runMain(args, ...)` adds `--quick`,
+  `--filter`, `--format`, `--out`, `--save` and `--baseline` to any
+  benchmark program.
+- **Regression checks**: save results as JSON, compare a later run with
+  them, and fail CI when something got slower.
+- **Every runtime**: `dart run microbench run --target=jit,aot,js,wasm`
+  compiles and runs your benchmarks on each; results record which one they
+  came from. The core runs on the VM, AOT and the web, on Dart 2.19 and
+  later.
 
 ## Install
 
@@ -33,10 +35,178 @@ Benchmarks are a development tool, so add it as a dev dependency:
 dart pub add dev:microbench
 ```
 
-## Measure one benchmark
+## Quick start
 
-Extend `SyncBenchmark` (or `AsyncBenchmark`) and return the result of the
-work from `run()`, so the compiler cannot optimize it away:
+Put this in `benchmark/string_benchmark.dart`:
+
+```dart
+import 'package:microbench/microbench.dart';
+
+String buffer(int n) {
+  final sb = StringBuffer();
+  for (var i = 0; i < n; i++) {
+    sb.write('x');
+  }
+  return sb.toString();
+}
+
+Future<void> main(List<String> args) => runMain(args, () async {
+      await compare('Repeat one char, 1000 times', {
+        'StringBuffer': () => buffer(1000),
+        '* operator': () => 'x' * 1000,
+      });
+    });
+```
+
+Return the result of the work from each closure, so the compiler cannot
+remove the work. Then run it:
+
+```sh
+dart run benchmark/string_benchmark.dart --quick
+```
+
+The first row is the baseline the others are compared with. Here is
+[example/example.dart](example/example.dart) on one machine:
+
+```text
+Repeat one char, 1000 times  Rate
+  + operator                 8.48K ops/s
+  StringBuffer               57.55K ops/s (6.79x faster)
+  * operator                 689.67K ops/s [best] (81.35x faster)
+```
+
+### Many inputs: `matrix`
+
+`matrix` runs every variant on every case and makes one column per case.
+Give a `size` to measure throughput:
+
+```dart
+await matrix<int>(
+  'Building a string',
+  cases: [10, 1000],
+  label: (n) => '$n chars',
+  size: (n) => n,
+  metric: Metric.perSecond('chars'),
+  variants: {
+    'StringBuffer': buffer,
+    '* operator': (n) => 'x' * n,
+  },
+);
+```
+
+```text
+Building a string  10 chars                                1000 chars
+  + operator       11.72M chars/s                          8.58M chars/s
+  StringBuffer     40.79M chars/s (3.48x faster)           57.28M chars/s (6.67x faster)
+  * operator       429.89M chars/s [best] (36.69x faster)  689.49M chars/s [best] (80.32x faster)
+```
+
+Without `size`, the cases' `toString` labels the columns and the metric is
+operations per second.
+
+### Declarative: `benchmark` and `group`
+
+If you know `package:test`, this reads the same. Declared benchmarks run
+when `main` returns, or at the end of `runMain`:
+
+```dart
+import 'package:microbench/suite.dart';
+
+void main() {
+  group('sort', () {
+    final data = List.generate(1000, (i) => (i * 7919) % 1000);
+    benchmark('List.sort', () => List.of(data)..sort());
+    benchmark('reversed', () => data.reversed.toList());
+  });
+}
+```
+
+`setup` and `teardown` callbacks run outside the timed part.
+
+## Command-line options
+
+Wrap `main` in `runMain(args, body)` and every `compare`, `matrix`,
+`runComparison` and `benchmark` inside picks up these options:
+
+| Option | Effect |
+|---|---|
+| `--quick` / `--thorough` | short smoke runs / long, 8-round runs |
+| `--filter=REGEX` | only rows whose `title / group / row` matches |
+| `--format=FORMAT` | `text`, `markdown`, `html` or `json` |
+| `--out=FILE` | also write the tables to FILE; the extension picks the format |
+| `--verify` | fail if the rows of a group return different results |
+| `--save=FILE` | save every result as JSON lines |
+| `--baseline=FILE` | compare with saved results; exit code 1 on a regression |
+| `--threshold=PCT` | smallest change `--baseline` reports (default 5) |
+
+Arguments a call passes itself win over these.
+
+## Trusting the numbers
+
+**Alternating rounds.** The rows of a column are measured in rounds,
+in A B B A order, rather than one after another. CPU frequency changes and
+background load then hit every row about equally. Set the number of rounds
+with `BenchmarkOptions(rounds: ...)`.
+
+**Significance.** Every sample is kept. A cell whose difference from the
+baseline fails a Mann-Whitney U test (p ≥ 0.05) gets `≈` in Markdown and
+HTML, or `(≈ same)` in text: the difference is probably noise. Change the
+level with `runComparison(alpha: ...)`, or call `mannWhitneyP` yourself.
+Each `Measurement` also has `meanMicros`, `stdDevMicros` and `cv`.
+
+**Warnings.** Tables list suspicious results below them: a run under 1 ns
+(the work was likely optimized away) and a time that does not grow with the
+input size. Turn them off with `showWarnings: false` on a renderer.
+
+**Verification.** With `--verify`, or `verify: true` on a call, the first
+result of every row is compared with the baseline row's (lists, maps and
+sets by content), and a mismatch throws `OutputMismatchError` before any
+timing.
+
+More in [Getting trustworthy numbers](guides/trustworthy-numbers.md).
+
+## Catching regressions
+
+Save a run, then compare later runs with it:
+
+```sh
+dart run benchmark/main.dart --save=baseline.jsonl
+# ... change the code ...
+dart run benchmark/main.dart --baseline=baseline.jsonl
+```
+
+The second run prints each benchmark's change and exits with code 1 if any
+got slower by more than the threshold and the difference is significant.
+To compare two saved files:
+
+```sh
+dart run microbench diff before.jsonl after.jsonl --threshold=10
+```
+
+In code, `BenchmarkDiff(before, after)` does the same with `Comparison`s,
+and `parseComparisons` reads saved files.
+
+Machines differ, so compare runs from the same machine only.
+
+## Every runtime
+
+```sh
+# Every benchmark/*_benchmark.dart, compiled to native code (the default).
+dart run microbench run
+
+# Chosen files and runtimes; arguments after -- go to every program.
+dart run microbench run --target=jit,aot,js,wasm benchmark/sort_benchmark.dart -- --quick
+```
+
+`js` and `wasm` run on Node.js (dart2wasm needs Node.js 22 or later).
+Programs compiled for the web get no command line, so `run` passes the
+arguments through a define that `runMain` reads. Every saved table records
+its `environment`: the runtime (`detectRuntime()`), the Dart version and the
+time.
+
+## Benchmark classes
+
+For more control, extend `SyncBenchmark` (or `AsyncBenchmark`):
 
 ```dart
 import 'dart:convert';
@@ -58,33 +228,25 @@ Future<void> main() async {
 }
 ```
 
-For a quick one-off, wrap a closure instead:
-
-```dart
-final b = SyncBenchmark.from('sort', () => (List.of(data)..sort()), size: 4);
-final m = await b.measure();
-print('${m.rate} runs/s, ±${m.relativeDeviation * 100}%');
-```
-
 Use `setup()` and `teardown()` for work that should not be timed.
-
-## Compare in the terminal
-
-`measureDiff` measures a benchmark and others, then shows each one against
-the first:
+`SyncBenchmark.from` wraps a closure. `measureDiff` measures a benchmark
+and others, then shows each against the first:
 
 ```dart
 await MyEncoder(size).measureDiff([OtherEncoder(size), ThirdEncoder(size)]);
 // mine: <speed> [best]
 // other: <speed> (4x slower)
-// third: <speed> (2x slower)
+// third: <speed> (1.02x slower) (≈ same): probably noise
 ```
+
+Moving from `benchmark_harness`? See the
+[migration guide](guides/migrating-from-benchmark-harness.md).
 
 ## Comparison tables
 
-`runComparison` builds a table of groups (rows that compete with each other)
-and columns (inputs). For each group, a builder returns that column's
-benchmarks; the first is the baseline the others are compared with.
+`compare` and `matrix` build on `runComparison`, which takes groups (rows
+that compete with each other) and columns (inputs). For each group, a
+builder returns that column's benchmarks; the first is the baseline.
 
 ```dart
 const sizes = [1 << 20, 1 << 10, 32];
@@ -103,26 +265,13 @@ final table = await runComparison(
         ],
   },
   out: stdout,                          // from dart:io; stream as it runs
-  renderer: const TextTableRenderer(),  // or Markdown/Html
+  renderer: const TextTableRenderer(),  // or Markdown/Html/Json
 );
-```
-
-Here is the text output of [example/example.dart](example/example.dart),
-which compares three ways to build a string:
-
-```text
-Building a string
-=================
-
-Repeat one char  10 chars                                1000 chars
-  + operator     8.56M chars/s                           8.21M chars/s
-  StringBuffer   28.31M chars/s (3.31x faster)           50.76M chars/s (6.19x faster)
-  * operator     500.17M chars/s [best] (58.43x faster)  676.22M chars/s [best] (82.41x faster)
 ```
 
 Builders run only when their group is measured, so large inputs can be
 freed between groups. The result is a `Comparison` you can render again in
-any format, or serialize:
+any format, or serialize and read back with `Comparison.fromJson`:
 
 ```dart
 print(const MarkdownTableRenderer().render(table));
@@ -137,7 +286,7 @@ print(jsonEncode(table.toJson()));
 | `MarkdownTableRenderer` | GitHub-flavored Markdown table | docs, PR comments |
 | `HtmlTableRenderer` | `<table>` with group names spanning rows | README files |
 | `TextTableRenderer` | aligned plain text | terminals, logs |
-| `Comparison.toJson()` | JSON | CI, tracking results over time |
+| `JsonTableRenderer` | one JSON line per table | CI, `--baseline` |
 
 Markdown and HTML cells show a bar, the value, a mark on the best cell, and
 a ratio against the baseline. Change any of it with `CellStyle`:
@@ -150,13 +299,13 @@ const HtmlTableRenderer(
 ```
 
 Write your own format by extending `TableRenderer`; `Comparison.cell()`
-gives each cell's ranking (best, ratio, bar fraction).
+gives each cell's ranking (best, ratio, bar fraction, significance).
 
 ### Metrics
 
 | Metric | Shows | `size` means |
 |---|---|---|
-| `Metric.throughput` (default) | `4.2 Gbps` | bytes per run |
+| `Metric.throughput` | `4.2 Gbps` | bytes per run |
 | `Metric.rate` | `1.2M ops/s` | unused |
 | `Metric.runtime` | `384.1 ns` | unused |
 | `Metric.perSecond('chars')` | `5.3M chars/s` | chars per run |
@@ -173,15 +322,18 @@ const options = BenchmarkOptions(
   duration: Duration(seconds: 2),         // minimum measuring time
   batchTarget: Duration(milliseconds: 25),// target time of one batch
   minBatch: 10,                           // fewest runs per batch
+  rounds: 4,                              // alternating rounds per column
 );
 ```
 
-`BenchmarkOptions.standard` is the default above; `BenchmarkOptions.quick`
-is about 0.3 s per benchmark, for smoke tests.
+`BenchmarkOptions.standard` is the default above. `BenchmarkOptions.quick`
+takes about 0.3 s per benchmark, for smoke tests, and
+`BenchmarkOptions.thorough` about 5 s in 8 rounds, for numbers you publish.
 
 Each `Measurement` reports the median time per run (`runtimeMicros`), the
 fastest and slowest samples, the median absolute deviation
-(`relativeDeviation`), and derived `rate` and `speed`.
+(`relativeDeviation`), the samples themselves, and derived `rate` and
+`speed`.
 
 ## Reports and tooling (VM only)
 
@@ -204,7 +356,7 @@ Future<void> main() async {
 }
 ```
 
-Two executables come with the package:
+Two more executables come with the package:
 
 ```sh
 # Compile a benchmark to a native executable and run it.
@@ -217,17 +369,10 @@ dart run microbench:embed
 dart run microbench:embed --source=PERF.md --target=doc/index.md
 ```
 
-## Getting trustworthy numbers
+## Guides
 
-- Publish numbers from **AOT-compiled** code (`microbench:exe`); `dart run`
-  uses the JIT, whose results vary more.
-- Return the result of the work from `run()`, or the compiler may remove
-  the work.
-- Keep input creation in the constructor or `setup()`, not in `run()`.
-- Run on an idle machine, one benchmark process at a time, and say which
-  machine in the report.
-- Check `relativeDeviation`: a 3% difference means little when the samples
-  spread by 5%.
+- [Getting trustworthy numbers](guides/trustworthy-numbers.md)
+- [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md)
 
 ## License
 

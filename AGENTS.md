@@ -33,12 +33,22 @@ dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 ## Layout
 
 - `lib/microbench.dart`: web-safe core. **Never import `dart:io` here.**
-  `src/benchmark.dart` (timing loop), `src/options.dart`,
-  `src/measurement.dart`, `src/metric.dart`, `src/comparison.dart`
-  (`runComparison`), `src/renderer.dart`, `src/format.dart`.
-- `lib/io.dart`: VM-only helpers in `src/io/`; re-exports the core.
-- `bin/`: thin CLIs over `lib/src/io/` (`embed`, `exe`). Keep logic in
-  `lib/` so it is tested and covered.
+  `src/benchmark.dart` (timing loop, sessions, `measureAll`),
+  `src/options.dart`, `src/measurement.dart`, `src/metric.dart`,
+  `src/comparison.dart` (`runComparison`), `src/renderer.dart`,
+  `src/format.dart`, `src/stats.dart` (Mann-Whitney, `deepEquals`),
+  `src/compare.dart` (`compare`, `matrix`), `src/settings.dart`
+  (zone-scoped `BenchmarkSettings`), `src/main.dart` (`runMain`),
+  `src/diff.dart`, `src/environment.dart`.
+- `src/platform/`: `dart:io` access for the core goes through
+  `platform_io.dart`, chosen by a conditional import over
+  `platform_stub.dart` (the web). Keep both in step.
+- `lib/suite.dart`: `benchmark()`/`group()` (`src/suite.dart`).
+- `lib/io.dart`: VM-only helpers in `src/io/` (report files, the runner,
+  the `microbench` command); re-exports the core.
+- `bin/`: thin CLIs over `lib/src/io/` (`microbench`, `embed`, `exe`). Keep
+  logic in `lib/` so it is tested and covered.
+- `guides/`: user guides linked from the README.
 
 ## Hard invariants
 
@@ -52,7 +62,8 @@ dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 - **The timing loop is the product.** Any change to `measureSync`/`measure`
   must keep: warmup, batch sizing from `BenchmarkOptions.batchSize`, the
   `_blackhole` store on every run, `_keepAlive()` after measuring, and
-  teardown in `finally`.
+  teardown in `finally`. Sessions (`measureAll`) keep the alternating
+  A B B A round order.
 - **Public API is a contract** once published. Renames and removals need
   the owner's decision and a `**Breaking Changes**:` CHANGELOG entry.
 - **100% dartdoc and line coverage.** Tests use fixed `Measurement`s (see

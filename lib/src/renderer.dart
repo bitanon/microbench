@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:convert';
+
 import 'benchmark.dart';
 import 'comparison.dart';
 import 'format.dart';
@@ -42,6 +44,7 @@ class CellStyle {
     this.bestMark = '🌟',
     this.fasterMark = '🔺',
     this.slowerMark = '🔻',
+    this.similarMark = '≈',
     this.ratios = true,
   });
 
@@ -50,6 +53,7 @@ class CellStyle {
     bestMark: '&#127775;',
     fasterMark: '&#128314;',
     slowerMark: '&#128315;',
+    similarMark: '&#8776;',
   );
 
   /// Characters in a bar; 0 hides the bars.
@@ -70,6 +74,10 @@ class CellStyle {
   /// Precedes the ratio of a cell slower than the baseline.
   final String slowerMark;
 
+  /// Replaces the ratio of a cell whose difference from the baseline is not
+  /// significant.
+  final String similarMark;
+
   /// Whether non-baseline cells show their ratio to the baseline.
   final bool ratios;
 
@@ -82,17 +90,29 @@ class CellStyle {
     return barFilled * filled + barEmpty * (barWidth - filled);
   }
 
-  /// The ratio to the baseline with its mark, such as `🔻2.5x`; otherwise
+  /// The ratio to the baseline with its mark, such as `🔻2.5x`, or
+  /// [similarMark] when the difference is not significant; otherwise
   /// [bestMark] for the best cell; otherwise empty.
   String marks(ComparisonCell cell) {
     final ratio = cell.ratio;
     if (ratios && ratio != null && ratio > 0) {
+      if (cell.isSimilar) return similarMark;
       final faster = ratio >= 1;
       final text = formatDecimal(faster ? ratio : 1 / ratio);
       if (text != '1') return '${faster ? fasterMark : slowerMark}${text}x';
     }
     return cell.isBest ? bestMark : '';
   }
+}
+
+String _warnings(Comparison table, bool show, String prefix) {
+  if (!show) return '';
+  final out = StringBuffer();
+  for (final warning in table.warnings) {
+    out.writeln('$prefix$warning');
+  }
+  if (out.isNotEmpty) out.writeln();
+  return out.toString();
 }
 
 String _heading(String? title, int level) {
@@ -108,6 +128,7 @@ class HtmlTableRenderer extends TableRenderer {
   const HtmlTableRenderer({
     this.style = CellStyle.html,
     this.headingLevel = 3,
+    this.showWarnings = true,
   });
 
   /// How cells show their ranking.
@@ -115,6 +136,9 @@ class HtmlTableRenderer extends TableRenderer {
 
   /// The Markdown heading level of the title; 0 omits it.
   final int headingLevel;
+
+  /// Whether to list [Comparison.warnings] below the table.
+  final bool showWarnings;
 
   @override
   String header(Comparison table) {
@@ -164,7 +188,8 @@ class HtmlTableRenderer extends TableRenderer {
   }
 
   @override
-  String footer(Comparison table) => '</tbody>\n</table>\n\n';
+  String footer(Comparison table) => '</tbody>\n</table>\n\n'
+      '${_warnings(table, showWarnings, '> **Warning:** ')}';
 }
 
 /// Renders a GitHub-flavored Markdown table. The group name is shown on the
@@ -175,6 +200,7 @@ class MarkdownTableRenderer extends TableRenderer {
   const MarkdownTableRenderer({
     this.style = const CellStyle(),
     this.headingLevel = 3,
+    this.showWarnings = true,
   });
 
   /// How cells show their ranking.
@@ -182,6 +208,9 @@ class MarkdownTableRenderer extends TableRenderer {
 
   /// The heading level of the title; 0 omits it.
   final int headingLevel;
+
+  /// Whether to list [Comparison.warnings] below the table.
+  final bool showWarnings;
 
   @override
   String header(Comparison table) {
@@ -219,17 +248,21 @@ class MarkdownTableRenderer extends TableRenderer {
   }
 
   @override
-  String footer(Comparison table) => '\n';
+  String footer(Comparison table) =>
+      '\n${_warnings(table, showWarnings, '> **Warning:** ')}';
 }
 
 /// Renders aligned plain text for a terminal. Each group is a small table
 /// of its own, headed by the group name and the column headers.
 class TextTableRenderer extends TableRenderer {
   /// Creates a renderer.
-  const TextTableRenderer({this.separator = '  '});
+  const TextTableRenderer({this.separator = '  ', this.showWarnings = true});
 
   /// The text between columns.
   final String separator;
+
+  /// Whether to list [Comparison.warnings] after the table.
+  final bool showWarnings;
 
   @override
   String header(Comparison table) {
@@ -272,12 +305,32 @@ class TextTableRenderer extends TableRenderer {
     var text = table.metric.format(m);
     if (cell.isBest) text += ' [best]';
     final ratio = cell.ratio;
-    if (ratio != null) text += ratioText(ratio, 1, ' (', ')');
+    if (ratio != null) {
+      text += cell.isSimilar ? ' (≈ same)' : ratioText(ratio, 1, ' (', ')');
+    }
     return text;
   }
 
   @override
-  String footer(Comparison table) => '';
+  String footer(Comparison table) =>
+      _warnings(table, showWarnings, 'Warning: ');
+}
+
+/// Renders each table as one line of JSON (see [Comparison.toJson]), so a
+/// run with several tables writes JSON Lines that [parseComparisons] reads
+/// back. Nothing is written until the table is complete.
+class JsonTableRenderer extends TableRenderer {
+  /// Creates a renderer.
+  const JsonTableRenderer();
+
+  @override
+  String header(Comparison table) => '';
+
+  @override
+  String group(Comparison table, ComparisonGroup group) => '';
+
+  @override
+  String footer(Comparison table) => '${jsonEncode(table.toJson())}\n';
 }
 
 String _escapeHtml(String text) => text

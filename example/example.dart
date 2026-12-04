@@ -19,59 +19,44 @@ class ConcatBenchmark extends SyncBenchmark {
   }
 }
 
-Future<void> main() async {
-  const options = BenchmarkOptions.quick;
-
-  // 1. One benchmark, one line.
-  await ConcatBenchmark(1000).measureRate(
-    options: options,
-    metric: Metric.perSecond('chars'),
-  );
-
-  // 2. A quick side-by-side comparison in the terminal.
-  await ConcatBenchmark(1000).measureDiff(
-    [
-      SyncBenchmark.from(
-        'StringBuffer',
-        () => (StringBuffer()..writeAll(List.filled(1000, 'x'))).toString(),
-        size: 1000,
-      ),
-    ],
-    options: options,
-    metric: Metric.perSecond('chars'),
-  );
-
-  // 3. A full table: one group per approach family, one column per size.
-  //    Rows are compared with the first row of their group.
-  const sizes = [10, 1000];
-  final table = await runComparison(
-    title: 'Building a string',
-    columns: [for (final n in sizes) '$n chars'],
-    groupHeader: 'Task',
-    rowHeader: 'Approach',
-    metric: Metric.perSecond('chars'),
-    options: options,
-    groups: {
-      'Repeat one char': (c) => [
-            ConcatBenchmark(sizes[c]),
-            SyncBenchmark.from(
-              'StringBuffer',
-              () {
-                final sb = StringBuffer();
-                for (var i = 0; i < sizes[c]; i++) {
-                  sb.write('x');
-                }
-                return sb.toString();
-              },
-              size: sizes[c],
-            ),
-            SyncBenchmark.from('* operator', () => 'x' * sizes[c],
-                size: sizes[c]),
-          ],
-    },
-  );
-
-  // Render the same results in any format.
-  print(const TextTableRenderer().render(table));
-  print(const MarkdownTableRenderer().render(table));
+String buffer(int n) {
+  final sb = StringBuffer();
+  for (var i = 0; i < n; i++) {
+    sb.write('x');
+  }
+  return sb.toString();
 }
+
+// Try: dart run example/example.dart --thorough --verify --format=md
+Future<void> main(List<String> args) => runMain(
+      args.isEmpty ? ['--quick', '--verify'] : args,
+      () async {
+        // 1. Closures side by side: one table, rows compared with the first.
+        await compare('Repeat one char, 1000 times', {
+          '+ operator': () => ConcatBenchmark(1000).run(),
+          'StringBuffer': () => buffer(1000),
+          '* operator': () => 'x' * 1000,
+        });
+
+        // 2. Every variant on every input: one column per case. With
+        //    --verify, rows must return equal results for each case.
+        await matrix<int>(
+          'Building a string',
+          cases: [10, 1000],
+          label: (n) => '$n chars',
+          size: (n) => n,
+          metric: Metric.perSecond('chars'),
+          variants: {
+            '+ operator': (n) => ConcatBenchmark(n).run(),
+            'StringBuffer': buffer,
+            '* operator': (n) => 'x' * n,
+          },
+        );
+
+        // 3. Benchmark classes, for setup and teardown or reuse elsewhere.
+        await ConcatBenchmark(1000).measureRate(
+          options: BenchmarkSettings.current.options ?? BenchmarkOptions.quick,
+          metric: Metric.perSecond('chars'),
+        );
+      },
+    );

@@ -32,7 +32,7 @@ String formatDecimal(num value, [int precision = 2]) {
 String formatSize(num bytes) {
   var value = bytes.toDouble();
   var i = 0;
-  while (value >= 1024 && i < _sizeUnits.length - 1) {
+  while (value >= 1024 && value.isFinite && i < _sizeUnits.length - 1) {
     value /= 1024;
     i++;
   }
@@ -45,7 +45,7 @@ String formatSize(num bytes) {
 String formatBitRate(num bytesPerSecond) {
   var value = bytesPerSecond * 8.0;
   var i = 0;
-  while (value >= 1000 && i < _bitUnits.length - 1) {
+  while (value >= 1000 && value.isFinite && i < _bitUnits.length - 1) {
     value /= 1000;
     i++;
   }
@@ -57,7 +57,7 @@ String formatBitRate(num bytesPerSecond) {
 String formatCount(num value) {
   var v = value.toDouble();
   var i = 0;
-  while (v >= 1000 && i < _countUnits.length - 1) {
+  while (v >= 1000 && v.isFinite && i < _countUnits.length - 1) {
     v /= 1000;
     i++;
   }

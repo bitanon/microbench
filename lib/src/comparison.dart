@@ -1,16 +1,32 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:convert';
+
 import 'benchmark.dart';
+import 'environment.dart';
+import 'format.dart';
 import 'measurement.dart';
 import 'metric.dart';
 import 'options.dart';
 import 'renderer.dart';
+import 'settings.dart';
+import 'stats.dart';
 
 /// One row of a [ComparisonGroup]: a benchmark's results, one per column.
 class ComparisonRow {
   /// Creates a row labeled [name] with one cell per column.
   const ComparisonRow(this.name, this.cells);
+
+  /// Restores a row written by [toJson].
+  factory ComparisonRow.fromJson(Map<String, Object?> json) {
+    return ComparisonRow(json['name']! as String, [
+      for (final cell in json['cells']! as List<Object?>)
+        cell == null
+            ? null
+            : Measurement.fromJson(cell as Map<String, Object?>),
+    ]);
+  }
 
   /// The row label, from the benchmark's name.
   final String name;
@@ -30,6 +46,14 @@ class ComparisonRow {
 class ComparisonGroup {
   /// Creates a group labeled [name].
   const ComparisonGroup(this.name, this.rows);
+
+  /// Restores a group written by [toJson].
+  factory ComparisonGroup.fromJson(Map<String, Object?> json) {
+    return ComparisonGroup(json['name']! as String, [
+      for (final row in json['rows']! as List<Object?>)
+        ComparisonRow.fromJson(row! as Map<String, Object?>),
+    ]);
+  }
 
   /// The group label.
   final String name;
@@ -53,6 +77,8 @@ class ComparisonCell {
     required this.best,
     required this.isBaseline,
     required this.ratio,
+    this.pValue,
+    this.isSimilar = false,
   });
 
   /// The result; `null` when the benchmark was skipped.
@@ -72,14 +98,24 @@ class ComparisonCell {
   /// there is no baseline to compare with.
   final double? ratio;
 
+  /// The p-value of the difference from the baseline (see [mannWhitneyP]);
+  /// `null` when there is no [ratio] or too few samples to test.
+  final double? pValue;
+
+  /// Whether the difference from the baseline is not significant, so the
+  /// [ratio] is likely noise.
+  final bool isSimilar;
+
   /// Whether this cell was skipped.
   bool get isSkipped => measurement == null;
 
   /// Whether this cell has the best score in its group and column.
   bool get isBest => measurement != null && score >= best;
 
-  /// [score] as a fraction of [best], from 0 to 1.
-  double get fraction => best > 0 ? score / best : 0;
+  /// [score] as a fraction of [best], from 0 to 1. A best score can be
+  /// infinite when a run is faster than the clock resolution; the best cells
+  /// then get 1 and the others 0.
+  double get fraction => best > 0 ? (score >= best ? 1 : score / best) : 0;
 }
 
 /// A measured comparison table: groups of rows, with one column per input.
@@ -93,8 +129,41 @@ class Comparison {
     this.rowHeader = 'Variant',
     this.metric = Metric.throughput,
     this.baseline = 0,
+    this.alpha = 0.05,
+    this.environment = const {},
     List<ComparisonGroup>? groups,
   }) : groups = groups ?? <ComparisonGroup>[];
+
+  /// Restores a table written by [toJson]. A metric that is not built in
+  /// keeps its name and ranks by rate.
+  factory Comparison.fromJson(Map<String, Object?> json) {
+    final metricName = json['metric']! as String;
+    return Comparison(
+      title: json['title'] as String?,
+      columns: [
+        for (final c in json['columns']! as List<Object?>) c! as String
+      ],
+      groupHeader: json['groupHeader']! as String,
+      rowHeader: json['rowHeader']! as String,
+      metric: Metric.byName(metricName) ??
+          Metric(name: metricName, score: _rate, format: _runtime),
+      baseline: (json['baseline'] as num?)?.toInt(),
+      alpha: (json['alpha'] as num?)?.toDouble(),
+      environment: {
+        for (final e
+            in (json['environment'] as Map<String, Object?>? ?? const {})
+                .entries)
+          e.key: '${e.value}',
+      },
+      groups: [
+        for (final g in json['groups']! as List<Object?>)
+          ComparisonGroup.fromJson(g! as Map<String, Object?>),
+      ],
+    );
+  }
+
+  static double _rate(Measurement m) => m.rate;
+  static String _runtime(Measurement m) => formatDuration(m.runtimeMicros);
 
   /// An optional heading shown above the table.
   final String? title;
@@ -115,6 +184,13 @@ class Comparison {
   /// or `null` to show no ratios.
   final int? baseline;
 
+  /// The significance level: a difference from the baseline with a p-value
+  /// at or above it is shown as not significant. `null` disables the test.
+  final double? alpha;
+
+  /// Where the table was measured (see [currentEnvironment]).
+  final Map<String, String> environment;
+
   /// The measured groups.
   final List<ComparisonGroup> groups;
 
@@ -132,20 +208,64 @@ class Comparison {
     final score = m == null ? 0.0 : metric.score(m);
     final b = baseline;
     double? ratio;
+    double? p;
     if (m != null && b != null && b != row && b < group.rows.length) {
       final base = group.rows[b].cells[column];
       if (base != null) {
         final baseScore = metric.score(base);
-        if (baseScore > 0) ratio = score / baseScore;
+        if (baseScore > 0) {
+          ratio = score / baseScore;
+          p = mannWhitneyP(base.sampleMicros, m.sampleMicros);
+        }
       }
     }
+    final a = alpha;
     return ComparisonCell(
       measurement: m,
       score: score,
       best: best,
       isBaseline: row == b,
       ratio: ratio,
+      pValue: p,
+      isSimilar: a != null && p != null && p >= a,
     );
+  }
+
+  /// Signs that a result may be wrong, one sentence each:
+  ///
+  /// - a run faster than 1 ns, whose work was probably optimized away;
+  /// - a row whose time barely changes (under 1.25x) while its size grows
+  ///   8x or more, which suggests it does not process its whole input.
+  List<String> get warnings {
+    final out = <String>[];
+    for (final group in groups) {
+      for (final row in group.rows) {
+        final label = '"${group.name} / ${row.name}"';
+        Measurement? small;
+        Measurement? large;
+        for (var c = 0; c < row.cells.length; c++) {
+          final m = row.cells[c];
+          if (m == null) continue;
+          if (m.runtimeMicros < 0.001) {
+            out.add('$label takes ${formatDuration(m.runtimeMicros)} per run '
+                'in "${columns[c]}": its work may have been optimized away. '
+                'Return the result from run().');
+          }
+          if (m.size <= 0) continue;
+          if (small == null || m.size < small.size) small = m;
+          if (large == null || m.size > large.size) large = m;
+        }
+        if (small != null &&
+            large != null &&
+            large.size >= 8 * small.size &&
+            large.runtimeMicros < 1.25 * small.runtimeMicros) {
+          out.add('$label takes about as long for size ${large.size} as for '
+              'size ${small.size}: check that run() processes its whole '
+              'input.');
+        }
+      }
+    }
+    return out;
   }
 
   /// This table as JSON-encodable values.
@@ -155,9 +275,33 @@ class Comparison {
         'groupHeader': groupHeader,
         'rowHeader': rowHeader,
         'baseline': baseline,
+        'alpha': alpha,
+        'environment': environment,
         'columns': columns,
         'groups': [for (final group in groups) group.toJson()],
       };
+}
+
+/// Parses tables written as JSON: one table per line (as
+/// [JsonTableRenderer] and `--save` write them), a JSON array of tables, or
+/// a single table.
+///
+/// Throws:
+/// - [FormatException] if the text is not valid JSON.
+List<Comparison> parseComparisons(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return [];
+  if (trimmed.startsWith('[')) {
+    return [
+      for (final t in jsonDecode(trimmed) as List<Object?>)
+        Comparison.fromJson(t! as Map<String, Object?>),
+    ];
+  }
+  return [
+    for (final line in const LineSplitter().convert(trimmed))
+      if (line.trim().isNotEmpty)
+        Comparison.fromJson(jsonDecode(line) as Map<String, Object?>),
+  ];
 }
 
 /// Measures a comparison table and returns it.
@@ -169,8 +313,13 @@ class Comparison {
 /// number of benchmarks; row names come from the first column. Return a
 /// [SkippedBenchmark] to leave a cell empty.
 ///
-/// When [out] is given, the table is written to it with [renderer] as it is
-/// measured: the header first, then each group as soon as it finishes.
+/// The benchmarks of one column are measured together with [measureAll], in
+/// alternating rounds. When [out] is given, the table is written to it with
+/// [renderer] as it is measured: the header first, then each group as soon
+/// as it finishes.
+///
+/// Arguments left `null` come from [BenchmarkSettings.current], which also
+/// filters rows and receives the finished table.
 ///
 /// Parameters:
 /// - [columns]: the column headers.
@@ -179,13 +328,17 @@ class Comparison {
 /// - [groupHeader], [rowHeader]: headers of the two label columns.
 /// - [metric]: what the cells rank by.
 /// - [baseline]: row index others are compared with; `null` for no ratios.
+/// - [alpha]: the significance level for ratios; `null` to show all ratios.
 /// - [options]: timing parameters for every benchmark.
+/// - [verify]: check that the rows of each group and column return equal
+///   results before measuring them.
 /// - [out]: where to stream the rendered table.
-/// - [renderer]: the output format for [out].
+/// - [renderer]: the output format for [out]; Markdown by default.
 /// - [onMeasure]: called after each cell, for progress reporting.
 ///
 /// Throws:
 /// - [ArgumentError] if the columns of a group differ in row count.
+/// - [OutputMismatchError] if [verify] is set and results differ.
 Future<Comparison> runComparison({
   required List<String> columns,
   required Map<String, List<Benchmark> Function(int column)> groups,
@@ -194,12 +347,19 @@ Future<Comparison> runComparison({
   String rowHeader = 'Variant',
   Metric metric = Metric.throughput,
   int? baseline = 0,
-  BenchmarkOptions options = BenchmarkOptions.standard,
+  double? alpha = 0.05,
+  BenchmarkOptions? options,
+  bool? verify,
   StringSink? out,
-  TableRenderer renderer = const MarkdownTableRenderer(),
+  TableRenderer? renderer,
   void Function(String group, Benchmark benchmark, int column, Measurement?)?
       onMeasure,
 }) async {
+  final settings = BenchmarkSettings.current;
+  final opts = options ?? settings.options ?? BenchmarkOptions.standard;
+  final check = verify ?? settings.verify;
+  final sink = out ?? settings.out;
+  final format = renderer ?? settings.renderer ?? const MarkdownTableRenderer();
   final table = Comparison(
     columns: columns,
     title: title,
@@ -207,18 +367,24 @@ Future<Comparison> runComparison({
     rowHeader: rowHeader,
     metric: metric,
     baseline: baseline,
+    alpha: alpha,
+    environment: currentEnvironment(),
   );
-  out?.write(renderer.header(table));
+  sink?.write(format.header(table));
   for (final entry in groups.entries) {
-    var names = <String>[];
+    var keep = <int>[];
     var cells = <List<Measurement?>>[];
+    var names = <String>[];
     for (var c = 0; c < columns.length; c++) {
       final benchmarks = entry.value(c);
       if (c == 0) {
         names = [for (final b in benchmarks) b.name];
-        cells = [
+        keep = [
           for (var r = 0; r < benchmarks.length; r++)
-            List<Measurement?>.filled(columns.length, null),
+            if (settings.includes(title, entry.key, names[r])) r,
+        ];
+        cells = [
+          for (final _ in keep) List<Measurement?>.filled(columns.length, null),
         ];
       } else if (benchmarks.length != names.length) {
         throw ArgumentError(
@@ -227,22 +393,22 @@ Future<Comparison> runComparison({
           'groups',
         );
       }
-      for (var r = 0; r < benchmarks.length; r++) {
-        final benchmark = benchmarks[r];
-        Measurement? result;
-        if (benchmark is! SkippedBenchmark) {
-          result = await benchmark.measure(options);
-        }
-        cells[r][c] = result;
-        onMeasure?.call(entry.key, benchmark, c, result);
+      final picked = [for (final r in keep) benchmarks[r]];
+      final results = await measureAll(picked, options: opts, verify: check);
+      for (var i = 0; i < picked.length; i++) {
+        cells[i][c] = results[i];
+        onMeasure?.call(entry.key, picked[i], c, results[i]);
       }
     }
+    if (keep.isEmpty && names.isNotEmpty) continue;
     final group = ComparisonGroup(entry.key, [
-      for (var r = 0; r < names.length; r++) ComparisonRow(names[r], cells[r]),
+      for (var i = 0; i < keep.length; i++)
+        ComparisonRow(names[keep[i]], cells[i]),
     ]);
     table.groups.add(group);
-    out?.write(renderer.group(table, group));
+    sink?.write(format.group(table, group));
   }
-  out?.write(renderer.footer(table));
+  sink?.write(format.footer(table));
+  settings.onComparison?.call(table);
   return table;
 }

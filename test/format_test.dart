@@ -71,4 +71,9 @@ void main() {
       expect(formatDuration(2.5e6), '2.5 s');
     });
   });
+  test('infinite values stay readable', () {
+    expect(formatSize(double.infinity), 'InfinityB');
+    expect(formatBitRate(double.infinity), 'Infinity bps');
+    expect(formatCount(double.infinity), 'Infinity');
+  });
 }

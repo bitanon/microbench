@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:math' as math;
+
 import 'format.dart';
 
 /// The timing result of one benchmark.
@@ -18,6 +20,7 @@ class Measurement {
     required this.rounds,
     required this.samples,
     this.size = 0,
+    this.sampleMicros = const [],
   });
 
   /// Summarizes per-run times in microseconds, one per measured batch.
@@ -48,6 +51,7 @@ class Measurement {
       rounds: rounds ?? sorted.length,
       samples: sorted.length,
       size: size,
+      sampleMicros: List.unmodifiable(sorted),
     );
   }
 
@@ -61,6 +65,10 @@ class Measurement {
       rounds: (json['rounds']! as num).toInt(),
       samples: (json['samples']! as num).toInt(),
       size: (json['size']! as num).toInt(),
+      sampleMicros: [
+        for (final x in json['sampleMicros'] as List<Object?>? ?? const [])
+          (x! as num).toDouble(),
+      ],
     );
   }
 
@@ -86,6 +94,11 @@ class Measurement {
   /// but any unit works with a matching metric.
   final int size;
 
+  /// The per-run time of every sample in microseconds, sorted. Empty when
+  /// the measurement was built from summarized values only. Comparisons use
+  /// the samples to test whether a difference is significant.
+  final List<double> sampleMicros;
+
   /// Median time of one run, in milliseconds.
   double get runtimeMillis => runtimeMicros / 1000;
 
@@ -103,6 +116,32 @@ class Measurement {
   double get relativeDeviation =>
       runtimeMicros > 0 ? deviationMicros / runtimeMicros : 0;
 
+  /// Mean of [sampleMicros]; [runtimeMicros] when there are no samples.
+  double get meanMicros {
+    if (sampleMicros.isEmpty) return runtimeMicros;
+    var sum = 0.0;
+    for (final x in sampleMicros) {
+      sum += x;
+    }
+    return sum / sampleMicros.length;
+  }
+
+  /// Sample standard deviation of [sampleMicros]; 0 with fewer than two.
+  double get stdDevMicros {
+    final n = sampleMicros.length;
+    if (n < 2) return 0;
+    final mean = meanMicros;
+    var sum = 0.0;
+    for (final x in sampleMicros) {
+      sum += (x - mean) * (x - mean);
+    }
+    return math.sqrt(sum / (n - 1));
+  }
+
+  /// Coefficient of variation: [stdDevMicros] as a fraction of
+  /// [meanMicros]. Below 0.1 is reliable; above 0.5 is mostly noise.
+  double get cv => meanMicros > 0 ? stdDevMicros / meanMicros : 0;
+
   /// This measurement as JSON-encodable values.
   Map<String, Object> toJson() => {
         'runtimeMicros': runtimeMicros,
@@ -112,6 +151,7 @@ class Measurement {
         'rounds': rounds,
         'samples': samples,
         'size': size,
+        'sampleMicros': sampleMicros,
       };
 
   @override

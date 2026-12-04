@@ -184,4 +184,18 @@ void main() {
     expect(cells.first, isNull);
     expect(cells.last, fixed(2).toJson());
   });
+  test('an infinite best score gives full and empty bars', () {
+    final t = Comparison(columns: [
+      'x'
+    ], groups: [
+      ComparisonGroup('g', [
+        ComparisonRow('instant', [fixed(0, size: 8)]),
+        ComparisonRow('slow', [fixed(1, size: 8)]),
+      ]),
+    ]);
+    final g = t.groups.single;
+    expect(t.cell(g, 0, 0).fraction, 1);
+    expect(t.cell(g, 1, 0).fraction, 0);
+    expect(const MarkdownTableRenderer().render(t), contains('Infinity'));
+  });
 }

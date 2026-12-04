@@ -1,0 +1,225 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+import 'package:microbench/microbench.dart';
+import 'package:test/test.dart';
+
+import 'utils.dart';
+
+/// One batch of one run per sample, no warmup, two rounds.
+const twoRounds = BenchmarkOptions(
+  warmup: Duration.zero,
+  duration: Duration.zero,
+  batchTarget: Duration.zero,
+  minBatch: 1,
+  rounds: 2,
+);
+
+class _Logged extends SyncBenchmark {
+  _Logged(super.name, this.log, {this.result = 1, this.failOnRun = -1});
+
+  final List<String> log;
+  final Object? result;
+  final int failOnRun;
+  int runs = 0;
+
+  @override
+  Object? run() {
+    if (runs++ == failOnRun) throw StateError('boom');
+    log.add(name);
+    return result;
+  }
+
+  @override
+  void setup() => log.add('$name.setup');
+
+  @override
+  void teardown() => log.add('$name.teardown');
+}
+
+class _AsyncLogged extends AsyncBenchmark {
+  _AsyncLogged(super.name, this.log);
+
+  final List<String> log;
+
+  @override
+  Future<Object?> run() async {
+    log.add(name);
+    return 1;
+  }
+}
+
+void main() {
+  group('measureAll', () {
+    test('alternates rounds in A B B A order', () async {
+      final log = <String>[];
+      final results = await measureAll(
+        [_Logged('A', log), _AsyncLogged('B', log)],
+        options: twoRounds,
+      );
+      expect(log, [
+        'A.setup', 'A', // open A: setup, first run
+        'B', // open B
+        'A', 'B', // round 0
+        'B', 'A', // round 1
+        'A.teardown',
+      ]);
+      expect(results[0]!.samples, 2);
+      expect(results[0]!.rounds, 2);
+      expect(results[1]!.samples, 2);
+    });
+
+    test('rounds below 1 count as 1', () async {
+      final log = <String>[];
+      await measureAll(
+        [_Logged('A', log)],
+        options: twoRounds.copyWith(rounds: 0),
+      );
+      expect(log, ['A.setup', 'A', 'A', 'A.teardown']);
+    });
+
+    test('skipped and custom benchmarks', () async {
+      final custom = FixedBenchmark('fixed', fixed(3));
+      final results = await measureAll(
+        [const SkippedBenchmark('s'), custom, _Logged('A', [])],
+        options: twoRounds,
+      );
+      expect(results[0], isNull);
+      expect(results[1], same(custom.result));
+      expect(custom.lastOptions, same(twoRounds));
+      expect(results[2], isNotNull);
+    });
+
+    test('verify passes on equal results', () async {
+      final results = await measureAll(
+        [
+          _Logged('A', [], result: [1, 2]),
+          _Logged('B', [], result: [1, 2]),
+        ],
+        options: twoRounds,
+        verify: true,
+      );
+      expect(results, hasLength(2));
+    });
+
+    test('verify with only custom benchmarks does nothing', () async {
+      final results = await measureAll(
+        [FixedBenchmark('x', fixed(1))],
+        verify: true,
+      );
+      expect(results.single, isNotNull);
+    });
+
+    test('verify throws on different results and tears down', () async {
+      final log = <String>[];
+      await expectLater(
+        measureAll(
+          [
+            _Logged('A', log, result: 'x'),
+            _Logged('B', log, result: 'y'),
+          ],
+          options: twoRounds,
+          verify: true,
+        ),
+        throwsA(isA<OutputMismatchError>()
+            .having((e) => e.baselineName, 'baselineName', 'A')
+            .having((e) => e.expected, 'expected', 'x')
+            .having((e) => e.name, 'name', 'B')
+            .having((e) => e.actual, 'actual', 'y')
+            .having((e) => e.toString(), 'toString',
+                'OutputMismatchError: "B" returned y, but "A" returned x')),
+      );
+      expect(log, containsAll(['A.teardown', 'B.teardown']));
+    });
+
+    test('verify uses the given equality', () async {
+      final results = await measureAll(
+        [
+          _Logged('A', [], result: 'x'),
+          _Logged('B', [], result: 'X'),
+        ],
+        options: twoRounds,
+        verify: true,
+        equals: (a, b) => '$a'.toLowerCase() == '$b'.toLowerCase(),
+      );
+      expect(results, hasLength(2));
+    });
+
+    test('long results are shortened in the error', () {
+      final e = OutputMismatchError('A', 'a' * 100, 'B', 'b');
+      expect(e.toString(), contains('${'a' * 77}...'));
+    });
+
+    test('a failing run tears down every opened benchmark', () async {
+      final log = <String>[];
+      await expectLater(
+        measureAll(
+          [_Logged('A', log), _Logged('B', log, failOnRun: 0)],
+          options: twoRounds,
+        ),
+        throwsStateError,
+      );
+      expect(log, containsAll(['A.teardown', 'B.teardown']));
+    });
+  });
+
+  group('closure benchmarks', () {
+    test('compare measures sync and async closures', () async {
+      var syncRuns = 0, asyncRuns = 0;
+      final table = await compare(
+        'mixed',
+        {
+          'sync': () => ++syncRuns,
+          'async': () async => ++asyncRuns,
+        },
+        options: twoRounds,
+        out: StringBuffer(),
+      );
+      expect(syncRuns, greaterThan(1));
+      expect(asyncRuns, greaterThan(1));
+      final rows = table.groups.single.rows;
+      expect(rows[0].cells.single!.samples, 2);
+      expect(rows[1].cells.single!.samples, 2);
+    });
+
+    test('verify sees async results', () async {
+      await expectLater(
+        compare(
+          'mismatch',
+          {
+            'a': () async => 1,
+            'b': () async => 2,
+          },
+          options: twoRounds,
+          verify: true,
+          out: StringBuffer(),
+        ),
+        throwsA(isA<OutputMismatchError>()),
+      );
+    });
+  });
+
+  group('measureDiff', () {
+    test('marks differences that are not significant', () async {
+      final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
+      final lines = <String>[];
+      await FixedBenchmark('mine', same).measureDiff(
+        [FixedBenchmark('other', same)],
+        log: lines.add,
+      );
+      expect(lines.last, 'other: 2.67 Gbps [best] (≈ same)');
+    });
+
+    test('verify', () async {
+      await expectLater(
+        _Logged('A', [], result: 1).measureDiff(
+          [_Logged('B', [], result: 2)],
+          options: twoRounds,
+          verify: true,
+          log: (_) {},
+        ),
+        throwsA(isA<OutputMismatchError>()),
+      );
+    });
+  });
+}

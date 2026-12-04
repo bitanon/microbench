@@ -1,0 +1,59 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+/// `js` under dart2js, where every number is a JavaScript double; `wasm`
+/// otherwise.
+String runtimeName() => identical(0, 0.0) ? 'js' : 'wasm';
+
+/// Unknown without `dart:io`.
+String? dartVersion() => null;
+
+/// Standard output, through [print].
+StringSink standardOutput() => _PrintSink();
+
+Never _noFiles() => throw UnsupportedError(
+    'Files need dart:io; on the web, redirect the output instead');
+
+/// Unsupported without `dart:io`.
+StringSink openOutput(String path, {bool echo = false}) => _noFiles();
+
+/// Unsupported without `dart:io`.
+void closeOutput(StringSink sink) => _noFiles();
+
+/// Unsupported without `dart:io`.
+String readText(String path) => _noFiles();
+
+/// Unsupported without `dart:io`.
+void writeText(String path, String text) => _noFiles();
+
+/// Does nothing: there is no exit code without `dart:io`.
+void setExitCode(int code) {}
+
+/// Prints each complete line with [print].
+class _PrintSink implements StringSink {
+  final _buffer = StringBuffer();
+
+  @override
+  void write(Object? object) {
+    _buffer.write(object);
+    final text = _buffer.toString();
+    final end = text.lastIndexOf('\n');
+    if (end < 0) return;
+    for (final line in text.substring(0, end).split('\n')) {
+      print(line);
+    }
+    _buffer
+      ..clear()
+      ..write(text.substring(end + 1));
+  }
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      write(objects.join(separator));
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => write('$object\n');
+}

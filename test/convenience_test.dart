@@ -1,0 +1,185 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+import 'package:microbench/microbench.dart';
+import 'package:microbench/suite.dart' as suite;
+import 'package:test/test.dart';
+
+import 'utils.dart';
+
+void main() {
+  group('compare', () {
+    test('prints a text table, rate by default', () async {
+      final out = StringBuffer();
+      final t = await compare(
+        'join',
+        {'a': () => 'x' * 10, 'b': () => 'x' * 10},
+        options: single,
+        out: out,
+      );
+      expect(t.metric, same(Metric.rate));
+      expect(t.columns, ['Rate']);
+      expect(t.groups.single.name, 'join');
+      expect(out.toString(), startsWith('join  Rate'));
+    });
+
+    test('throughput with a size, and a given renderer', () async {
+      final out = StringBuffer();
+      final t = await compare(
+        'copy',
+        {
+          'a': () => List.of(const [1, 2, 3])
+        },
+        size: 3,
+        options: single,
+        out: out,
+        renderer: const MarkdownTableRenderer(),
+      );
+      expect(t.metric, same(Metric.throughput));
+      expect(
+          out.toString(), startsWith('| Benchmark | Variant | Throughput |'));
+    });
+
+    test('uses settings for output and options', () async {
+      final out = StringBuffer();
+      await BenchmarkSettings(out: out, options: single)
+          .apply(() => compare('x', {'a': () => 1}));
+      expect(out.toString(), startsWith('x '));
+    });
+  });
+
+  group('matrix', () {
+    test('one column per case, labeled by size', () async {
+      final out = StringBuffer();
+      final t = await matrix<List<int>>(
+        'sum',
+        cases: [List.filled(16, 1), List.filled(1024, 1)],
+        size: (data) => data.length,
+        variants: {
+          'loop': (data) {
+            var s = 0;
+            for (final x in data) {
+              s += x;
+            }
+            return s;
+          },
+          'fold': (data) => data.fold<int>(0, (a, b) => a + b),
+        },
+        options: single,
+        verify: true,
+        out: out,
+      );
+      expect(t.columns, ['16B', '1KB']);
+      expect(t.metric, same(Metric.throughput));
+      final loop = t.groups.single.rows.first;
+      expect(loop.cells[1]!.size, 1024);
+    });
+
+    test('labels by toString without a size, or by label', () async {
+      final t = await matrix<int>(
+        'n',
+        cases: [1, 2],
+        variants: {'id': (n) => n},
+        options: single,
+        out: StringBuffer(),
+      );
+      expect(t.columns, ['1', '2']);
+      expect(t.metric, same(Metric.rate));
+      final u = await matrix<int>(
+        'n',
+        cases: [1],
+        label: (n) => 'n=$n',
+        variants: {'id': (n) => n},
+        metric: Metric.runtime,
+        options: single,
+        out: StringBuffer(),
+      );
+      expect(u.columns, ['n=1']);
+      expect(u.metric, same(Metric.runtime));
+    });
+  });
+
+  group('suite', () {
+    test('runRegistered with nothing declared', () async {
+      expect(await suite.runRegistered(), isNull);
+    });
+
+    test('groups, nesting and throughput', () async {
+      final out = StringBuffer();
+      final table =
+          await BenchmarkSettings(out: out, options: single).apply(() {
+        suite.group('outer', () {
+          suite.group('inner', () {
+            suite.benchmark('a', () => 1, size: 4);
+          });
+          suite.benchmark('b', () async => 2, size: 4);
+        });
+        return suite.runRegistered();
+      });
+      expect(table!.metric, same(Metric.throughput));
+      expect([for (final g in table.groups) g.name], ['outer inner', 'outer']);
+      expect(out.toString(), contains('outer inner  Throughput'));
+    });
+
+    test('ungrouped benchmarks, rate, setup and teardown', () async {
+      final calls = <String>[];
+      final table =
+          await const BenchmarkSettings(options: single).apply(() async {
+        suite.benchmark(
+          'x',
+          () => 1,
+          setup: () => calls.add('setup'),
+          teardown: () => calls.add('teardown'),
+        );
+        return suite.runRegistered();
+      });
+      expect(table!.metric, same(Metric.rate));
+      expect(table.groups.single.name, 'Benchmarks');
+      expect(calls, ['setup', 'teardown']);
+    });
+
+    test('runs on its own after the current code', () async {
+      final out = StringBuffer();
+      BenchmarkSettings(out: out, options: single).apply(() {
+        suite.benchmark('auto', () => 1);
+      });
+      for (var i = 0; i < 200 && out.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(out.toString(), contains('auto'));
+    });
+  });
+
+  group('runMain', () {
+    test('passes options to the body through settings', () async {
+      BenchmarkSettings? seen;
+      Future<void> run(List<String> args) =>
+          runMain(args, () => seen = BenchmarkSettings.current);
+
+      await run(['--quick', '--verify', '--filter=x', '--format=md']);
+      expect(seen!.options, same(BenchmarkOptions.quick));
+      expect(seen!.verify, isTrue);
+      expect(seen!.filter!.pattern, 'x');
+      expect(seen!.renderer, isA<MarkdownTableRenderer>());
+
+      await run(['--thorough', '--format=html']);
+      expect(seen!.options, same(BenchmarkOptions.thorough));
+      expect(seen!.renderer, isA<HtmlTableRenderer>());
+
+      await run(['--format=json']);
+      expect(seen!.options, isNull);
+      expect(seen!.renderer, isA<JsonTableRenderer>());
+
+      await run([]);
+      expect(seen!.renderer, isA<TextTableRenderer>());
+      expect(seen!.verify, isFalse);
+    });
+
+    test('help does not run the body', () async {
+      var ran = false;
+      await runMain(['--help'], () => ran = true);
+      await runMain(['-h'], () => ran = true);
+      expect(ran, isFalse);
+    });
+  });
+}

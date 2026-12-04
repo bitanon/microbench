@@ -29,6 +29,24 @@ class Metric {
     );
   }
 
+  /// The built-in metric called [name], or a [Metric.perSecond] metric for a
+  /// name ending in `/s`; `null` for any other name. Restores metrics saved
+  /// by name in JSON.
+  static Metric? byName(String name) {
+    switch (name) {
+      case 'Throughput':
+        return throughput;
+      case 'Rate':
+        return rate;
+      case 'Runtime':
+        return runtime;
+    }
+    if (name.endsWith('/s')) {
+      return Metric.perSecond(name.substring(0, name.length - 2));
+    }
+    return null;
+  }
+
   /// Bits per second, for a benchmark whose `size` counts bytes per run.
   static const throughput = Metric(
     name: 'Throughput',
