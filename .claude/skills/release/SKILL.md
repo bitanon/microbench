@@ -17,17 +17,11 @@ Pushing tag `vX.Y.Z` runs `.github/workflows/release.yml`:
 Your job: make tag, pubspec and CHANGELOG agree, and push nothing CI will
 reject.
 
-**First release only:** pub.dev publishes from GitHub Actions only for a
-package that already exists with automated publishing turned on (package
-admin page: repository `bitanon/microbench`, tag pattern `v{{version}}`).
-Until the owner has published once by hand and turned that on, step 3 fails.
-Check first:
-
-```sh
-curl -s -o /dev/null -w "%{http_code}\n" https://pub.dev/api/packages/microbench
-```
-
-A 404 means the owner has to publish manually; stop and say so.
+**Automated publishing** must be turned on in the pub.dev package admin page
+(repository `bitanon/microbench`, tag pattern `v{{version}}`), or step 3
+fails. A version already on pub.dev (0.1.0 was published by hand, because a
+package must exist before automated publishing can be turned on) is skipped
+by step 3, and the GitHub release is still created.
 
 ## Hard rules
 
