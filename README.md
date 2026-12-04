@@ -1,41 +1,59 @@
-# microbench
+<h1 align="center">microbench</h1>
 
-[![plugin version](https://img.shields.io/pub/v/microbench?label=pub)](https://pub.dev/packages/microbench)
-[![dart support](https://img.shields.io/badge/dart-%3e%3d%202.19.0-39f?logo=dart)](https://dart.dev/guides/whats-new#january-24-2023-219-release)
-[![likes](https://img.shields.io/pub/likes/microbench?logo=dart)](https://pub.dev/packages/microbench/score)
-[![test](https://github.com/bitanon/microbench/actions/workflows/test.yml/badge.svg)](https://github.com/bitanon/microbench/actions/workflows/test.yml)
+<p align="center">
+  <b>A zero-dependency microbenchmark harness for Dart.</b>
+</p>
 
-A zero-dependency microbenchmark harness for Dart. Compare implementations
-side by side, know whether a difference is real, catch regressions in CI,
-and publish the results as Markdown, HTML, plain text or JSON.
+<p align="center">
+  Side-by-side tables &middot; Significance tests &middot; Regression checks &middot; JIT / AOT / JS / WASM &middot; Markdown &middot; HTML &middot; Text &middot; JSON
+</p>
 
-- **Written like tests**: `benchmark()` and `group()` read like
-  `package:test`; `compare` takes a map of closures, and `matrix` runs
-  every variant on every input.
-- **Numbers you can trust**: warmup, batches sized well above the timer
-  resolution, rounds that alternate between rows so drift hits all of them
-  equally, a significance test that marks noise with `≈`, warnings when the
-  work was likely optimized away, and `--verify` to check that every variant
-  returns the same result.
-- **A command line for free**: `--quick`, `--filter`, `--format`, `--out`,
-  `--save` and `--baseline` work for every benchmark program, with no
-  argument handling of your own.
-- **Regression checks**: save results as JSON, compare a later run with
-  them, and fail CI when something got slower.
-- **Every runtime**: `dart run microbench --target=jit,aot,js,wasm`
-  compiles and runs your benchmarks on each; results record which one they
-  came from. The core runs on the VM, AOT and the web, on Dart 2.19 and
-  later.
+<p align="center">
+  <a href="https://pub.dev/packages/microbench"><img src="https://img.shields.io/pub/v/microbench?label=pub" alt="package version"></a>
+  <a href="https://dart.dev/guides/whats-new#january-24-2023-219-release"><img src="https://img.shields.io/badge/dart-%3E%3D%202.19.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
+  <a href="https://pub.dev/packages/microbench/score"><img src="https://img.shields.io/pub/likes/microbench?logo=dart" alt="likes"></a>
+  <a href="https://pub.dev/packages/microbench/score"><img src="https://img.shields.io/pub/points/microbench?logo=dart&amp;color=teal" alt="pub points"></a>
+  <a href="https://github.com/bitanon/microbench/actions/workflows/test.yml"><img src="https://github.com/bitanon/microbench/actions/workflows/test.yml/badge.svg" alt="test"></a>
+</p>
 
-## Install
+Compare implementations side by side, know whether a difference is real,
+catch regressions in CI, and publish the results as Markdown, HTML, plain
+text or JSON, all from a benchmark that reads like a test.
+
+## ✨ Highlights
+
+|     | Feature                     | What you get                                                                                                                                                                                                                      |
+| :-: | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✍️  | **Written like tests**      | `benchmark()` and `group()` read like `package:test`; `compare` takes a map of closures, and `matrix` runs every variant on every input.                                                                                          |
+| 🎯  | **Numbers you can trust**   | Warmup, batches sized well above the timer resolution, rounds that alternate between rows so drift hits all of them equally, a significance test that marks noise with `≈`, and warnings when the work was likely optimized away. |
+| ✅  | **Verified variants**       | `--verify` checks that every row of a group returns the same result before any timing starts.                                                                                                                                     |
+| 🖥️  | **A command line for free** | `--quick`, `--filter`, `--format`, `--out`, `--save` and `--baseline` work for every benchmark program, with no argument handling of your own.                                                                                    |
+| 📉  | **Regression checks**       | Save results as JSON, compare a later run with them, and fail CI when something got slower.                                                                                                                                       |
+| 🌍  | **Every runtime**           | `dart run microbench --target=jit,aot,js,wasm` compiles and runs your benchmarks on each; results record which one they came from. The core runs on the VM, AOT and the web, on Dart 2.19 and later.                              |
+| 📝  | **Publish-ready tables**    | Markdown, HTML, text and JSON renderers, plus tools that write `BENCHMARK.md` and splice it into your README.                                                                                                                     |
+| 📦  | **Zero dependencies**       | Nothing is pulled into your dependency tree.                                                                                                                                                                                      |
+
+## 📦 Install
 
 Benchmarks are a development tool, so add it as a dev dependency:
 
-```sh
-dart pub add dev:microbench
+```yaml
+dev_dependencies:
+  microbench: ^0.3.1
 ```
 
-## Quick start
+or run `dart pub add dev:microbench`. Pick the import that fits:
+
+```dart
+import 'package:microbench/microbench.dart'; // the core: compare, matrix, tables
+import 'package:microbench/suite.dart'; // core + benchmark(), group()
+import 'package:microbench/io.dart'; // core + reports and runners (VM only)
+```
+
+Full API reference:
+[microbench library](https://pub.dev/documentation/microbench/latest/).
+
+## ⚡ Quickstart
 
 New to benchmarking? [Your first benchmark](guides/getting-started.md)
 walks through this step by step. Put this in
@@ -83,7 +101,7 @@ Repeat one char, 1000 times  Rate
 throughput), and `setup` and `teardown` callbacks that run outside the
 timed part. Nested groups join their names.
 
-### One call: `compare`
+### 🤝 One call: `compare`
 
 `compare` builds the same table from a map of closures, right away, and
 returns it:
@@ -103,7 +121,7 @@ final table = await compare('Repeat one char, 1000 times', {
 });
 ```
 
-### Many inputs: `matrix`
+### 🔢 Many inputs: `matrix`
 
 `matrix` runs every variant on every case and makes one column per case.
 Give a `size` to measure throughput:
@@ -132,7 +150,7 @@ Building a string  10 chars                                1000 chars
 Without `size`, the cases' `toString` labels the columns and the metric is
 operations per second.
 
-## Command-line options
+## 🖥️ Command-line options
 
 Every `benchmark`, `compare`, `matrix` and `runComparison` picks up these
 options. Pass them after `--` to `dart run microbench`. To pass them to
@@ -157,7 +175,7 @@ Arguments a call passes itself win over these. Under the hood,
 environment variable (a JSON list, or options separated by spaces), which a
 plain `main` reads; you can set it yourself too.
 
-## Trusting the numbers
+## 🎯 Trusting the numbers
 
 **Alternating rounds.** The rows of a column are measured in rounds,
 in A B B A order, rather than one after another. CPU frequency changes and
@@ -181,7 +199,7 @@ timing.
 
 More in [Getting trustworthy numbers](guides/trustworthy-numbers.md).
 
-## Catching regressions
+## 📉 Catching regressions
 
 Save a run, then compare later runs with it:
 
@@ -204,7 +222,7 @@ and `parseComparisons` reads saved files.
 
 Machines differ, so compare runs from the same machine only.
 
-## Every runtime
+## 🌍 Every runtime
 
 ```sh
 # Every benchmark/*_benchmark.dart, compiled to native code (the default).
@@ -220,7 +238,7 @@ arguments through a define that `runMain` reads. Every saved table records
 its `environment`: the runtime (`detectRuntime()`), the Dart version and the
 time.
 
-## Benchmark classes
+## 🧱 Benchmark classes
 
 For more control, extend `SyncBenchmark` (or `AsyncBenchmark`):
 
@@ -258,7 +276,7 @@ await MyEncoder(size).measureDiff([OtherEncoder(size), ThirdEncoder(size)]);
 Moving from `benchmark_harness`? See the
 [migration guide](guides/migrating-from-benchmark-harness.md).
 
-## Comparison tables
+## 📊 Comparison tables
 
 `compare` and `matrix` build on `runComparison`, which takes groups (rows
 that compete with each other) and columns (inputs). For each group, a
@@ -295,7 +313,7 @@ print(const HtmlTableRenderer().render(table));
 print(jsonEncode(table.toJson()));
 ```
 
-### Renderers
+### 🎨 Renderers
 
 | Renderer                | Output                                   | Best for          |
 | ----------------------- | ---------------------------------------- | ----------------- |
@@ -317,7 +335,7 @@ const HtmlTableRenderer(
 Write your own format by extending `TableRenderer`; `Comparison.cell()`
 gives each cell's ranking (best, ratio, bar fraction, significance).
 
-### Metrics
+### 📏 Metrics
 
 | Metric                      | Shows          | `size` means  |
 | --------------------------- | -------------- | ------------- |
@@ -328,7 +346,7 @@ gives each cell's ranking (best, ratio, bar fraction, significance).
 
 A custom `Metric` needs a name, a higher-is-better `score`, and a `format`.
 
-## Timing options
+## ⏱️ Timing options
 
 Every measuring call takes `BenchmarkOptions`:
 
@@ -351,7 +369,7 @@ fastest and slowest samples, the median absolute deviation
 (`relativeDeviation`), the samples themselves, and derived `rate` and
 `speed`.
 
-## Reports and tooling (VM only)
+## 📝 Reports and tooling (VM only)
 
 `package:microbench/io.dart` adds helpers that need `dart:io`:
 
@@ -385,24 +403,24 @@ dart run microbench:embed
 dart run microbench:embed --source=PERF.md --target=doc/index.md
 ```
 
-## Examples
+## 🍳 Examples
 
 [example/example.dart](example/example.dart) is the simplest. Each of the
 others shows one way to use microbench:
 
-| Example | Shows |
-|---|---|
-| [suite_example.dart](example/suite_example.dart) | `benchmark()`/`group()` in a plain `main`: nested groups, untimed setup, throughput |
-| [compare_example.dart](example/compare_example.dart) | `compare` with sync and async closures, `verify`, using the returned table |
-| [matrix_example.dart](example/matrix_example.dart) | `matrix` over input sizes, with a custom unit (`items/s`) |
-| [class_example.dart](example/class_example.dart) | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `measureDiff` |
-| [table_example.dart](example/table_example.dart) | `runComparison` with groups and columns, skipped cells, a custom `Metric`, every renderer |
-| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `TableRenderer` of your own (CSV) |
-| [settings_example.dart](example/settings_example.dart) | `BenchmarkSettings` to configure a block from code and collect its tables |
-| [regression_example.dart](example/regression_example.dart) | saving results as JSON and `BenchmarkDiff` against them |
-| [report_example.dart](example/report_example.dart) | `ReportFile`, `environmentSummary` and `embedFile` (VM only) |
+| Example                                                              | Shows                                                                                     |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`group()` in a plain `main`: nested groups, untimed setup, throughput       |
+| [compare_example.dart](example/compare_example.dart)                 | `compare` with sync and async closures, `verify`, using the returned table                |
+| [matrix_example.dart](example/matrix_example.dart)                   | `matrix` over input sizes, with a custom unit (`items/s`)                                 |
+| [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `measureDiff`     |
+| [table_example.dart](example/table_example.dart)                     | `runComparison` with groups and columns, skipped cells, a custom `Metric`, every renderer |
+| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `TableRenderer` of your own (CSV)                                                       |
+| [settings_example.dart](example/settings_example.dart)               | `BenchmarkSettings` to configure a block from code and collect its tables                 |
+| [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                   |
+| [report_example.dart](example/report_example.dart)                   | `ReportFile`, `environmentSummary` and `embedFile` (VM only)                              |
 
-## Guides
+## 📚 Guides
 
 New to benchmarking? Start here:
 
@@ -417,6 +435,8 @@ Going further:
 - [Getting trustworthy numbers](guides/trustworthy-numbers.md)
 - [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md)
 
-## License
+## 📄 License
 
-BSD 3-Clause. See [LICENSE](LICENSE).
+BSD 3-Clause License. See the [LICENSE](LICENSE) file for details. Issues and
+contributions are welcome at
+[github.com/bitanon/microbench](https://github.com/bitanon/microbench).
