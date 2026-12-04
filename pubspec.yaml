@@ -2,7 +2,8 @@ name: microbench
 description: >-
   Zero-dependency microbenchmark harness for Dart: robust timing, comparison
   tables in Markdown, HTML or text, JSON output, and README embedding.
-homepage: https://github.com/bitanon/microbench
+homepage: https://bitanon.dev/microbench/
+repository: https://github.com/bitanon/microbench
 issue_tracker: https://github.com/bitanon/microbench/issues
 version: 0.3.1
 
