@@ -209,11 +209,19 @@ Future<List<Measurement?>> measureAll(
       }
     }
     final rounds = options.rounds < 1 ? 1 : options.rounds;
-    final micros = options.duration.inMicroseconds ~/ rounds;
+    final duration = options.duration.inMicroseconds;
+    final micros = duration ~/ rounds;
+    // A session whose batches outlast the whole duration (a run of seconds)
+    // sits out the remaining rounds, so rounds do not multiply its cost.
+    final spent = <_Session, int>{for (final s in open) s: 0};
+    final watch = Stopwatch()..start();
     for (var r = 0; r < rounds; r++) {
       final order = r.isEven ? open : open.reversed;
       for (final s in order) {
+        if (r > 0 && duration > 0 && spent[s]! >= duration) continue;
+        watch.reset();
         await s.sample(micros);
+        spent[s] = spent[s]! + watch.elapsedMicroseconds;
       }
     }
   } finally {

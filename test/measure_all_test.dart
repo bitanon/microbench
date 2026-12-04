@@ -69,6 +69,29 @@ void main() {
       expect(results[1]!.samples, 2);
     });
 
+    test('a session past the duration sits out later rounds', () async {
+      final log = <String>[];
+      // One batch of a 20 ms run outlasts the 10 ms duration.
+      final slow = SyncBenchmark.from('slow', () {
+        final watch = Stopwatch()..start();
+        while (watch.elapsedMilliseconds < 20) {}
+        log.add('slow');
+        return 1;
+      });
+      final results = await measureAll(
+        [slow, _Logged('fast', log)],
+        options: const BenchmarkOptions(
+          warmup: Duration.zero,
+          duration: Duration(milliseconds: 10),
+          batchTarget: Duration.zero,
+          minBatch: 1,
+          rounds: 4,
+        ),
+      );
+      expect(results[0]!.samples, 1); // round 0 only
+      expect(results[1]!.samples, greaterThanOrEqualTo(4)); // every round
+    });
+
     test('rounds below 1 count as 1', () async {
       final log = <String>[];
       await measureAll(
