@@ -133,10 +133,11 @@ void main() {
       expect(js[0].arguments, contains('-Dmicrobench.args=["a b"]'));
       expect(js[1].toString(), 'node build/microbench/x.js');
       final wasm = planRun('x.dart', 'wasm');
-      expect(wasm[1].path, 'build/microbench/x.run.mjs');
-      expect(wasm[1].content, contains("'x.wasm'"));
-      expect(wasm[1].executable, isEmpty);
-      expect(wasm[1].toString(), 'write build/microbench/x.run.mjs');
+      expect(wasm[0].path, 'build/microbench/x.run.mjs');
+      expect(wasm[0].content, contains("'x.wasm'"));
+      expect(wasm[0].executable, isEmpty);
+      expect(wasm[1].arguments, contains('wasm'));
+      expect(wasm[0].toString(), 'write build/microbench/x.run.mjs');
       expect(wasm[2].arguments, ['build/microbench/x.run.mjs']);
       expect(() => planRun('x.dart', 'native'), throwsArgumentError);
     });
@@ -176,7 +177,8 @@ void main() {
 
     test('writes the wasm runner', () async {
       final script = write('ok_benchmark.dart', _okScript);
-      // The run itself needs Node.js 22; only the files are checked.
+      // Compiling needs Dart 3.3 and running Node.js 22; only the runner
+      // file, written first, is checked.
       await runBenchmarks(
         [script],
         targets: ['wasm'],

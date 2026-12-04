@@ -77,9 +77,9 @@ List<RunStep> planRun(
       ];
     case 'wasm':
       return [
+        RunStep.write('$base.run.mjs', _wasmRunner(name)),
         RunStep(dart,
             ['compile', 'wasm', '-O2', define, '-o', '$base.wasm', script]),
-        RunStep.write('$base.run.mjs', _wasmRunner(name)),
         RunStep('node', ['$base.run.mjs']),
       ];
   }
