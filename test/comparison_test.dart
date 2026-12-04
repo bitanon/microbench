@@ -1,12 +1,46 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:convert';
+
 import 'package:microbench/microbench.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
 
 void main() {
+  test('filters preserve each group baseline through JSON', () async {
+    final table = await BenchmarkSettings(filter: RegExp('B|C')).apply(
+      () => runComparison(
+          columns: ['x'],
+          baseline: 1,
+          groups: {
+            'one': (_) => [
+                  for (final n in ['A', 'B', 'C'])
+                    FixedBenchmark(n, fixed(n == 'B' ? 2 : 1))
+                ],
+            'two': (_) => [
+                  for (final n in ['B', 'A', 'C']) FixedBenchmark(n, fixed(1))
+                ],
+          }),
+    );
+    final pretty = const JsonEncoder.withIndent('  ').convert(table.toJson());
+    final compact = jsonEncode(table.toJson());
+    for (final parsed in [
+      table,
+      ...parseComparisons(pretty),
+      ...parseComparisons(compact),
+      ...parseComparisons('$compact\n$compact')
+    ]) {
+      expect(parsed.cell(parsed.groups.first, 0, 0).isBaseline, isTrue);
+      expect(parsed.cell(parsed.groups.first, 1, 0).ratio, 2);
+      for (var row = 0; row < 2; row++) {
+        final cell = parsed.cell(parsed.groups.last, row, 0);
+        expect(cell.isBaseline, isFalse);
+        expect(cell.ratio, isNull);
+      }
+    }
+  });
   group('runComparison', () {
     test('measures every group lazily, in order', () async {
       final calls = <String>[];

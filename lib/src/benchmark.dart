@@ -189,6 +189,8 @@ Future<List<Measurement?>> measureAll(
   final sessions = [for (final b in benchmarks) _session(b, options)];
   final results = List<Measurement?>.filled(benchmarks.length, null);
   final open = <_Session>[];
+  Object? failure;
+  StackTrace? trace;
   try {
     for (final s in sessions) {
       if (s == null) continue;
@@ -224,10 +226,21 @@ Future<List<Measurement?>> measureAll(
         spent[s] = spent[s]! + watch.elapsedMicroseconds;
       }
     }
+  } catch (error, stack) {
+    failure = error;
+    trace = stack;
   } finally {
     for (final s in open) {
-      await s.close();
+      try {
+        await s.close();
+      } catch (error, stack) {
+        failure ??= error;
+        trace ??= stack;
+      }
     }
+  }
+  if (failure != null) {
+    Error.throwWithStackTrace(failure, trace!);
   }
   for (var i = 0; i < benchmarks.length; i++) {
     final b = benchmarks[i];

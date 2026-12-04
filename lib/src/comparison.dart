@@ -45,14 +45,23 @@ class ComparisonRow {
 /// implement one algorithm.
 class ComparisonGroup {
   /// Creates a group labeled [name].
-  const ComparisonGroup(this.name, this.rows);
+  const ComparisonGroup(String name, List<ComparisonRow> rows)
+      : this._(name, rows, null);
+
+  const ComparisonGroup._(this.name, this.rows, this._baseline);
+
+  // Null inherits the table baseline. -1 means the filter removed it.
+  final int? _baseline;
 
   /// Restores a group written by [toJson].
   factory ComparisonGroup.fromJson(Map<String, Object?> json) {
-    return ComparisonGroup(json['name']! as String, [
-      for (final row in json['rows']! as List<Object?>)
-        ComparisonRow.fromJson(row! as Map<String, Object?>),
-    ]);
+    return ComparisonGroup._(
+        json['name']! as String,
+        [
+          for (final row in json['rows']! as List<Object?>)
+            ComparisonRow.fromJson(row! as Map<String, Object?>),
+        ],
+        json['baseline'] as int?);
   }
 
   /// The group label.
@@ -64,6 +73,7 @@ class ComparisonGroup {
   /// This group as JSON-encodable values.
   Map<String, Object?> toJson() => {
         'name': name,
+        if (_baseline != null) 'baseline': _baseline,
         'rows': [for (final row in rows) row.toJson()],
       };
 }
@@ -206,10 +216,10 @@ class Comparison {
     }
     final m = group.rows[row].cells[column];
     final score = m == null ? 0.0 : metric.score(m);
-    final b = baseline;
+    final b = group._baseline ?? baseline;
     double? ratio;
     double? p;
-    if (m != null && b != null && b != row && b < group.rows.length) {
+    if (m != null && b != null && b != row && b >= 0 && b < group.rows.length) {
       final base = group.rows[b].cells[column];
       if (base != null) {
         final baseScore = metric.score(base);
@@ -297,11 +307,17 @@ List<Comparison> parseComparisons(String text) {
         Comparison.fromJson(t! as Map<String, Object?>),
     ];
   }
-  return [
-    for (final line in const LineSplitter().convert(trimmed))
-      if (line.trim().isNotEmpty)
-        Comparison.fromJson(jsonDecode(line) as Map<String, Object?>),
-  ];
+  Object? object;
+  try {
+    object = jsonDecode(trimmed);
+  } on FormatException {
+    return [
+      for (final line in const LineSplitter().convert(trimmed))
+        if (line.trim().isNotEmpty)
+          Comparison.fromJson(jsonDecode(line) as Map<String, Object?>),
+    ];
+  }
+  return [Comparison.fromJson(object! as Map<String, Object?>)];
 }
 
 /// Measures a comparison table and returns it.
@@ -401,10 +417,15 @@ Future<Comparison> runComparison({
       }
     }
     if (keep.isEmpty && names.isNotEmpty) continue;
-    final group = ComparisonGroup(entry.key, [
-      for (var i = 0; i < keep.length; i++)
-        ComparisonRow(names[keep[i]], cells[i]),
-    ]);
+    final group = ComparisonGroup._(
+        entry.key,
+        [
+          for (var i = 0; i < keep.length; i++)
+            ComparisonRow(names[keep[i]], cells[i]),
+        ],
+        baseline != null && keep.length != names.length
+            ? keep.indexOf(baseline)
+            : null);
     table.groups.add(group);
     sink?.write(format.group(table, group));
   }

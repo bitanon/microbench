@@ -1,3 +1,11 @@
+# _next_
+
+- Preserve each group's baseline when filtering rows and reloading reports.
+- Match diff cells by their individual labels and report duplicate paths.
+- Accept indented JSON reports alongside compact JSON and JSON Lines.
+- Run every session teardown and preserve the first failure.
+- Continue with other benchmark targets when a process cannot start.
+
 # 0.3.1
 
 - A benchmark whose batches outlast the whole `duration` (runs of seconds)

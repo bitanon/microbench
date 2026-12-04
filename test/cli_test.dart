@@ -226,6 +226,36 @@ void main() {
       expect(lines[3], contains('ok_benchmark.dart (jit)'));
     });
 
+    test('reports an OS process launch failure for each program', () async {
+      final first = write('first.dart', 'void main() {}');
+      final second = write('second.dart', 'void main() {}');
+      final lines = <String>[];
+      // Exceed the OS command-line limit without depending on installed tools.
+      final code = await runBenchmarks([first, second],
+          targets: ['jit'],
+          arguments: ['x' * (4 << 20)],
+          outputDir: path('out'),
+          log: lines.add);
+      expect(code, 1);
+      expect(lines.where((s) => s.startsWith('Failed to start')), hasLength(2));
+    });
+
+    test('missing node still runs the next target', () async {
+      final script =
+          write('portable.dart', "void main() => print('ran portable');");
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'bin/microbench.dart',
+        '--target=js,jit',
+        '--out-dir=${path('out')}',
+        script,
+      ], environment: {
+        'PATH': temp.path
+      });
+      expect(result.exitCode, 1);
+      expect(result.stdout, contains('Failed to start node'));
+      expect(result.stdout, contains('ran portable'));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
     test('writes the wasm runner', () async {
       final script = write('ok_benchmark.dart', _okScript);
       // Compiling needs Dart 3.3 and running Node.js 22; only the runner

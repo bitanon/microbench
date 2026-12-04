@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:collection';
+
 import 'comparison.dart';
 import 'format.dart';
 import 'measurement.dart';
@@ -84,7 +86,10 @@ class BenchmarkDiff {
       final a = e.value;
       if (b == null) {
         changes.add(BenchmarkChange(
-            label: e.key, before: null, after: a, kind: ChangeKind.added));
+            label: e.key.join(' / '),
+            before: null,
+            after: a,
+            kind: ChangeKind.added));
         continue;
       }
       final p = mannWhitneyP(b.sampleMicros, a.sampleMicros);
@@ -97,12 +102,16 @@ class BenchmarkDiff {
         kind = ChangeKind.improvement;
       }
       changes.add(BenchmarkChange(
-          label: e.key, before: b, after: a, kind: kind, pValue: p));
+          label: e.key.join(' / '),
+          before: b,
+          after: a,
+          kind: kind,
+          pValue: p));
     }
     for (final e in old.entries) {
       if (!now.containsKey(e.key)) {
         changes.add(BenchmarkChange(
-            label: e.key,
+            label: e.key.join(' / '),
             before: e.value,
             after: null,
             kind: ChangeKind.removed));
@@ -176,8 +185,11 @@ String _percent(double? ratio) {
   return '${pct >= 0 ? '+' : ''}${formatDecimal(pct, 1)}%';
 }
 
-Map<String, Measurement> _cells(List<Comparison> tables) {
-  final cells = <String, Measurement>{};
+Map<List<String>, Measurement> _cells(List<Comparison> tables) {
+  final cells = LinkedHashMap<List<String>, Measurement>(
+    equals: deepEquals,
+    hashCode: Object.hashAll,
+  );
   for (final t in tables) {
     for (final g in t.groups) {
       for (final r in g.rows) {
@@ -190,7 +202,11 @@ Map<String, Measurement> _cells(List<Comparison> tables) {
             g.name,
             r.name,
             t.columns[c],
-          ].join(' / ');
+          ];
+          if (cells.containsKey(label)) {
+            throw FormatException(
+                'Duplicate benchmark cell: ${label.join(" / ")}');
+          }
           cells[label] = m;
         }
       }

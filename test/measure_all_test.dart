@@ -16,11 +16,13 @@ const twoRounds = BenchmarkOptions(
 );
 
 class _Logged extends SyncBenchmark {
-  _Logged(super.name, this.log, {this.result = 1, this.failOnRun = -1});
+  _Logged(super.name, this.log,
+      {this.result = 1, this.failOnRun = -1, this.failTeardown = false});
 
   final List<String> log;
   final Object? result;
   final int failOnRun;
+  final bool failTeardown;
   int runs = 0;
 
   @override
@@ -34,7 +36,10 @@ class _Logged extends SyncBenchmark {
   void setup() => log.add('$name.setup');
 
   @override
-  void teardown() => log.add('$name.teardown');
+  void teardown() {
+    log.add('$name.teardown');
+    if (failTeardown) throw StateError(name);
+  }
 }
 
 class _AsyncLogged extends AsyncBenchmark {
@@ -50,6 +55,19 @@ class _AsyncLogged extends AsyncBenchmark {
 }
 
 void main() {
+  test('closes all sessions and preserves the first failure', () async {
+    for (final failRun in [true, false]) {
+      final log = <String>[];
+      await expectLater(
+          measureAll([
+            _Logged('A', log, failTeardown: true, failOnRun: failRun ? 1 : -1),
+            _Logged('B', log, failTeardown: true),
+          ], options: twoRounds),
+          throwsA(isA<StateError>()
+              .having((e) => e.message, 'message', failRun ? 'boom' : 'A')));
+      expect(log.sublist(log.length - 2), ['A.teardown', 'B.teardown']);
+    }
+  });
   group('measureAll', () {
     test('alternates rounds in A B B A order', () async {
       final log = <String>[];

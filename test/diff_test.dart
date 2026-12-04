@@ -20,6 +20,23 @@ Measurement around(double micros) => Measurement.fromSamples(
     [for (var i = 0; i < 20; i++) micros + (i % 5) * micros * 0.001]);
 
 void main() {
+  test('matches path components and reports duplicate cells', () {
+    Comparison ambiguous(double time) => Comparison(columns: [
+          'x'
+        ], groups: [
+          ComparisonGroup('A / B', [
+            ComparisonRow('C', [fixed(time)])
+          ]),
+          ComparisonGroup('A', [
+            ComparisonRow('B / C', [fixed(1)])
+          ]),
+        ]);
+    final before = ambiguous(1);
+    final diff = BenchmarkDiff([before], [ambiguous(2)]);
+    expect(diff.changes.map((c) => c.kind),
+        [ChangeKind.regression, ChangeKind.unchanged]);
+    expect(() => BenchmarkDiff([before, before], []), throwsFormatException);
+  });
   test('classifies every change', () {
     final before = table('T', {
       'slower': around(10),

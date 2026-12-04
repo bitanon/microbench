@@ -178,12 +178,19 @@ Future<int> runBenchmarks(
         File(path).writeAsStringSync(step.content!);
         continue;
       }
-      final process = await Process.start(
-        step.executable,
-        step.arguments,
-        environment: environment,
-        mode: ProcessStartMode.inheritStdio,
-      );
+      late Process process;
+      try {
+        process = await Process.start(
+          step.executable,
+          step.arguments,
+          environment: environment,
+          mode: ProcessStartMode.inheritStdio,
+        );
+      } on ProcessException catch (error) {
+        log('Failed to start $step for ${plan[0]} (${plan[1]}): ${error.message}');
+        failed++;
+        break;
+      }
       final code = await process.exitCode;
       if (code != 0) {
         log('Failed with exit code $code: $step');
