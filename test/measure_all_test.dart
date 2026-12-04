@@ -163,6 +163,31 @@ void main() {
     });
   });
 
+  group('warmup', () {
+    // A run far below the clock resolution used to read as 0 us per pair of
+    // runs, so a 50 ms warmup of `() => 1` took about 25 s.
+    const warm = BenchmarkOptions(
+      warmup: Duration(milliseconds: 50),
+      duration: Duration.zero,
+      batchTarget: Duration.zero,
+      minBatch: 1,
+      rounds: 1,
+    );
+
+    test('a trivial sync run ends on time', () async {
+      final watch = Stopwatch()..start();
+      await measureAll([SyncBenchmark.from('one', () => 1)], options: warm);
+      expect(watch.elapsedMilliseconds, lessThan(2000));
+    });
+
+    test('a trivial async run ends on time', () async {
+      final watch = Stopwatch()..start();
+      await measureAll([AsyncBenchmark.from('one', () async => 1)],
+          options: warm);
+      expect(watch.elapsedMilliseconds, lessThan(2000));
+    });
+  });
+
   group('closure benchmarks', () {
     test('compare measures sync and async closures', () async {
       var syncRuns = 0, asyncRuns = 0;

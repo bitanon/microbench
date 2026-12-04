@@ -12,6 +12,9 @@ String runtimeName() =>
 /// The Dart SDK version.
 String? dartVersion() => Platform.version.split(' ').first;
 
+/// The `MICROBENCH_ARGS` environment variable.
+String? environmentArgs() => Platform.environment['MICROBENCH_ARGS'];
+
 /// Standard output.
 StringSink standardOutput() => stdout;
 

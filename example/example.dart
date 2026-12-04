@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart';
+import 'package:microbench/suite.dart';
 
 /// Joins [count] short strings with `+`.
 class ConcatBenchmark extends SyncBenchmark {
@@ -28,18 +28,19 @@ String buffer(int n) {
 }
 
 // Try: dart run example/example.dart --thorough --verify --format=md
-Future<void> main(List<String> args) => runMain(
+Future<void> main(List<String> args) => runSuite(
       args.isEmpty ? ['--quick', '--verify'] : args,
       () async {
-        // 1. Closures side by side: one table, rows compared with the first.
-        await compare('Repeat one char, 1000 times', {
-          '+ operator': () => ConcatBenchmark(1000).run(),
-          'StringBuffer': () => buffer(1000),
-          '* operator': () => 'x' * 1000,
+        // 1. Declared like tests. Declared benchmarks run when this body
+        //    ends, compared with the first one in their group.
+        group('Repeat one char, 1000 times', () {
+          benchmark('+ operator', ConcatBenchmark(1000).run);
+          benchmark('StringBuffer', () => buffer(1000));
+          benchmark('* operator', () => 'x' * 1000);
         });
 
-        // 2. Every variant on every input: one column per case. With
-        //    --verify, rows must return equal results for each case.
+        // 2. Every variant on every input, measured right away: one column
+        //    per case. With --verify, rows must return equal results.
         await matrix<int>(
           'Building a string',
           cases: [10, 1000],
@@ -53,7 +54,7 @@ Future<void> main(List<String> args) => runMain(
           },
         );
 
-        // 3. Benchmark classes, for setup and teardown or reuse elsewhere.
+        // 3. A benchmark class on its own, for setup and teardown.
         await ConcatBenchmark(1000).measureRate(
           options: BenchmarkSettings.current.options ?? BenchmarkOptions.quick,
           metric: Metric.perSecond('chars'),

@@ -12,28 +12,29 @@ Join 1000 words  Rate
   + operator     3.62K ops/s (13.63x slower)
 ```
 
-- **Top-left** is the group name: the title you gave `compare`.
+- **Top-left** is the group name: the name you gave `group` (or
+  `compare`).
 - **The column header** is the metric (here `Rate`), or for `matrix`, the
   input of that column.
 - **The first row is the baseline.** Other rows show how much faster or
-  slower they are than it, *in the same column*.
+  slower they are than it, _in the same column_.
 - **`[best]`** marks the highest value in a column.
 
 ## Metrics: what the numbers mean
 
-| You see | Metric | Meaning | Better is |
-|---|---|---|---|
-| `109.51K ops/s` | Rate | runs per second | higher |
-| `4.2 Gbps` | Throughput | bits processed per second, from the `size` you give | higher |
-| `8.58M chars/s` | `Metric.perSecond('chars')` | your unit per second | higher |
-| `9.13 us` | Runtime | time of one run | lower |
+| You see         | Metric                      | Meaning                                             | Better is |
+| --------------- | --------------------------- | --------------------------------------------------- | --------- |
+| `109.51K ops/s` | Rate                        | runs per second                                     | higher    |
+| `4.2 Gbps`      | Throughput                  | bits processed per second, from the `size` you give | higher    |
+| `8.58M chars/s` | `Metric.perSecond('chars')` | your unit per second                                | higher    |
+| `9.13 us`       | Runtime                     | time of one run                                     | lower     |
 
 Suffixes: `K` is thousand, `M` million, `G` billion. Times use `ns`
 (nanoseconds), `us` (microseconds), `ms` (milliseconds) and `s`; one
 microsecond is a millionth of a second.
 
-`compare` and `matrix` show Rate unless you give a `size`, which switches to
-Throughput.
+`benchmark`, `compare` and `matrix` show Rate unless you give a `size`,
+which switches to Throughput.
 
 ## `≈ same`: probably no real difference
 
@@ -116,7 +117,7 @@ Join 1000 words / + operator / Rate    278.56 us  275.28 us  -1.2%   unchanged
   slower.
 - **Verdict** is `regression` (slower), `improvement` (faster) or
   `unchanged`. A change counts only if it is bigger than the threshold (5%
-  unless you pass `--threshold`) *and* not likely to be noise. `added` and
+  unless you pass `--threshold`) _and_ not likely to be noise. `added` and
   `removed` mark benchmarks found in only one of the runs.
 - Any regression makes the program exit with code 1, which fails a CI job.
 
@@ -127,6 +128,6 @@ OutputMismatchError: "join with spaces" returned word0 word1 word2 ...,
 but "join" returned word0word1word2 ...
 ```
 
-You ran with `--verify` and two functions returned different results.
-Fix the function that is wrong, or leave out `--verify` if the results are
+You ran with `--verify` and two benchmarks in a group returned different
+results. Fix the one that is wrong, or leave out `--verify` if the results are
 meant to differ.

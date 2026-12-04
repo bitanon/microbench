@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'benchmark.dart';
 import 'comparison.dart';
+import 'main.dart';
 import 'metric.dart';
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
@@ -21,6 +22,27 @@ final _entries = <_Entry>[];
 final _groups = <String>[];
 var _scheduled = false;
 
+/// Declares benchmarks in [body] and runs them with options from [args], the
+/// command line given to `main`: `--quick`, `--verify`, `--filter` and the
+/// others listed in [runMainUsage].
+///
+/// ```dart
+/// Future<void> main(List<String> args) => runSuite(args, () {
+///   group('join', () {
+///     benchmark('join', () => words.join());
+///     benchmark('StringBuffer', () => (StringBuffer()..writeAll(words)).toString());
+///   });
+/// });
+/// ```
+///
+/// A plain `void main()` runs declared benchmarks as well, taking options
+/// from the `MICROBENCH_ARGS` environment variable, which
+/// `dart run microbench <file> -- <options>` sets. Use [runSuite] so
+/// that `dart run <file> <options>` works too. This is [runMain] under a
+/// name that reads well with [benchmark].
+Future<void> runSuite(List<String> args, FutureOr<void> Function() body) =>
+    runMain(args, body);
+
 /// Groups the benchmarks declared in [body] under [name]. Nested groups join
 /// their names with spaces. The benchmarks of a group are compared with the
 /// first one in it.
@@ -34,7 +56,9 @@ void group(String name, void Function() body) {
 }
 
 /// Declares a benchmark of [run], measured once `main` has returned (or at
-/// the end of `runMain`) and printed as a table with the others.
+/// the end of [runSuite]) and printed as a table with the others. After a
+/// plain `main`, options come from the `MICROBENCH_ARGS` environment
+/// variable (see [runMainUsage]).
 ///
 /// A [run] that returns a [Future] is awaited on every run. Return the
 /// result of the work, so it is not optimized away.
@@ -60,7 +84,9 @@ void benchmark(
     _scheduled = true;
     Timer.run(() {
       _scheduled = false;
-      runRegistered();
+      // Already run by runSuite or runMain, or by an earlier call.
+      if (_entries.isEmpty) return;
+      runMain(const [], () {});
     });
   }
 }

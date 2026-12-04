@@ -138,6 +138,23 @@ void main() {
       expect(calls, ['setup', 'teardown']);
     });
 
+    test('runSuite reads options and runs what the body declares', () async {
+      final out = StringBuffer();
+      BenchmarkSettings? seen;
+      await BenchmarkSettings(out: out).apply(() => suite.runSuite(
+            ['--quick', '--filter=kept'],
+            () {
+              seen = BenchmarkSettings.current;
+              suite.group('g', () {
+                suite.benchmark('kept', () => 1);
+                suite.benchmark('dropped', () => 2);
+              });
+            },
+          ));
+      expect(seen!.options, same(BenchmarkOptions.quick));
+      expect(await suite.runRegistered(), isNull); // already run
+    });
+
     test('runs on its own after the current code', () async {
       final out = StringBuffer();
       BenchmarkSettings(out: out, options: single).apply(() {
@@ -173,6 +190,38 @@ void main() {
       await run([]);
       expect(seen!.renderer, isA<TextTableRenderer>());
       expect(seen!.verify, isFalse);
+    });
+
+    test('falls back to enclosing settings', () async {
+      final out = StringBuffer();
+      final seen = <Comparison>[];
+      final outer = BenchmarkSettings(
+        options: single,
+        filter: RegExp('a'),
+        renderer: const MarkdownTableRenderer(),
+        out: out,
+        verify: true,
+        onComparison: seen.add,
+      );
+      BenchmarkSettings? inner;
+      await outer.apply(() => runMain([], () async {
+            inner = BenchmarkSettings.current;
+            await compare('x', {'a': () => 1});
+          }));
+      expect(inner!.options, same(single));
+      expect(inner!.filter!.pattern, 'a');
+      expect(inner!.renderer, isA<MarkdownTableRenderer>());
+      expect(inner!.out, same(out));
+      expect(inner!.verify, isTrue);
+      expect(seen, hasLength(1));
+      expect(out.toString(), startsWith('| Benchmark'));
+
+      await outer.apply(() => runMain(
+          ['--quick', '--filter=b', '--format=text'],
+          () => inner = BenchmarkSettings.current));
+      expect(inner!.options, same(BenchmarkOptions.quick));
+      expect(inner!.filter!.pattern, 'b');
+      expect(inner!.renderer, isA<TextTableRenderer>());
     });
 
     test('help does not run the body', () async {

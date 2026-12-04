@@ -7,16 +7,16 @@ a command line. Moving over takes a few minutes per benchmark.
 
 ## Class by class
 
-| benchmark_harness | microbench |
-|---|---|
-| `class X extends BenchmarkBase` | `class X extends SyncBenchmark` |
-| `class X extends AsyncBenchmarkBase` | `class X extends AsyncBenchmark` |
-| `X() : super('name')` | `X() : super('name')`, or `super('name', bytesPerRun)` for throughput |
-| `void run()` | `Object? run()`: **return the result** |
-| `void setup()` / `void teardown()` | the same, still untimed |
-| `X().report()` | `await X().measureRate()` |
-| `X().measure()` (microseconds) | `(await X().measure()).runtimeMicros` |
-| `ScoreEmitter` | a `TableRenderer`, or `log:` on `measureRate` |
+| benchmark_harness                    | microbench                                                            |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `class X extends BenchmarkBase`      | `class X extends SyncBenchmark`                                       |
+| `class X extends AsyncBenchmarkBase` | `class X extends AsyncBenchmark`                                      |
+| `X() : super('name')`                | `X() : super('name')`, or `super('name', bytesPerRun)` for throughput |
+| `void run()`                         | `Object? run()`: **return the result**                                |
+| `void setup()` / `void teardown()`   | the same, still untimed                                               |
+| `X().report()`                       | `await X().measureRate()`                                             |
+| `X().measure()` (microseconds)       | `(await X().measure()).runtimeMicros`                                 |
+| `ScoreEmitter`                       | a `TableRenderer`, or `log:` on `measureRate`                         |
 
 Before:
 
@@ -63,30 +63,29 @@ cannot decide the work is unused and remove it.
 
 ## Or drop the class
 
-Most benchmarks need no class at all:
-
-```dart
-import 'package:microbench/microbench.dart';
-
-final data = List.generate(1000, (i) => (i * 7919) % 1000);
-
-Future<void> main(List<String> args) => runMain(args, () async {
-      await compare('sort 1000 ints', {
-        'List.sort': () => List.of(data)..sort(),
-        'sorted copy': () => ([...data]..sort()),
-      });
-    });
-```
-
-or, in the style of `package:test`:
+Most benchmarks need no class at all. Declare them like tests:
 
 ```dart
 import 'package:microbench/suite.dart';
 
-void main() {
-  final data = List.generate(1000, (i) => (i * 7919) % 1000);
-  benchmark('List.sort', () => List.of(data)..sort());
-}
+Future<void> main(List<String> args) => runSuite(args, () {
+      final data = List.generate(1000, (i) => (i * 7919) % 1000);
+
+      group('sort 1000 ints', () {
+        benchmark('List.sort', () => List.of(data)..sort());
+        benchmark('sorted copy', () => ([...data]..sort()));
+      });
+    });
+```
+
+`setup` and `teardown` become named arguments of `benchmark`. Or measure a
+map of closures right away with `compare`:
+
+```dart
+await compare('sort 1000 ints', {
+  'List.sort': () => List.of(data)..sort(),
+  'sorted copy': () => ([...data]..sort()),
+});
 ```
 
 ## Numbers will differ
@@ -106,7 +105,7 @@ Measure the old and new code again with microbench, side by side, instead.
   marked `≈` when the difference is noise.
 - `--verify`, to check that every implementation returns the same result.
 - `--save` and `--baseline`, to fail CI on a regression.
-- `dart run microbench run --target=jit,aot,js,wasm`, to run on every
+- `dart run microbench --target=jit,aot,js,wasm`, to run on every
   runtime.
 
 See the [README](../README.md) for each.

@@ -9,10 +9,11 @@ import 'runner.dart';
 
 /// The usage text of [microbenchCommand].
 const microbenchUsage = '''
-Usage: dart run microbench <command> [options]
+Usage: dart run microbench [options] [paths...] [-- program arguments...]
+       dart run microbench diff [options] <before.json> <after.json>
 
 Commands:
-  run [options] [paths...] [-- program arguments...]
+  (none), or run [options] [paths...] [-- program arguments...]
       Runs benchmark programs: each file given, and every *_benchmark.dart
       under each directory (default: benchmark).
       --target=LIST   comma-separated: jit, aot, js, wasm (default: aot)
@@ -30,25 +31,24 @@ Commands:
 
 /// Runs the `microbench` command with [args] and returns its exit code.
 ///
+/// Without a command name (`diff`, `help` or `run`) first, [args] are those
+/// of `run`: `dart run microbench` runs every benchmark.
+///
 /// Parameters:
-/// - [args]: the command line, starting with the command name.
+/// - [args]: the command line.
 /// - [log]: receives every line of output.
 Future<int> microbenchCommand(
   List<String> args, {
   void Function(String line) log = print,
 }) async {
-  if (args.isEmpty || args.first == 'help' || args.first == '--help') {
+  final command = args.isEmpty ? '' : args.first;
+  if (command == 'help' || command == '--help' || command == '-h') {
     log(microbenchUsage);
-    return args.isEmpty ? 64 : 0;
+    return 0;
   }
-  final rest = args.sublist(1);
   try {
-    switch (args.first) {
-      case 'run':
-        return await _run(rest, log);
-      case 'diff':
-        return _diff(rest, log);
-    }
+    if (command == 'diff') return _diff(args.sublist(1), log);
+    return await _run(command == 'run' ? args.sublist(1) : args, log);
   } on FormatException catch (e) {
     log('microbench: ${e.message}\n\n$microbenchUsage');
     return 64;
@@ -59,8 +59,6 @@ Future<int> microbenchCommand(
     log('microbench: ${e.message}: ${e.path}');
     return 1;
   }
-  log('microbench: unknown command "${args.first}"\n\n$microbenchUsage');
-  return 64;
 }
 
 Future<int> _run(List<String> args, void Function(String line) log) {

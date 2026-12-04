@@ -49,8 +49,52 @@ void main() {
     expect(effectiveArgs(['a'], '["b"]'), ['a']);
     expect(effectiveArgs([], '["b", 1]'), ['b', '1']);
     expect(effectiveArgs([], ''), isEmpty);
-    expect(effectiveArgs([]), isEmpty);
+    expect(effectiveArgs([], '', null), isEmpty); // no variable set
   });
+
+  test('effectiveArgs reads MICROBENCH_ARGS last', () {
+    expect(effectiveArgs([], '', '["--filter=a b", "--quick"]'),
+        ['--filter=a b', '--quick']);
+    expect(
+        effectiveArgs([], '', ' --quick   --verify '), ['--quick', '--verify']);
+    expect(effectiveArgs([], '', '  '), isEmpty);
+    expect(effectiveArgs([], '["--x"]', '--quick'), ['--x']);
+    expect(effectiveArgs(['--y'], '', '--quick'), ['--y']);
+  });
+
+  test('a plain main reads options from MICROBENCH_ARGS', () async {
+    // Inside the package, so that package:microbench resolves.
+    final dir = (Directory('build')..createSync()).createTempSync('plain_');
+    try {
+      final script = File('${dir.path}/plain.dart')..writeAsStringSync('''
+import 'package:microbench/suite.dart';
+
+void main() {
+  group('g', () {
+    benchmark('kept', () => 1);
+    benchmark('dropped', () => 2);
+  });
+}
+''');
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', script.path],
+        environment: {
+          'MICROBENCH_ARGS': '["--quick", "--format=md", "--filter=kept"]',
+        },
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, startsWith('| Benchmark | Variant | Rate |'));
+      expect(result.stdout, contains('kept'));
+      expect(result.stdout, isNot(contains('dropped')));
+    } finally {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // build/ is ignored by git; a locked file can stay.
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('closureBenchmark measures alone', () async {
     final m = await closureBenchmark('c', () => 1, size: 2).measure(single);
@@ -156,6 +200,12 @@ void main() {
   group('runBenchmarks', () {
     test('runs each program and reports failures', () async {
       write('b/ok_benchmark.dart', _okScript);
+      write('b/env_benchmark.dart', '''
+import 'dart:io';
+void main() {
+  exitCode = Platform.environment['MICROBENCH_ARGS'] == '["x"]' ? 0 : 7;
+}
+''');
       write(
           'b/fail_benchmark.dart',
           'import "dart:io";\n'
@@ -169,10 +219,11 @@ void main() {
         log: lines.add,
       );
       expect(code, 1);
-      expect(lines, hasLength(3));
-      expect(lines[0], contains('fail_benchmark.dart (jit)'));
-      expect(lines[1], startsWith('Failed with exit code 3: '));
-      expect(lines[2], contains('ok_benchmark.dart (jit)'));
+      expect(lines, hasLength(4));
+      expect(lines[0], contains('env_benchmark.dart (jit)'));
+      expect(lines[1], contains('fail_benchmark.dart (jit)'));
+      expect(lines[2], startsWith('Failed with exit code 3: '));
+      expect(lines[3], contains('ok_benchmark.dart (jit)'));
     });
 
     test('writes the wasm runner', () async {
@@ -198,10 +249,10 @@ void main() {
     }
 
     test('help and usage errors', () async {
-      expect(await command([]), [64, microbenchUsage]);
       expect(await command(['help']), [0, microbenchUsage]);
       expect(await command(['--help']), [0, microbenchUsage]);
-      expect((await command(['frob']))[0], 64);
+      expect(await command(['-h']), [0, microbenchUsage]);
+      expect((await command(['--bogus']))[0], 64);
       expect((await command(['run', '--bogus']))[0], 64);
       expect((await command(['run', '--target=native', path('.')]))[0], 64);
       expect((await command(['diff', 'a']))[0], 64);
@@ -211,15 +262,17 @@ void main() {
 
     test('missing files', () async {
       expect((await command(['run', path('missing')]))[0], 1);
+      // Not a command, so a path for run.
+      expect(await command(['frob']),
+          [1, 'microbench: No such file or directory: frob']);
       final none = await command(['run', '--target=jit', temp.path]);
       expect(none, [1, 'No benchmark programs found in ${temp.path}']);
       expect((await command(['diff', path('a'), path('b')]))[0], 1);
     });
 
-    test('run passes options and arguments', () async {
+    test('run is the default command', () async {
       final script = write('ok_benchmark.dart', _okScript);
       final result = await command([
-        'run',
         '--target=jit',
         '--out-dir=${path('out')}',
         script,
@@ -230,13 +283,17 @@ void main() {
     });
 
     test('run defaults to the benchmark folder', () async {
-      final result = await IOOverrides.runZoned(
-        () => command(['run']),
-        getCurrentDirectory: () => temp,
-      );
-      // No benchmark folder in the temporary directory.
-      expect(result[0], 1);
-      expect(result[1], contains('benchmark'));
+      for (final args in [
+        <String>[],
+        ['run']
+      ]) {
+        final result = await IOOverrides.runZoned(
+          () => command(args),
+          getCurrentDirectory: () => temp,
+        );
+        // No benchmark folder in the temporary directory.
+        expect(result, [1, 'microbench: No such file or directory: benchmark']);
+      }
     });
 
     test('diff', () async {

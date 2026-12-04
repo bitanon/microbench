@@ -1,8 +1,12 @@
 # Recipes
 
 Short answers to "how do I...?". Each recipe goes inside the body of
-`runMain` (see [Your first benchmark](getting-started.md)) unless it says
+`runSuite` (see [Your first benchmark](getting-started.md)) unless it says
 otherwise.
+
+Most recipes use `compare` and `matrix`, which measure right away and fit in
+a few lines. Anything `compare` does, a `group` of `benchmark`s does too:
+see [the last recipe](#compare-or-benchmark).
 
 ## Test with several input sizes
 
@@ -136,7 +140,7 @@ The file extension picks the format; the tables still appear on screen.
 Name each file `something_benchmark.dart` and put them under `benchmark/`:
 
 ```sh
-dart run microbench run --target=jit -- --quick
+dart run microbench --target=jit -- --quick
 ```
 
 `--target=aot` (the default) compiles each to native code first, which
@@ -156,27 +160,32 @@ slower, so it can fail a CI job. Run both on the same machine.
 ## Test on the web
 
 ```sh
-dart run microbench run --target=js,wasm benchmark/my_benchmark.dart
+dart run microbench --target=js,wasm benchmark/my_benchmark.dart
 ```
 
 This needs Node.js (version 22 or later for `wasm`). Speeds on the web can
 be very different from the VM, so measure there if your code runs there.
 
-## Use `benchmark` and `group` instead
+## `compare` or `benchmark`?
 
-If you prefer the style of `package:test`:
+They make the same table. These two are equivalent:
 
 ```dart
-import 'package:microbench/suite.dart';
+group('join', () {
+  benchmark('join', () => words.join());
+  benchmark('StringBuffer', () => (StringBuffer()..writeAll(words)).toString());
+});
 
-void main() {
-  final words = List.generate(1000, (i) => 'word$i');
-  group('join', () {
-    benchmark('join', () => words.join());
-    benchmark('StringBuffer', () => (StringBuffer()..writeAll(words)).toString());
-  });
-}
+await compare('join', {
+  'join': () => words.join(),
+  'StringBuffer': () => (StringBuffer()..writeAll(words)).toString(),
+});
 ```
 
-Everything declared runs after `main` returns, in one table with a
-section per group.
+- `benchmark` reads like a test, takes `setup` and `teardown`, and runs when
+  the `runSuite` body ends (or after a plain `main` returns).
+- `benchmark` in a plain `void main()` still gets the options passed to
+  `dart run microbench`. `compare` sees options only inside `runSuite`
+  (or `runMain`).
+- `compare` runs right away and returns the table, which helps when code
+  should use the results. For many inputs, use `matrix`.

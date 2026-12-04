@@ -131,7 +131,9 @@ List<String> findBenchmarks(List<String> paths) {
 /// Parameters:
 /// - [paths]: files and directories.
 /// - [targets]: names from [runTargets].
-/// - [arguments]: passed to every program, for example `--quick`.
+/// - [arguments]: passed to every program, for example `--quick`, both on
+///   its command line and in the `MICROBENCH_ARGS` environment variable,
+///   which declared benchmarks in a plain `main` read.
 /// - [outputDir]: where compiled files go.
 /// - [log]: receives a heading before each program and a line per failure.
 ///
@@ -165,6 +167,8 @@ Future<int> runBenchmarks(
         ],
   ];
   Directory(outputDir).createSync(recursive: true);
+  // For programs whose plain `main` cannot see its arguments.
+  final environment = {'MICROBENCH_ARGS': jsonEncode(arguments)};
   var failed = 0;
   for (final plan in plans) {
     log('== ${plan[0]} (${plan[1]}) ==');
@@ -174,8 +178,12 @@ Future<int> runBenchmarks(
         File(path).writeAsStringSync(step.content!);
         continue;
       }
-      final process = await Process.start(step.executable, step.arguments,
-          mode: ProcessStartMode.inheritStdio);
+      final process = await Process.start(
+        step.executable,
+        step.arguments,
+        environment: environment,
+        mode: ProcessStartMode.inheritStdio,
+      );
       final code = await process.exitCode;
       if (code != 0) {
         log('Failed with exit code $code: $step');

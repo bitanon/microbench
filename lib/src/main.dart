@@ -27,25 +27,44 @@ Options:
   --threshold=PCT     smallest change --baseline reports (default: 5)
   --verify            check that the rows of a group return equal results
   -h, --help          show this help
+
+With no arguments, options come from the MICROBENCH_ARGS environment
+variable: a JSON list, or options separated by spaces.
 ''';
 
 /// The define that carries arguments into programs compiled for the web,
 /// where `main` gets none: a JSON list of strings, set by
-/// `dart run microbench run --target=js,wasm`.
+/// `dart run microbench --target=js,wasm`.
 const _definedArgs = String.fromEnvironment('microbench.args');
 
-/// [args], or when empty, the arguments in [defined] (a JSON list).
-List<String> effectiveArgs(List<String> args, [String defined = _definedArgs]) {
-  if (args.isNotEmpty || defined.isEmpty) return args;
-  return [for (final a in jsonDecode(defined) as List<Object?>) '$a'];
+/// [args]; when empty, the arguments in [defined] (a JSON list); when that
+/// is empty too, those in [environment], by default the `MICROBENCH_ARGS`
+/// environment variable (a JSON list, or options separated by spaces).
+List<String> effectiveArgs(
+  List<String> args, [
+  String defined = _definedArgs,
+  String? environment,
+]) {
+  if (args.isNotEmpty) return args;
+  if (defined.isNotEmpty) return _jsonList(defined);
+  final env = (environment ?? platform.environmentArgs() ?? '').trim();
+  if (env.startsWith('[')) return _jsonList(env);
+  return [
+    for (final a in env.split(RegExp(r'\s+')))
+      if (a.isNotEmpty) a
+  ];
 }
+
+List<String> _jsonList(String json) =>
+    [for (final a in jsonDecode(json) as List<Object?>) '$a'];
 
 /// Runs a benchmark program's [body] with options from [args], the command
 /// line given to `main`.
 ///
 /// Every `compare`, `matrix`, `runComparison` and `benchmark` inside [body]
 /// picks up the options (see [runMainUsage]) unless its own arguments say
-/// otherwise. Benchmarks declared with `benchmark` run at the end.
+/// otherwise. Settings not given by [args] come from any enclosing
+/// [BenchmarkSettings.apply]. Benchmarks declared with `benchmark` run at the end.
 ///
 /// ```dart
 /// Future<void> main(List<String> args) => runMain(args, () async {
@@ -83,6 +102,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     values[key] = eq < 0 ? '' : arg.substring(eq + 1);
   }
 
+  final outer = BenchmarkSettings.current;
   final outPath = values['--out'];
   final format = values['--format'] ?? _formatOf(outPath);
   final renderer = _renderers[format];
@@ -94,20 +114,26 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   }
 
   final filter = values['--filter'];
-  final sink =
-      outPath == null ? console : platform.openOutput(outPath, echo: true);
+  final sink = outPath == null
+      ? outer.out ?? console
+      : platform.openOutput(outPath, echo: true);
   final tables = <Comparison>[];
   final settings = BenchmarkSettings(
     options: values.containsKey('--thorough')
         ? BenchmarkOptions.thorough
         : values.containsKey('--quick')
             ? BenchmarkOptions.quick
-            : null,
-    filter: filter == null ? null : RegExp(filter),
-    renderer: renderer,
+            : outer.options,
+    filter: filter == null ? outer.filter : RegExp(filter),
+    renderer: values.containsKey('--format') || outPath != null
+        ? renderer
+        : outer.renderer ?? renderer,
     out: sink,
-    verify: values.containsKey('--verify'),
-    onComparison: tables.add,
+    verify: values.containsKey('--verify') || outer.verify,
+    onComparison: (table) {
+      tables.add(table);
+      outer.onComparison?.call(table);
+    },
   );
   try {
     await settings.apply(() async {

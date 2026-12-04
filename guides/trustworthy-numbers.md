@@ -20,7 +20,7 @@ conclusions.
 ## Measure on the runtime you ship
 
 - **Publish numbers from AOT-compiled code.** `dart run` uses the JIT,
-  which keeps optimizing while you measure. `dart run microbench run`
+  which keeps optimizing while you measure. `dart run microbench`
   compiles to native code by default.
 - **Measure the web on the web.** dart2js and dart2wasm have different
   costs from the VM: integers are doubles on JavaScript, for one.
@@ -54,7 +54,7 @@ equally instead of whichever row was running. Raise
   it is not there.
 - **Regressions need a threshold.** `--baseline` reports a regression only
   when a benchmark is slower by more than `--threshold` percent (default 5)
-  *and* the difference is significant.
+  _and_ the difference is significant.
 
 ## Report honestly
 

@@ -286,16 +286,17 @@ class _SyncSession extends _Session {
     opened = true;
     result = b.run();
     _blackhole = result;
+    // One running watch: a run shorter than a clock tick would read as 0 if
+    // the watch were reset for every run, and the warmup would never end.
     final warmupMicros = options.warmup.inMicroseconds;
     final watch = Stopwatch()..start();
     var n = 0;
     var micros = 0;
     while (micros < warmupMicros) {
-      watch.reset();
       _blackhole = b.run();
       _blackhole = b.run();
-      micros += watch.elapsedMicroseconds;
       n += 2;
+      micros = watch.elapsedMicroseconds;
     }
     batch = options.batchSize(n, micros);
   }
@@ -336,16 +337,17 @@ class _AsyncSession extends _Session {
     opened = true;
     result = await b.run();
     _blackhole = result;
+    // One running watch: a run shorter than a clock tick would read as 0 if
+    // the watch were reset for every run, and the warmup would never end.
     final warmupMicros = options.warmup.inMicroseconds;
     final watch = Stopwatch()..start();
     var n = 0;
     var micros = 0;
     while (micros < warmupMicros) {
-      watch.reset();
       _blackhole = await b.run();
       _blackhole = await b.run();
-      micros += watch.elapsedMicroseconds;
       n += 2;
+      micros = watch.elapsedMicroseconds;
     }
     batch = options.batchSize(n, micros);
   }

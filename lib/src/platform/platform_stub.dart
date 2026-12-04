@@ -8,6 +8,9 @@ String runtimeName() => identical(0, 0.0) ? 'js' : 'wasm';
 /// Unknown without `dart:io`.
 String? dartVersion() => null;
 
+/// No environment variables on the web.
+String? environmentArgs() => null;
+
 /// Standard output, through [print].
 StringSink standardOutput() => _PrintSink();
 

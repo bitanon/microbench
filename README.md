@@ -9,20 +9,20 @@ A zero-dependency microbenchmark harness for Dart. Compare implementations
 side by side, know whether a difference is real, catch regressions in CI,
 and publish the results as Markdown, HTML, plain text or JSON.
 
-- **Two lines to a table**: `compare` takes a map of closures, `matrix`
-  runs every variant on every input, and `benchmark()`/`group()` work like
-  `package:test`.
+- **Written like tests**: `benchmark()` and `group()` read like
+  `package:test`; `compare` takes a map of closures, and `matrix` runs
+  every variant on every input.
 - **Numbers you can trust**: warmup, batches sized well above the timer
   resolution, rounds that alternate between rows so drift hits all of them
   equally, a significance test that marks noise with `≈`, warnings when the
   work was likely optimized away, and `--verify` to check that every variant
   returns the same result.
-- **A command line for free**: `runMain(args, ...)` adds `--quick`,
-  `--filter`, `--format`, `--out`, `--save` and `--baseline` to any
-  benchmark program.
+- **A command line for free**: `--quick`, `--filter`, `--format`, `--out`,
+  `--save` and `--baseline` work for every benchmark program, with no
+  argument handling of your own.
 - **Regression checks**: save results as JSON, compare a later run with
   them, and fail CI when something got slower.
-- **Every runtime**: `dart run microbench run --target=jit,aot,js,wasm`
+- **Every runtime**: `dart run microbench --target=jit,aot,js,wasm`
   compiles and runs your benchmarks on each; results record which one they
   came from. The core runs on the VM, AOT and the web, on Dart 2.19 and
   later.
@@ -42,8 +42,53 @@ walks through this step by step. Put this in
 `benchmark/string_benchmark.dart`:
 
 ```dart
-import 'package:microbench/microbench.dart';
+import 'package:microbench/suite.dart';
 
+void main() {
+  group('Repeat one char, 1000 times', () {
+    benchmark('StringBuffer', () {
+      final sb = StringBuffer();
+      for (var i = 0; i < 1000; i++) {
+        sb.write('x');
+      }
+      return sb.toString();
+    });
+    benchmark('* operator', () => 'x' * 1000);
+  });
+}
+```
+
+Return the result of the work from each benchmark, so the compiler cannot
+remove the work. Then run it:
+
+```sh
+dart run microbench benchmark/string_benchmark.dart -- --quick
+```
+
+This compiles the file to native code and runs it; options go after `--`.
+`dart run microbench -- --quick` runs every `*_benchmark.dart` under
+`benchmark/`.
+
+The first benchmark of a group is the baseline the others are compared
+with. Here is [example/example.dart](example/example.dart) on one machine:
+
+```text
+Repeat one char, 1000 times  Rate
+  + operator                 8.57K ops/s
+  StringBuffer               57.3K ops/s (6.69x faster)
+  * operator                 692.38K ops/s [best] (80.78x faster)
+```
+
+`benchmark` also takes `size` (units processed per run, to show
+throughput), and `setup` and `teardown` callbacks that run outside the
+timed part. Nested groups join their names.
+
+### One call: `compare`
+
+`compare` builds the same table from a map of closures, right away, and
+returns it:
+
+```dart
 String buffer(int n) {
   final sb = StringBuffer();
   for (var i = 0; i < n; i++) {
@@ -52,29 +97,10 @@ String buffer(int n) {
   return sb.toString();
 }
 
-Future<void> main(List<String> args) => runMain(args, () async {
-      await compare('Repeat one char, 1000 times', {
-        'StringBuffer': () => buffer(1000),
-        '* operator': () => 'x' * 1000,
-      });
-    });
-```
-
-Return the result of the work from each closure, so the compiler cannot
-remove the work. Then run it:
-
-```sh
-dart run benchmark/string_benchmark.dart --quick
-```
-
-The first row is the baseline the others are compared with. Here is
-[example/example.dart](example/example.dart) on one machine:
-
-```text
-Repeat one char, 1000 times  Rate
-  + operator                 8.48K ops/s
-  StringBuffer               57.55K ops/s (6.79x faster)
-  * operator                 689.67K ops/s [best] (81.35x faster)
+final table = await compare('Repeat one char, 1000 times', {
+  'StringBuffer': () => buffer(1000),
+  '* operator': () => 'x' * 1000,
+});
 ```
 
 ### Many inputs: `matrix`
@@ -106,42 +132,30 @@ Building a string  10 chars                                1000 chars
 Without `size`, the cases' `toString` labels the columns and the metric is
 operations per second.
 
-### Declarative: `benchmark` and `group`
-
-If you know `package:test`, this reads the same. Declared benchmarks run
-when `main` returns, or at the end of `runMain`:
-
-```dart
-import 'package:microbench/suite.dart';
-
-void main() {
-  group('sort', () {
-    final data = List.generate(1000, (i) => (i * 7919) % 1000);
-    benchmark('List.sort', () => List.of(data)..sort());
-    benchmark('reversed', () => data.reversed.toList());
-  });
-}
-```
-
-`setup` and `teardown` callbacks run outside the timed part.
-
 ## Command-line options
 
-Wrap `main` in `runMain(args, body)` and every `compare`, `matrix`,
-`runComparison` and `benchmark` inside picks up these options:
+Every `benchmark`, `compare`, `matrix` and `runComparison` picks up these
+options. Pass them after `--` to `dart run microbench`. To pass them to
+`dart run <file>` directly, hand `main`'s arguments over with
+`runSuite(args, body)` (or its twin `runMain`, from
+`package:microbench/microbench.dart`): Dart gives a program's arguments only
+to `main`.
 
-| Option | Effect |
-|---|---|
-| `--quick` / `--thorough` | short smoke runs / long, 8-round runs |
-| `--filter=REGEX` | only rows whose `title / group / row` matches |
-| `--format=FORMAT` | `text`, `markdown`, `html` or `json` |
-| `--out=FILE` | also write the tables to FILE; the extension picks the format |
-| `--verify` | fail if the rows of a group return different results |
-| `--save=FILE` | save every result as JSON lines |
-| `--baseline=FILE` | compare with saved results; exit code 1 on a regression |
-| `--threshold=PCT` | smallest change `--baseline` reports (default 5) |
+| Option                   | Effect                                                        |
+| ------------------------ | ------------------------------------------------------------- |
+| `--quick` / `--thorough` | short smoke runs / long, 8-round runs                         |
+| `--filter=REGEX`         | only rows whose `title / group / row` matches                 |
+| `--format=FORMAT`        | `text`, `markdown`, `html` or `json`                          |
+| `--out=FILE`             | also write the tables to FILE; the extension picks the format |
+| `--verify`               | fail if the rows of a group return different results          |
+| `--save=FILE`            | save every result as JSON lines                               |
+| `--baseline=FILE`        | compare with saved results; exit code 1 on a regression       |
+| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)              |
 
-Arguments a call passes itself win over these.
+Arguments a call passes itself win over these. Under the hood,
+`dart run microbench` passes the options in the `MICROBENCH_ARGS`
+environment variable (a JSON list, or options separated by spaces), which a
+plain `main` reads; you can set it yourself too.
 
 ## Trusting the numbers
 
@@ -194,10 +208,10 @@ Machines differ, so compare runs from the same machine only.
 
 ```sh
 # Every benchmark/*_benchmark.dart, compiled to native code (the default).
-dart run microbench run
+dart run microbench
 
 # Chosen files and runtimes; arguments after -- go to every program.
-dart run microbench run --target=jit,aot,js,wasm benchmark/sort_benchmark.dart -- --quick
+dart run microbench --target=jit,aot,js,wasm benchmark/sort_benchmark.dart -- --quick
 ```
 
 `js` and `wasm` run on Node.js (dart2wasm needs Node.js 22 or later).
@@ -283,12 +297,12 @@ print(jsonEncode(table.toJson()));
 
 ### Renderers
 
-| Renderer | Output | Best for |
-|---|---|---|
-| `MarkdownTableRenderer` | GitHub-flavored Markdown table | docs, PR comments |
-| `HtmlTableRenderer` | `<table>` with group names spanning rows | README files |
-| `TextTableRenderer` | aligned plain text | terminals, logs |
-| `JsonTableRenderer` | one JSON line per table | CI, `--baseline` |
+| Renderer                | Output                                   | Best for          |
+| ----------------------- | ---------------------------------------- | ----------------- |
+| `MarkdownTableRenderer` | GitHub-flavored Markdown table           | docs, PR comments |
+| `HtmlTableRenderer`     | `<table>` with group names spanning rows | README files      |
+| `TextTableRenderer`     | aligned plain text                       | terminals, logs   |
+| `JsonTableRenderer`     | one JSON line per table                  | CI, `--baseline`  |
 
 Markdown and HTML cells show a bar, the value, a mark on the best cell, and
 a ratio against the baseline. Change any of it with `CellStyle`:
@@ -305,11 +319,11 @@ gives each cell's ranking (best, ratio, bar fraction, significance).
 
 ### Metrics
 
-| Metric | Shows | `size` means |
-|---|---|---|
-| `Metric.throughput` | `4.2 Gbps` | bytes per run |
-| `Metric.rate` | `1.2M ops/s` | unused |
-| `Metric.runtime` | `384.1 ns` | unused |
+| Metric                      | Shows          | `size` means  |
+| --------------------------- | -------------- | ------------- |
+| `Metric.throughput`         | `4.2 Gbps`     | bytes per run |
+| `Metric.rate`               | `1.2M ops/s`   | unused        |
+| `Metric.runtime`            | `384.1 ns`     | unused        |
 | `Metric.perSecond('chars')` | `5.3M chars/s` | chars per run |
 
 A custom `Metric` needs a name, a higher-is-better `score`, and a `format`.
