@@ -1,4 +1,4 @@
-# _next_
+# 0.4.0
 
 - Pass benchmark options directly to the runner, for example
   `dart run microbench --quick --filter=UTF8`. Use `--` to forward custom
