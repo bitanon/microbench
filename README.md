@@ -75,8 +75,8 @@ with. Here is [example/example.dart](example/example.dart) on one machine:
 ```text
 Repeat one char, 1000 times  Rate
   + operator                 8.57K ops/s
-  StringBuffer               57.3K ops/s (6.69x faster)
-  * operator                 692.38K ops/s [best] (80.78x faster)
+  StringBuffer               57.79K ops/s (6.74x faster)
+  * operator                 684.09K ops/s [best] (79.82x faster)
 ```
 
 `benchmark` also takes `size` (units processed per run, to show
@@ -384,6 +384,23 @@ dart run microbench:exe benchmark/main.dart BENCHMARK.md
 dart run microbench:embed
 dart run microbench:embed --source=PERF.md --target=doc/index.md
 ```
+
+## Examples
+
+[example/example.dart](example/example.dart) is the simplest. Each of the
+others shows one way to use microbench:
+
+| Example | Shows |
+|---|---|
+| [suite_example.dart](example/suite_example.dart) | `benchmark()`/`group()` in a plain `main`: nested groups, untimed setup, throughput |
+| [compare_example.dart](example/compare_example.dart) | `compare` with sync and async closures, `verify`, using the returned table |
+| [matrix_example.dart](example/matrix_example.dart) | `matrix` over input sizes, with a custom unit (`items/s`) |
+| [class_example.dart](example/class_example.dart) | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `measureDiff` |
+| [table_example.dart](example/table_example.dart) | `runComparison` with groups and columns, skipped cells, a custom `Metric`, every renderer |
+| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `TableRenderer` of your own (CSV) |
+| [settings_example.dart](example/settings_example.dart) | `BenchmarkSettings` to configure a block from code and collect its tables |
+| [regression_example.dart](example/regression_example.dart) | saving results as JSON and `BenchmarkDiff` against them |
+| [report_example.dart](example/report_example.dart) | `ReportFile`, `environmentSummary` and `embedFile` (VM only) |
 
 ## Guides
 

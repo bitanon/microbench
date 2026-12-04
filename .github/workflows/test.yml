@@ -75,9 +75,12 @@ jobs:
       - name: Run tests
         run: dart test -p ${{ matrix.platform }}
 
-      - name: Run example
+      - name: Run examples
         if: matrix.platform == 'vm'
-        run: dart run example/example.dart
+        shell: bash
+        env:
+          MICROBENCH_ARGS: --quick
+        run: for f in example/*.dart; do echo "== $f"; dart run "$f"; done
 
   # dart2wasm needs a browser host; ubuntu-latest runners ship Chrome.
   wasm:

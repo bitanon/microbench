@@ -16,7 +16,7 @@ so the report shows everything at once; then fix and re-run until green.
 | 3 | vm | `dart test -p vm` | always |
 | 4 | node | `dart test -p node` | always (CI runs it on every push) |
 | 5 | wasm | `dart test -P wasm` | always if Chrome is installed; else SKIPPED with reason |
-| 6 | example | `dart run example/example.dart` | always |
+| 6 | examples | `for f in example/*.dart; do MICROBENCH_ARGS=--quick dart run "$f" \|\| break; done` (every one must exit 0) | always |
 | 7 | coverage | `dart pub global run coverage:test_with_coverage --platform vm -- -P coverage`, then `dart run tool/check_coverage.dart` | `lib/` changed |
 | 8 | executables | `dart run bin/microbench.dart help`, `dart run bin/embed.dart --help` and `dart run bin/exe.dart --help` | `bin/` or `lib/src/io/` changed |
 | 9 | publish | `dart pub publish --dry-run` | releases |

@@ -1,0 +1,66 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// Benchmark classes: reusable, with setup and teardown, measured one at a
+// time. `measure()` returns the raw `Measurement` with all its statistics.
+//
+//   dart run example/class_example.dart
+
+import 'dart:convert';
+
+import 'package:microbench/microbench.dart';
+
+const options = BenchmarkOptions.quick;
+
+class JsonDecode extends SyncBenchmark {
+  JsonDecode(this.count) : super('jsonDecode');
+
+  final int count;
+  late String text;
+
+  // Untimed: builds the input once.
+  @override
+  void setup() {
+    text = jsonEncode([
+      for (var i = 0; i < count; i++) {'id': i, 'name': 'item $i'},
+    ]);
+  }
+
+  @override
+  int get size => text.length; // bytes per run, for throughput
+
+  @override
+  Object? run() => jsonDecode(text);
+}
+
+/// The same work through a stream, to show [AsyncBenchmark].
+class JsonDecodeStream extends AsyncBenchmark {
+  JsonDecodeStream(this.text) : super('stream decoder', text.length);
+
+  final String text;
+
+  @override
+  Future<Object?> run() => Stream.value(text).transform(json.decoder).first;
+}
+
+Future<void> main() async {
+  // 1. One benchmark, every statistic.
+  final m = await JsonDecode(100).measure(options);
+  print('median ${formatDuration(m.runtimeMicros)} per run');
+  print('fastest ${formatDuration(m.bestMicros)}, '
+      'slowest ${formatDuration(m.worstMicros)}');
+  print('${formatCount(m.rate)} runs/s, ${formatBitRate(m.speed)}');
+  print('cv ${formatDecimal(m.cv * 100)}% over ${m.samples} samples, '
+      '${m.rounds} runs\n');
+
+  // 2. One line per benchmark.
+  await JsonDecode(1000).measureRate(options: options);
+
+  // 3. Several against the first, in the terminal.
+  final input = JsonDecode(100)..setup();
+  await JsonDecode(100).measureDiff(
+    [JsonDecodeStream(input.text)],
+    options: options,
+    verify: true, // both must decode to the same value
+  );
+}

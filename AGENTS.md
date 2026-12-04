@@ -16,7 +16,7 @@ dart test -p node                  # web (dart2js)
 dart test -P wasm                  # dart2wasm on Chrome; run it on its own
 dart format .                      # CI fails on any diff
 dart analyze --fatal-infos         # CI fails on ANY info
-dart run example/example.dart      # CI runs it
+for f in example/*.dart; do MICROBENCH_ARGS=--quick dart run $f; done  # CI runs them
 dart pub global run coverage:test_with_coverage --platform vm -- -P coverage
 dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 ```
