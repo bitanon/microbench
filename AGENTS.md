@@ -23,6 +23,13 @@ dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 
 `main` is the only branch (not `master`, unlike the sibling repositories).
 
+**Skills** (`.claude/skills/`). Use them instead of improvising:
+
+| Skill | Use when |
+|---|---|
+| `preflight` | before any commit or "is this ready?": every CI gate and coverage |
+| `release` | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
+
 ## Layout
 
 - `lib/microbench.dart`: web-safe core. **Never import `dart:io` here.**

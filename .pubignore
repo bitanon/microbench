@@ -1,0 +1,9 @@
+/test
+/coverage
+/doc
+/build
+/tool
+/.github
+/.claude
+AGENTS.md
+CLAUDE.md
