@@ -12,6 +12,12 @@
 - **Breaking Changes**: batching follows the run's length: a run slower than
   `batchTarget` is measured one per batch, and a batch too fast to time grows
   until it is measurable.
+- **Breaking Changes**: `duration` is now the longest time spent measuring.
+  The exercise phase stops as soon as the low end has settled for
+  `BenchmarkOptions.minSamples` batches (new, default 40), so a run usually
+  finishes well before it: `--standard` on a small benchmark dropped from
+  about 2.1 s to 0.3-1.5 s with the same answer. Raise `minSamples` to always
+  spend the full `duration`.
 - `BenchmarkSettings.formats` names a `TableRenderer`, so `--format=NAME` and
   `--out=FILE.NAME` reach a custom renderer in `runMain`.
 - `compare`, `matrix` and `runComparison` in a plain `void main()` pick up

@@ -62,6 +62,15 @@ class _PlainAsync extends AsyncBenchmark {
   Future<Object?> run() async => null;
 }
 
+/// A real, small amount of work for the timing tests.
+int _sum(int n) {
+  var s = 0;
+  for (var i = 0; i < n; i++) {
+    s += i;
+  }
+  return s;
+}
+
 void main() {
   group('BenchmarkOptions', () {
     test('defaults', () {
@@ -128,6 +137,48 @@ void main() {
       expect(b.runs, greaterThan(m.rounds));
       expect(b.setups, 1);
       expect(b.teardowns, 1);
+    });
+    test('ends before the duration once the low end settles', () {
+      // A long duration on a cheap run: it settles in a few dozen batches,
+      // so the full budget is not spent.
+      final b = SyncBenchmark.from('cheap', () => 1);
+      final watch = Stopwatch()..start();
+      final m = b.measureSync(
+        const BenchmarkOptions(duration: Duration(seconds: 10)),
+      );
+      final elapsed = watch.elapsedMilliseconds;
+      expect(elapsed, lessThan(5000));
+      expect(m.samples, greaterThanOrEqualTo(40));
+      expect(m.samples, lessThan(500));
+    });
+    test('a huge minSamples spends the whole duration', () {
+      // The escape hatch: no early stop, so the budget is filled.
+      final b = SyncBenchmark.from('cheap', () => 1);
+      final m = b.measureSync(
+        const BenchmarkOptions(
+          duration: Duration(milliseconds: 300),
+          minSamples: 1 << 30,
+        ),
+      );
+      expect(m.samples, greaterThan(100));
+    });
+    test('early stop gives the same answer as a fixed budget', () {
+      // Same preset twice: the low end repeats, and the early run takes
+      // fewer samples than one that is told never to stop early.
+      final a = SyncBenchmark.from('a', () => _sum(1000))
+          .measureSync(const BenchmarkOptions(duration: Duration(seconds: 2)));
+      final b = SyncBenchmark.from('b', () => _sum(1000))
+          .measureSync(const BenchmarkOptions(duration: Duration(seconds: 2)));
+      final full = SyncBenchmark.from('c', () => _sum(1000)).measureSync(
+        const BenchmarkOptions(
+          duration: Duration(seconds: 2),
+          minSamples: 1 << 30,
+        ),
+      );
+      // The web clock is coarser, so allow a little more there.
+      expect(a.runtimeMicros / b.runtimeMicros, closeTo(1, 0.05));
+      expect(a.runtimeMicros / full.runtimeMicros, closeTo(1, 0.05));
+      expect(a.samples, lessThan(full.samples));
     });
     test('tears down when run throws', () {
       final b = _Counter(fail: true);

@@ -50,7 +50,7 @@ class Measurement {
     final median = _median(sorted);
     final deviations = [for (final x in sorted) (x - median).abs()]..sort();
     return Measurement(
-      runtimeMicros: _lowEnd(sorted),
+      runtimeMicros: lowEndMicros(sorted),
       bestMicros: sorted.first,
       worstMicros: sorted.last,
       deviationMicros: _median(deviations),
@@ -184,7 +184,10 @@ double _median(List<double> sorted) {
 /// does not move with the machine's load the way the median does; taking a
 /// low percentile rather than the very first sample keeps one anomalous
 /// reading from standing for the whole run.
-double _lowEnd(List<double> sorted) {
+///
+/// Used for [Measurement.runtimeMicros] and, while measuring, to tell when
+/// the low end has stopped moving and the exercise phase can stop early.
+double lowEndMicros(List<double> sorted) {
   final index = (sorted.length * 0.1).floor();
   return sorted[index >= sorted.length ? sorted.length - 1 : index];
 }

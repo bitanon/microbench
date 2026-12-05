@@ -15,13 +15,13 @@ Run with `--verify` to compare the variants' first results. Agreement catches mi
 3. **Alternating rounds** distribute a column's measurement budget across its variants. With two variants, one round visits A then B, the next B then A. This reduces sensitivity to gradual drift during a run.
 4. **Summary** reports the 10th percentile of the batch samples as `runtimeMicros`. Interference and scheduler preemption only ever make a batch slower, so the low end is the cost of the work itself and repeats from run to run, while the median moves with the machine's load. In a `Measurement`, `samples` counts measured batches and `rounds` counts measured invocations. The separate option `BenchmarkOptions.rounds` controls the alternation schedule.
 
-| Preset | Warmup (at least) | Measurement target per benchmark | Batch target | Alternating rounds |
+| Preset | Warmup (at least) | Exercise budget (at most) | Batch target | Alternating rounds |
 | --- | ---: | ---: | ---: | ---: |
 | `--quick` | 20 ms | 300 ms | 5 ms | 4 |
 | Default | 100 ms | 2 s | 25 ms | 4 |
 | `--thorough` | 500 ms | 5 s | 25 ms | 8 |
 
-These are timing targets. A slow operation can exceed the budget in a single batch. Start with a quick run to check the fixture, then use a longer preset to investigate a close result. The [benchmark class example](../example/class_example.dart) shows the lower-level benchmark API.
+The last two columns are timing targets. The exercise budget is an upper bound: measuring stops as soon as the low end has settled (40 batches by default), so a run usually ends well before it. A slow operation can exceed the budget in a single batch. Start with a quick run to check the fixture, then use a longer preset to investigate a close result. The [benchmark class example](../example/class_example.dart) shows the lower-level benchmark API.
 
 ## Reproduce the execution environment
 

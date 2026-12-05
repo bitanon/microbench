@@ -96,8 +96,8 @@ When you want numbers you can rely on, drop `--quick`, or ask for an even
 longer run:
 
 ```sh
-dart run microbench benchmark/join_benchmark.dart                 # 2 s measurement target per row
-dart run microbench benchmark/join_benchmark.dart --thorough   # 5 s measurement target per row
+dart run microbench benchmark/join_benchmark.dart                 # up to 2 s per row
+dart run microbench benchmark/join_benchmark.dart --thorough   # up to 5 s per row
 ```
 
 Check that every version gives the same answer, because a fast wrong

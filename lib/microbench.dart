@@ -15,7 +15,7 @@ export 'src/compare.dart';
 export 'src/core/deep_equals.dart';
 export 'src/core/environment.dart';
 export 'src/core/format.dart';
-export 'src/core/measurement.dart';
+export 'src/core/measurement.dart' hide lowEndMicros;
 export 'src/core/metric.dart';
 export 'src/core/options.dart';
 export 'src/core/stats.dart';

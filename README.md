@@ -144,9 +144,12 @@ arguments. The runner also accepts custom program arguments after `--`.
 ## 🎯 Trusting the numbers
 
 The harness warms up each variant, times batches of calls, and reports the
-median per-run time across batches. It alternates variants between rounds to
-reduce the effect of gradual changes in load. Use `--quick` while building
-a benchmark and `--thorough` to investigate a close result.
+low end of the per-run batch times: the cost of the work itself, which holds
+steady while the median moves with whatever else the machine is doing. It
+stops once that low end has settled, well before the preset's time budget,
+and alternates variants between rounds to reduce the effect of gradual
+changes in load. Use `--quick` while building a benchmark and `--thorough` to
+investigate a close result.
 
 `[best]` marks the best measured score in a column. A row can also show
 `≈ same` when its samples do not differ significantly from the baseline
@@ -166,7 +169,7 @@ dart run microbench --save=before.jsonl benchmark/string_benchmark.dart
 dart run microbench --baseline=before.jsonl benchmark/string_benchmark.dart
 ```
 
-The candidate exits with code 1 if a median runtime increases by more than
+The candidate exits with code 1 if the time per run increases by more than
 the threshold (5% by default) and the samples show a significant difference.
 With too few samples for the test, the threshold alone determines the verdict.
 If both runs are already saved, compare them without measuring again.

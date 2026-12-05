@@ -47,7 +47,7 @@ The builder runs once per column. Return rows in the same order and with the sam
 
 A row's `cells` holds the raw `Measurement?` values. Use `table.cell(group, row, column)` when you also need the baseline ratio, significance result, or best-cell marker. Check `measurement` before reading it in a general-purpose renderer. A ratio of 2 means the row scored twice as well as the baseline under the selected metric.
 
-A `TableRenderer` writes a header, each completed group, and a footer. This lets long-running suites stream finished groups while later ones are measuring. To implement a new output format, start with the [CSV renderer example](../example/custom_renderer_example.dart). It handles skipped cells and exports the median and rate. For arbitrary user-supplied labels, add CSV quoting for commas, quotes, and newlines.
+A `TableRenderer` writes a header, each completed group, and a footer. This lets long-running suites stream finished groups while later ones are measuring. To implement a new output format, start with the [CSV renderer example](../example/custom_renderer_example.dart). It handles skipped cells and exports the reported time and rate. For arbitrary user-supplied labels, add CSV quoting for commas, quotes, and newlines.
 
 Register your renderer under a name to reach it from the command line: `BenchmarkSettings(formats: {'csv': CsvTableRenderer()}).apply(...)` makes `--format=csv` pick it, and `--out=results.csv` pick it from the extension. A registered name may replace a built-in.
 

@@ -93,9 +93,11 @@ optimized away. Return the result from run().
 ```
 
 - `8.51M chars/s`: the metric.
-- `117.55 us/run`: the median time of one run.
-- `±0.4%`: how much the samples typically differ from that median. Under
-  about 2% is steady; above 5%, close other programs and run again.
+- `117.55 us/run`: the representative time of one run, the low end of the
+  batch samples.
+- `±0.4%`: the typical batch's distance from the median, as a fraction of
+  that low end. Under about 2% is steady; above 5%, close other programs and
+  run again.
 - `2580 runs, 60 samples`: runs are grouped into samples, and each sample is
   timed as a whole.
 

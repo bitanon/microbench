@@ -93,7 +93,7 @@ Do not compare old and new numbers directly:
 
 - benchmark_harness times `exercise()`, which by default calls `run()` ten
   times. microbench reports the time of **one** `run()`.
-- microbench reports the **median** of many samples, not a mean over the
+- microbench reports the **low end** of many samples, not a mean over the
   whole timing window, so a few slow outliers move it less.
 
 Measure the old and new code again with microbench, side by side, instead.

@@ -161,6 +161,27 @@ Future<_Warmup> _warmUpAsync(
   return w.result();
 }
 
+/// How many samples are recorded between convergence checks.
+const _checkEvery = 10;
+
+/// Whether a [elapsed]-microsecond batch of [runs] runs timed nothing and
+/// should grow before recording: true when the whole batch fit inside one
+/// clock tick while there is still a time budget to fill. The web's clock is
+/// a whole millisecond, so a cheap run reaches this; on the VM only the sync
+/// loop does.
+bool _tooFast(int elapsed, int runs, int micros) =>
+    elapsed == 0 && micros > 0 && runs < _maxBatch;
+
+/// Quiet checks in a row that end the exercise phase once
+/// [BenchmarkOptions.minSamples] are recorded. One quiet check is too few:
+/// the 10th percentile moves as the sample count grows, so a single check can
+/// read as settled and then fall again.
+const _quietChecks = 3;
+
+/// The fraction the low end must move by, between checks, to count as still
+/// settling. Smaller moves are clock noise, so the exercise can stop.
+const _settled = 0.002;
+
 /// One benchmark being measured: set up and warmed up once by [open], then
 /// sampled any number of times, then torn down by [close].
 abstract class _Session {
@@ -176,9 +197,43 @@ abstract class _Session {
   /// The result of the first run.
   Object? result;
 
+  /// The low end at the last check; [double.infinity] before any.
+  var _lastLow = double.infinity;
+
+  /// Samples recorded at the last check.
+  var _lastCheck = 0;
+
+  /// Consecutive checks in which the low end did not improve.
+  var _quiet = 0;
+
+  /// Whether the low end has stopped moving, so
+  /// [BenchmarkOptions.duration] need not be spent in full. It settles within
+  /// a few dozen batches, well before the time budget: this is what makes a
+  /// run finish early without changing the answer.
+  bool get settled => _quiet >= _quietChecks;
+
   Future<void> open();
   Future<void> sample(int micros);
   Future<void> close();
+
+  /// Records one sample of [elapsed] over [calls] runs, and checks every
+  /// [_checkEvery] samples, once [BenchmarkOptions.minSamples] are recorded,
+  /// whether the low end has stopped improving.
+  void record(int elapsed, int calls) {
+    samples.add(elapsed / calls);
+    if (samples.length - _lastCheck < _checkEvery ||
+        samples.length < options.minSamples) {
+      return;
+    }
+    final low = lowEndMicros(List<double>.of(samples)..sort());
+    if (low > _lastLow * (1 - _settled)) {
+      _quiet++;
+    } else {
+      _quiet = 0;
+      _lastLow = low;
+    }
+    _lastCheck = samples.length;
+  }
 
   Measurement measurement() => Measurement.fromSamples(
         samples,
@@ -220,6 +275,7 @@ class _SyncSession extends _Session {
   }
 
   void sampleSync(int micros) {
+    if (settled) return;
     final b = _b;
     var n = batch;
     final watch = Stopwatch()..start();
@@ -230,18 +286,17 @@ class _SyncSession extends _Session {
         _blackhole = b.run();
       }
       final elapsed = watch.elapsedMicroseconds;
-      if (elapsed == 0 && micros > 0 && n < _maxBatch) {
+      if (_tooFast(elapsed, n, micros)) {
         // The whole batch fit inside one clock tick, so it timed nothing.
-        // When a budget is still to fill, grow the batch until it can be
-        // timed instead of recording a zero and spinning for the rest of
-        // the budget. With no budget, the batch is the whole measurement.
+        // Grow it until it can be timed instead of recording a zero and
+        // spinning for the rest of the budget.
         n = growBatch(n);
         continue;
       }
-      samples.add(elapsed / n);
+      record(elapsed, n);
       runs += n;
       total += elapsed;
-      if (elapsed == 0) break; // unmeasurable even at the cap
+      if (elapsed == 0 || settled) break; // unmeasurable, or done early
     } while (total < micros);
     batch = n;
   }
@@ -279,8 +334,9 @@ class _AsyncSession extends _Session {
 
   @override
   Future<void> sample(int micros) async {
+    if (settled) return;
     final b = _b;
-    final n = batch;
+    var n = batch;
     final watch = Stopwatch()..start();
     var total = 0;
     do {
@@ -289,10 +345,18 @@ class _AsyncSession extends _Session {
         _blackhole = await b.run();
       }
       final elapsed = watch.elapsedMicroseconds;
-      samples.add(elapsed / n);
+      // On the web a whole batch can fit in one millisecond tick; an awaited
+      // run always crosses a tick on the VM, so only node reaches this.
+      if (_tooFast(elapsed, n, micros)) {
+        n = growBatch(n); // coverage:ignore-line
+        continue; // coverage:ignore-line
+      }
+      record(elapsed, n);
       runs += n;
       total += elapsed;
+      if (elapsed == 0 || settled) break;
     } while (total < micros);
+    batch = n;
   }
 
   @override

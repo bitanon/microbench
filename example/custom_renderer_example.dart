@@ -14,7 +14,7 @@ class CsvTableRenderer extends TableRenderer {
 
   @override
   String header(Comparison table) =>
-      'group,row,column,median_us,ops_per_s,best,ratio\n';
+      'group,row,column,runtime_us,ops_per_s,best,ratio\n';
 
   @override
   String group(Comparison table, ComparisonGroup group) {

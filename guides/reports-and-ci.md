@@ -21,7 +21,7 @@ dart run microbench --thorough --verify --save=after.jsonl --out=BENCHMARK.md be
 dart run microbench diff --threshold=5 before.jsonl after.jsonl
 ```
 
-The diff compares median time per run, regardless of the metric displayed in Markdown. A move from 20 to 22 microseconds is a 10% slowdown. With a 5% threshold it is a regression if the samples also show a significant difference. If either side has fewer than three samples, the diff uses the threshold alone. Exit code 1 signals a regression for a successfully read pair of reports. Keep the command output in the job log so a file or runner error can be diagnosed separately.
+The diff compares time per run, regardless of the metric displayed in Markdown. A move from 20 to 22 microseconds is a 10% slowdown. With a 5% threshold it is a regression if the samples also show a significant difference. If either side has fewer than three samples, the diff uses the threshold alone. Exit code 1 signals a regression for a successfully read pair of reports. Keep the command output in the job log so a file or runner error can be diagnosed separately.
 
 For a local check in one step, pass `--baseline=before.jsonl` to the candidate benchmark command. Saving both reports lets reviewers rerun the diff at another threshold without repeating the measurements.
 

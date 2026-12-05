@@ -46,7 +46,7 @@ class JsonDecodeStream extends AsyncBenchmark {
 Future<void> main() async {
   // 1. One benchmark, every statistic.
   final m = await JsonDecode(100).measure(options);
-  print('median ${formatDuration(m.runtimeMicros)} per run');
+  print('low end ${formatDuration(m.runtimeMicros)} per run');
   print('fastest ${formatDuration(m.bestMicros)}, '
       'slowest ${formatDuration(m.worstMicros)}');
   print('${formatCount(m.rate)} runs/s, ${formatBitRate(m.speed)}');

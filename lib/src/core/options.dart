@@ -16,8 +16,11 @@
 ///    that already outlasts [batchTarget] is measured one per batch, so a
 ///    slow benchmark still gets several samples within [duration] instead
 ///    of one long batch.
-/// 3. **Exercise**: times batches until at least [duration] has passed, and
-///    records one per-run sample from each batch.
+/// 3. **Exercise**: times batches until the reported low end has stopped
+///    moving for [minSamples] samples or more, or until [duration] has
+///    passed, whichever comes first. The low end settles within a few dozen
+///    batches, so a run usually ends well before [duration]; it is an upper
+///    bound, not a target.
 ///
 /// When several benchmarks are measured together (`measureAll`,
 /// `measureDiff`, comparisons), each one's [duration] is split into [rounds]
@@ -30,23 +33,24 @@ class BenchmarkOptions {
     this.duration = const Duration(seconds: 2),
     this.batchTarget = const Duration(milliseconds: 25),
     this.minBatch = 10,
+    this.minSamples = 40,
     this.rounds = 4,
   });
 
-  /// The default options: 100 ms warmup, 2 s exercise in 4 rounds, 25 ms
-  /// batches.
+  /// The default options: 100 ms warmup, up to 2 s exercise in 4 rounds,
+  /// 25 ms batches, at least 40 samples.
   static const standard = BenchmarkOptions();
 
-  /// Longer runs for important decisions: 500 ms warmup, 5 s exercise in 8
-  /// rounds, 25 ms batches.
+  /// Longer runs for important decisions: 500 ms warmup, up to 5 s exercise
+  /// in 8 rounds, 25 ms batches.
   static const thorough = BenchmarkOptions(
     warmup: Duration(milliseconds: 500),
     duration: Duration(seconds: 5),
     rounds: 8,
   );
 
-  /// Short runs for smoke tests and quick iteration: 20 ms warmup, 300 ms
-  /// exercise, 5 ms batches. Expect noisier numbers.
+  /// Short runs for smoke tests and quick iteration: 20 ms warmup, up to
+  /// 300 ms exercise, 5 ms batches.
   static const quick = BenchmarkOptions(
     warmup: Duration(milliseconds: 20),
     duration: Duration(milliseconds: 300),
@@ -58,7 +62,8 @@ class BenchmarkOptions {
   /// has settled and the samples stop drifting.
   final Duration warmup;
 
-  /// Minimum total time spent measuring.
+  /// The longest time spent measuring. Measuring stops sooner once the
+  /// reported low end has settled for [minSamples] samples.
   final Duration duration;
 
   /// Target wall-clock time of one measured batch.
@@ -69,6 +74,11 @@ class BenchmarkOptions {
   /// whatever this says.
   final int minBatch;
 
+  /// Fewest batches measured before early stopping can end the exercise
+  /// phase. Raise it, to a very large number, to always measure for
+  /// [duration] instead of stopping once the low end is stable.
+  final int minSamples;
+
   /// Rounds that benchmarks measured together alternate in; at least 1.
   final int rounds;
 
@@ -78,6 +88,7 @@ class BenchmarkOptions {
     Duration? duration,
     Duration? batchTarget,
     int? minBatch,
+    int? minSamples,
     int? rounds,
   }) {
     return BenchmarkOptions(
@@ -85,6 +96,7 @@ class BenchmarkOptions {
       duration: duration ?? this.duration,
       batchTarget: batchTarget ?? this.batchTarget,
       minBatch: minBatch ?? this.minBatch,
+      minSamples: minSamples ?? this.minSamples,
       rounds: rounds ?? this.rounds,
     );
   }
