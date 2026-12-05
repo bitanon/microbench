@@ -1,8 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'platform/platform_stub.dart'
-    if (dart.library.io) 'platform/platform_io.dart' as platform;
+import '../platform/platform_stub.dart'
+    if (dart.library.io) '../platform/platform_io.dart' as platform;
 
 /// How this code runs: `jit` (`dart run`), `aot` (a compiled executable),
 /// `js` (dart2js) or `wasm` (dart2wasm).

@@ -7,8 +7,8 @@ library;
 import 'dart:io';
 
 import 'package:microbench/io.dart';
-import 'package:microbench/src/benchmark.dart' show closureBenchmark;
-import 'package:microbench/src/main.dart' show effectiveArgs;
+import 'package:microbench/src/bench/bench.dart' show closureBenchmark;
+import 'package:microbench/src/main/main.dart' show effectiveArgs;
 import 'package:test/test.dart';
 
 import 'utils.dart';

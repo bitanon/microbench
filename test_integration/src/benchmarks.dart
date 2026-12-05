@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:microbench/microbench.dart';
-import 'package:microbench/src/benchmark.dart' show closureBenchmark;
+import 'package:microbench/src/bench/bench.dart' show closureBenchmark;
 
 import 'common.dart';
 

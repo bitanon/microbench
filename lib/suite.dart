@@ -22,7 +22,7 @@
 /// if a file needs both.
 library;
 
-import 'src/suite.dart';
+import 'src/suite/suite.dart';
 
 export 'microbench.dart';
-export 'src/suite.dart';
+export 'src/suite/suite.dart';

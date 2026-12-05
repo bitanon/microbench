@@ -34,19 +34,40 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 ## Layout
 
 - `lib/microbench.dart`: web-safe core. **Never import `dart:io` here.**
-  `src/benchmark.dart` (timing loop, sessions, `measureAll`),
-  `src/options.dart`, `src/measurement.dart`, `src/metric.dart`,
-  `src/comparison.dart` (`runComparison`), `src/renderer.dart`,
-  `src/format.dart`, `src/stats.dart` (Mann-Whitney, `deepEquals`),
-  `src/compare.dart` (`compare`, `matrix`), `src/settings.dart`
-  (zone-scoped `BenchmarkSettings`), `src/main.dart` (`runMain`),
-  `src/diff.dart`, `src/environment.dart`.
-- `src/platform/`: `dart:io` access for the core goes through
+- `lib/src/core/`: pure values and helpers, no benchmarking.
+  `format.dart` (`formatSize`/`formatDuration`/`ratioText`, …),
+  `measurement.dart`, `metric.dart`, `options.dart`,
+  `stats.dart` (Mann-Whitney), `deep_equals.dart`, `environment.dart`.
+- `lib/src/bench/`: measuring. `bench.dart` is the library; its parts are
+  `benchmark.dart` (the classes), `sync_benchmark.dart`,
+  `async_benchmark.dart`, `closure_benchmark.dart`, `session.dart` (the
+  timing loop) and `measure_all.dart` (alternating rounds).
+- `lib/src/table/`: tables. `table.dart` is the library; its parts are
+  `comparison.dart` (the models), `cell.dart` (ranking), `json.dart`
+  (`parseComparisons`) and `run.dart` (`runComparison`).
+- `lib/src/renderer/`: rendering. `renderer.dart` is the library; its parts
+  are `base.dart` (the interface, escapes), `cell_style.dart`,
+  `markdown.dart`, `html.dart`, `text.dart`, `json.dart`.
+- `lib/src/diff/`: `diff.dart` library; `benchmark_diff.dart`,
+  `change.dart`.
+- `lib/src/compare.dart`: `compare` and `matrix`.
+- `lib/src/settings.dart`: zone-scoped `BenchmarkSettings`.
+- `lib/src/main/`: the command line. `main.dart` is the library; its parts
+  are `args.dart` (`effectiveArgs`), `parse_settings.dart`,
+  `run_main.dart` (`runMain`), `program_options.dart`.
+- `lib/src/suite/`: `benchmark()`/`group()` (`suite.dart` library;
+  `declare.dart`, `registered.dart`).
+- `lib/src/platform/`: `dart:io` access for the core goes through
   `platform_io.dart`, chosen by a conditional import over
   `platform_stub.dart` (the web). Keep both in step.
-- `lib/suite.dart`: `benchmark()`/`group()` (`src/suite.dart`).
-- `lib/io.dart`: VM-only helpers in `src/io/` (report files, the runner,
-  the `microbench` command); re-exports the core.
+- `lib/src/io/`: VM-only helpers (`dart:io`). `command.dart` (the
+  `microbench` command; parts in `command/`: `usage.dart`,
+  `run_command.dart`, `diff_command.dart`), `runner/` (`runner.dart`
+  library; `plan.dart`, `discover.dart`, `execute.dart`),
+  `report_file.dart`, `embed.dart`, `compile.dart`,
+  `first_benchmark_hint.dart`.
+- `lib/suite.dart`: re-exports the core plus `src/suite/`.
+- `lib/io.dart`: re-exports the core plus `src/io/`.
 - `bin/`: thin CLIs over `lib/src/io/` (`microbench`, `embed`, `exe`). Keep
   logic in `lib/` so it is tested and covered.
 - `guides/`: user guides linked from the README.

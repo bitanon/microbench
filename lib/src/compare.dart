@@ -3,15 +3,15 @@
 
 import 'dart:async';
 
-import 'benchmark.dart';
-import 'comparison.dart';
-import 'format.dart';
-import 'metric.dart';
-import 'options.dart';
+import 'bench/bench.dart';
+import 'core/format.dart';
+import 'core/metric.dart';
+import 'core/options.dart';
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
-import 'renderer.dart';
+import 'renderer/renderer.dart';
 import 'settings.dart';
+import 'table/table.dart';
 
 /// Compares closures that do the same work, and prints a table.
 ///

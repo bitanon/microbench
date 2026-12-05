@@ -3,10 +3,10 @@
 
 import 'dart:async';
 
-import 'comparison.dart';
-import 'main.dart';
-import 'options.dart';
-import 'renderer.dart';
+import 'core/options.dart';
+import 'main/main.dart';
+import 'renderer/renderer.dart';
+import 'table/table.dart';
 
 const _key = #microbench.settings;
 

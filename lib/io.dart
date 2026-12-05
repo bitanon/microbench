@@ -10,8 +10,8 @@
 library;
 
 export 'microbench.dart';
-export 'src/io/cli.dart';
+export 'src/io/command.dart';
 export 'src/io/compile.dart';
 export 'src/io/embed.dart';
 export 'src/io/report_file.dart';
-export 'src/io/runner.dart';
+export 'src/io/runner/runner.dart';

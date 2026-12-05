@@ -1,5 +1,9 @@
 # _next_
 
+- Internal: `lib/src/` was regrouped into `core/`, `bench/`, `table/`,
+  `renderer/`, `diff/`, `main/`, `suite/` and `io/`, each library split into
+  small parts. The public API and its behavior are unchanged; only code that
+  reached into a `package:microbench/src/` path directly is affected.
 - `compare`, `matrix` and `runComparison` in a plain `void main()` now pick
   up the runner's options (`--quick`, `--filter`, `--format`, `--verify`),
   like declared benchmarks already did. `runMain` is needed only for

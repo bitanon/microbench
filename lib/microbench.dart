@@ -10,16 +10,17 @@
 /// `package:microbench/io.dart`.
 library;
 
-export 'src/benchmark.dart' hide closureBenchmark;
+export 'src/bench/bench.dart' hide closureBenchmark;
 export 'src/compare.dart';
-export 'src/comparison.dart';
-export 'src/diff.dart';
-export 'src/environment.dart';
-export 'src/format.dart';
-export 'src/main.dart' hide effectiveArgs;
-export 'src/measurement.dart';
-export 'src/metric.dart';
-export 'src/options.dart';
-export 'src/renderer.dart';
+export 'src/core/deep_equals.dart';
+export 'src/core/environment.dart';
+export 'src/core/format.dart';
+export 'src/core/measurement.dart';
+export 'src/core/metric.dart';
+export 'src/core/options.dart';
+export 'src/core/stats.dart';
+export 'src/diff/diff.dart';
+export 'src/main/main.dart' hide effectiveArgs;
+export 'src/renderer/renderer.dart';
 export 'src/settings.dart';
-export 'src/stats.dart';
+export 'src/table/table.dart';
