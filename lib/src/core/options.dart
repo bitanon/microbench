@@ -8,9 +8,11 @@
 /// 1. **Warmup**: runs the benchmark repeatedly for at least [warmup], so a
 ///    JIT can optimize it, and counts how many runs fit in that time.
 /// 2. **Batch sizing**: picks a batch size so one batch takes about
-///    [batchTarget], but never fewer than [minBatch] runs. Timing whole
-///    batches keeps every sample far above the timer resolution, which is
-///    coarsened to 0.1-1 ms on the web.
+///    [batchTarget]. Timing whole batches keeps every sample far above the
+///    timer resolution, which is coarsened to 0.1-1 ms on the web. A run
+///    that already outlasts [batchTarget] is measured one per batch, so a
+///    slow benchmark still gets several samples within [duration] instead
+///    of one long batch.
 /// 3. **Exercise**: times batches until at least [duration] has passed, and
 ///    records one per-run sample from each batch.
 ///
@@ -57,7 +59,9 @@ class BenchmarkOptions {
   /// Target wall-clock time of one measured batch.
   final Duration batchTarget;
 
-  /// Fewest runs in a measured batch.
+  /// Fewest runs in a measured batch. Used when there is no warmup data to
+  /// size a batch from; a run that outlasts [batchTarget] is measured alone
+  /// whatever this says.
   final int minBatch;
 
   /// Rounds that benchmarks measured together alternate in; at least 1.
@@ -81,13 +85,15 @@ class BenchmarkOptions {
   }
 
   /// The batch size for a warmup that did [runs] runs in [micros]
-  /// microseconds.
+  /// microseconds: enough runs to fill [batchTarget], with [minBatch] as the
+  /// fallback when the warmup measured nothing.
+  ///
+  /// A run that takes longer than [batchTarget] gets a batch of one, so it
+  /// still yields a sample on every run and [duration] is spent on samples
+  /// rather than on a single oversized batch.
   int batchSize(int runs, int micros) {
-    var batch = minBatch;
-    if (micros > 0) {
-      final fit = (batchTarget.inMicroseconds * runs / micros).ceil();
-      if (fit > batch) batch = fit;
-    }
-    return batch < 1 ? 1 : batch;
+    if (runs < 1 || micros <= 0) return minBatch < 1 ? 1 : minBatch;
+    final fit = (batchTarget.inMicroseconds * runs / micros).ceil();
+    return fit < 1 ? 1 : fit;
   }
 }

@@ -10,7 +10,7 @@
 /// `package:microbench/io.dart`.
 library;
 
-export 'src/bench/bench.dart' hide closureBenchmark;
+export 'src/bench/bench.dart' hide closureBenchmark, growBatch;
 export 'src/compare.dart';
 export 'src/core/deep_equals.dart';
 export 'src/core/environment.dart';

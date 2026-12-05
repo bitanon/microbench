@@ -1,5 +1,18 @@
 # _next_
 
+- **Breaking Changes**: a run that takes longer than `batchTarget` (25 ms by
+  default) is now measured one per batch. It used to be forced into a batch
+  of `minBatch` runs, so a half-second benchmark spent seconds per sample
+  and could report a "median" over one sample. Such a run now gets many
+  samples within the same `duration`. `minBatch` is only the fallback for a
+  batch sized without warmup data.
+- A batch too fast to time (a whole batch inside one clock tick) now grows
+  until it is measurable, instead of recording a zero sample and looping for
+  the rest of the time budget. Without a warmup, a sub-microsecond run could
+  otherwise spin for tens of seconds.
+- The first run of a benchmark is now part of the warmup, and the warmup no
+  longer times cheap runs two at a time past the point where one is enough.
+  A run slower than the whole warmup is no longer repeated before sampling.
 - `BenchmarkSettings.formats` registers a `TableRenderer` under a name, so
   `--format=NAME` and `--out=FILE.NAME` pick it up in `runMain`. A custom
   renderer no longer has to be passed to each comparison by hand.

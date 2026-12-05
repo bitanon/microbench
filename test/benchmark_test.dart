@@ -93,8 +93,18 @@ void main() {
       );
       expect(o.batchSize(0, 0), 5); // no warmup data
       expect(o.batchSize(10, 100), 100); // 10 runs/100us -> 100 per 1ms
-      expect(o.batchSize(1, 1000), 5); // slower than target: minimum
+      // A run slower than the target is measured one per batch, not forced
+      // into an oversized batch of minBatch: that is how a slow benchmark
+      // still gets several samples in the time budget.
+      expect(o.batchSize(1, 1000), 1);
+      expect(o.batchSize(1, 5000), 1);
       expect(const BenchmarkOptions(minBatch: 0).batchSize(0, 0), 1);
+      // A run slower than the target is one per batch even with no minimum.
+      expect(
+        const BenchmarkOptions(batchTarget: Duration(microseconds: 1000))
+            .batchSize(1, 2000),
+        1,
+      );
     });
   });
 

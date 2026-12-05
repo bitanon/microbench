@@ -2,6 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'package:microbench/microbench.dart';
+import 'package:microbench/src/bench/bench.dart' show growBatch;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -119,6 +120,31 @@ void main() {
       expect(log, ['A.setup', 'A', 'A', 'A.teardown']);
     });
 
+    test('a run slower than the batch target gets several samples', () async {
+      // A 30 ms run under a 500 ms budget used to be forced into a batch of
+      // minBatch runs, so the budget bought a single sample. Measured one
+      // per batch, it yields many samples in the same time.
+      final slow = SyncBenchmark.from('slow', () {
+        final watch = Stopwatch()..start();
+        while (watch.elapsedMilliseconds < 30) {}
+        return 1;
+      });
+      final m = (await measureAll(
+        [slow],
+        options: const BenchmarkOptions(
+          warmup: Duration(milliseconds: 5),
+          duration: Duration(milliseconds: 500),
+          minBatch: 10,
+          rounds: 1,
+        ),
+      ))
+          .single!;
+      // One run per sample, not minBatch: the 500 ms budget buys ~16.
+      expect(m.samples, greaterThan(8));
+      expect(m.rounds, m.samples);
+      expect(m.runtimeMicros, greaterThan(25000));
+    });
+
     test('skipped and custom benchmarks', () async {
       final custom = FixedBenchmark('fixed', fixed(3));
       final results = await measureAll(
@@ -226,6 +252,32 @@ void main() {
       await measureAll([AsyncBenchmark.from('one', () async => 1)],
           options: warm);
       expect(watch.elapsedMilliseconds, lessThan(2000));
+    });
+
+    test('no warmup: a batch that times as 0 grows instead of spinning',
+        () async {
+      // A 10-run batch of a ~3 ns call reads as 0 us. Recording that zero
+      // and looping until the budget ran out did millions of batches for a
+      // 1 ms budget, and billions for the default one.
+      final watch = Stopwatch()..start();
+      final m = await measureAll(
+        [SyncBenchmark.from('tiny', () => 1)],
+        options: const BenchmarkOptions(
+          warmup: Duration.zero,
+          duration: Duration(milliseconds: 100),
+          // Default minBatch (10) and batch target: the no-data path.
+          rounds: 1,
+        ),
+      );
+      expect(watch.elapsedMilliseconds, lessThan(3000));
+      expect(m.single!.samples, greaterThan(1));
+      expect(m.single!.runtimeMicros, greaterThanOrEqualTo(0));
+    });
+
+    test('an unmeasurable batch doubles until the cap, then stays there', () {
+      expect(growBatch(10), 20);
+      expect(growBatch(1 << 19), 1 << 20); // the last double is the cap
+      expect(growBatch(1 << 20), 1 << 20); // and it never grows past it
     });
   });
 

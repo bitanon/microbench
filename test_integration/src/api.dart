@@ -144,7 +144,8 @@ void options() {
   // 100 runs in 50 ms: 25 ms batches fit 50 runs.
   check('batchSize', o.batchSize(100, 50000), 50);
   check('batchSize minimum', o.batchSize(1, 0), o.minBatch);
-  check('batchSize tiny fit', o.batchSize(100, 1000000), o.minBatch);
+  // 100 runs in 1 s: still fits 3 runs per 25 ms batch.
+  check('batchSize tiny fit', o.batchSize(100, 1000000), 3);
   check(
       'quick/thorough rounds',
       [BenchmarkOptions.quick.rounds, BenchmarkOptions.thorough.rounds],

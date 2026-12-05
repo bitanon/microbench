@@ -5,6 +5,15 @@ part of 'bench.dart';
 /// and read once after measuring (see [_keepAlive]).
 Object? _blackhole;
 
+/// The largest batch the loop grows to when a whole batch times as zero.
+/// A run this cheap is unmeasurable anyway; the bound keeps the loop from
+/// spinning for the whole time budget.
+const _maxBatch = 1 << 20;
+
+/// Twice [batch], capped at [_maxBatch]. Used when a whole batch timed as
+/// zero, so the next one is big enough to measure.
+int growBatch(int batch) => batch * 2 < _maxBatch ? batch * 2 : _maxBatch;
+
 /// Reads [_blackhole] through a comparison the compiler cannot fold away,
 /// so every store to it must happen.
 void _keepAlive() {
@@ -57,26 +66,33 @@ class _SyncSession extends _Session {
     final b = _b;
     b.setup();
     opened = true;
-    result = b.run();
-    _blackhole = result;
     // One running watch: a run shorter than a clock tick would read as 0 if
     // the watch were reset for every run, and the warmup would never end.
+    // The first run is timed too: for a run slower than the whole warmup it
+    // is the only warmup run needed.
     final warmupMicros = options.warmup.inMicroseconds;
     final watch = Stopwatch()..start();
-    var n = 0;
-    var micros = 0;
+    result = b.run();
+    _blackhole = result;
+    var n = 1;
+    var micros = warmupMicros == 0 ? 0 : watch.elapsedMicroseconds;
     while (micros < warmupMicros) {
       _blackhole = b.run();
-      _blackhole = b.run();
-      n += 2;
+      n++;
       micros = watch.elapsedMicroseconds;
+      // Cheap runs are timed two at a time so the per-run rate is steady.
+      if (micros < warmupMicros) {
+        _blackhole = b.run();
+        n++;
+        micros = watch.elapsedMicroseconds;
+      }
     }
     batch = options.batchSize(n, micros);
   }
 
   void sampleSync(int micros) {
     final b = _b;
-    final n = batch;
+    var n = batch;
     final watch = Stopwatch()..start();
     var total = 0;
     do {
@@ -85,10 +101,20 @@ class _SyncSession extends _Session {
         _blackhole = b.run();
       }
       final elapsed = watch.elapsedMicroseconds;
+      if (elapsed == 0 && micros > 0 && n < _maxBatch) {
+        // The whole batch fit inside one clock tick, so it timed nothing.
+        // When a budget is still to fill, grow the batch until it can be
+        // timed instead of recording a zero and spinning for the rest of
+        // the budget. With no budget, the batch is the whole measurement.
+        n = growBatch(n);
+        continue;
+      }
       samples.add(elapsed / n);
       runs += n;
       total += elapsed;
+      if (elapsed == 0) break; // unmeasurable even at the cap
     } while (total < micros);
+    batch = n;
   }
 
   void closeSync() {
@@ -108,18 +134,18 @@ class _AsyncSession extends _Session {
     final b = _b;
     await b.setup();
     opened = true;
-    result = await b.run();
-    _blackhole = result;
     // One running watch: a run shorter than a clock tick would read as 0 if
     // the watch were reset for every run, and the warmup would never end.
+    // The first run is timed too: for a run slower than the whole warmup it
+    // is the only warmup run needed.
     final warmupMicros = options.warmup.inMicroseconds;
     final watch = Stopwatch()..start();
-    var n = 0;
-    var micros = 0;
+    result = await b.run();
+    var n = 1;
+    var micros = warmupMicros == 0 ? 0 : watch.elapsedMicroseconds;
     while (micros < warmupMicros) {
       _blackhole = await b.run();
-      _blackhole = await b.run();
-      n += 2;
+      n++;
       micros = watch.elapsedMicroseconds;
     }
     batch = options.batchSize(n, micros);
