@@ -128,7 +128,7 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | ------------------------ | ------------------------------------------------------------- |
 | `--quick` / `--thorough` | short smoke runs / long, 8-round runs                         |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                 |
-| `--format=FORMAT`        | `text`, `markdown`, `html` or `json`                          |
+| `--format=FORMAT`        | `text`, `markdown`, `html` or `json`, or a name in `BenchmarkSettings.formats` |
 | `--out=FILE`             | also write the tables to FILE; the extension picks the format |
 | `--verify`               | fail if the rows of a group return different results          |
 | `--save=FILE`            | save every result as JSON lines                               |

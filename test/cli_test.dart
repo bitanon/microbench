@@ -216,6 +216,25 @@ Future<void> main() async {
       }
     });
 
+    test('--out and --format reach a renderer from BenchmarkSettings.formats',
+        () async {
+      const csv = _CsvWriter();
+      const settings = BenchmarkSettings(formats: {'csv': csv});
+      final file = path('custom/report.csv');
+      await settings.apply(() => runMain(
+            ['--out=$file'],
+            () => runComparison(columns: ['x'], groups: groups(1)),
+          ));
+      expect(File(file).readAsStringSync(), startsWith('group,row,column\n'));
+      final out = StringBuffer();
+      await BenchmarkSettings(formats: {'csv': csv}, out: out)
+          .apply(() => runMain(
+                ['--format=csv'],
+                () => runComparison(columns: ['x'], groups: groups(1)),
+              ));
+      expect(out.toString(), startsWith('group,row,column\n'));
+    });
+
     test('--save and --baseline', () async {
       final saved = path('results/base.jsonl');
       await runMain(['--save=$saved'],
@@ -451,3 +470,17 @@ Future<Comparison> _table(double micros) => runComparison(
     );
 
 String _json(Comparison t) => const JsonTableRenderer().render(t).trim();
+
+/// A renderer of one's own, to check that `--format` and `--out` can name it.
+class _CsvWriter extends TableRenderer {
+  const _CsvWriter();
+
+  @override
+  String header(Comparison table) => 'group,row,column\n';
+
+  @override
+  String group(Comparison table, ComparisonGroup group) => '';
+
+  @override
+  String footer(Comparison table) => '';
+}

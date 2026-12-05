@@ -2,6 +2,8 @@
 // All rights reserved. Check LICENSE file for details.
 
 // A renderer of your own: CSV, one line per cell, ready for a spreadsheet.
+// Registering it in `BenchmarkSettings.formats` lets `--format=csv` pick it,
+// and `--out=results.csv` picks it from the extension.
 //
 //   dart run example/custom_renderer_example.dart --out=results.csv
 
@@ -40,16 +42,18 @@ class CsvTableRenderer extends TableRenderer {
   String footer(Comparison table) => '';
 }
 
-Future<void> main(List<String> args) => runMain(
-      args.isEmpty ? ['--quick'] : args,
-      () => matrix<int>(
-        'Build a string',
-        cases: [10, 1000],
-        renderer: const CsvTableRenderer(),
-        variants: {
-          'StringBuffer': (n) =>
-              (StringBuffer()..writeAll(List.filled(n, 'x'))).toString(),
-          '* operator': (n) => 'x' * n,
-        },
-      ),
-    );
+Future<void> main(List<String> args) {
+  const settings = BenchmarkSettings(formats: {'csv': CsvTableRenderer()});
+  return settings.apply(() => runMain(
+        args.isEmpty ? ['--quick'] : args,
+        () => matrix<int>(
+          'Build a string',
+          cases: [10, 1000],
+          variants: {
+            'StringBuffer': (n) =>
+                (StringBuffer()..writeAll(List.filled(n, 'x'))).toString(),
+            '* operator': (n) => 'x' * n,
+          },
+        ),
+      ));
+}

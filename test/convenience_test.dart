@@ -7,6 +7,20 @@ import 'package:test/test.dart';
 
 import 'utils.dart';
 
+/// A renderer of one's own, to check that `--format` can name it.
+class _CsvRenderer extends TableRenderer {
+  const _CsvRenderer();
+
+  @override
+  String header(Comparison table) => 'group,row,column\n';
+
+  @override
+  String group(Comparison table, ComparisonGroup group) => '';
+
+  @override
+  String footer(Comparison table) => '';
+}
+
 void main() {
   group('compare', () {
     test('prints a text table, rate by default', () async {
@@ -319,6 +333,26 @@ void main() {
           () => parseSettings(const ['--format=nope']), throwsFormatException);
       expect(() => parseSettings(const ['--bogus']), throwsFormatException);
       expect(() => parseSettings(const ['--help']), throwsFormatException);
+    });
+
+    test('a custom format name picks the registered renderer', () {
+      const csv = _CsvRenderer();
+      final s = parseSettings(
+        const ['--format=csv'],
+        formats: const {'csv': csv},
+      );
+      expect(s.renderer, same(csv));
+      expect(s.formats, const {'csv': csv});
+      expect(
+        () => parseSettings(const ['--format=csv']),
+        throwsFormatException,
+      );
+      // A registered name replaces a built-in of the same name.
+      expect(
+        parseSettings(const ['--format=text'], formats: const {'text': csv})
+            .renderer,
+        same(csv),
+      );
     });
 
     test('help does not run the body', () async {

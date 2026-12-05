@@ -1,5 +1,8 @@
 # _next_
 
+- `BenchmarkSettings.formats` registers a `TableRenderer` under a name, so
+  `--format=NAME` and `--out=FILE.NAME` pick it up in `runMain`. A custom
+  renderer no longer has to be passed to each comparison by hand.
 - Internal: `lib/src/` was regrouped into `core/`, `bench/`, `table/`,
   `renderer/`, `diff/`, `main/`, `suite/` and `io/`, each library split into
   small parts. The public API and its behavior are unchanged; only code that

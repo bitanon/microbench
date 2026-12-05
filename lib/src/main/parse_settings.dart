@@ -29,19 +29,37 @@ const _renderers = <String, TableRenderer>{
   'json': JsonTableRenderer(),
 };
 
+/// The renderer called [name]: a built-in, or one from [extra], which wins
+/// over a built-in with the same name. `null` for an unknown name.
+TableRenderer? _rendererNamed(
+  String? name, [
+  Map<String, TableRenderer> extra = const {},
+]) {
+  if (name == null) return null;
+  return extra[name] ?? _renderers[name];
+}
+
 /// The timing, row filter, renderer and verify settings in [args], the
 /// benchmark options of a command line (see [runMainUsage]).
+///
+/// Parameters:
+/// - [args]: the command line.
+/// - [formats]: extra names for `--format`, tried before the built-in ones
+///   (see [BenchmarkSettings.formats]).
 ///
 /// Throws:
 /// - [FormatException] if an option is not a benchmark option or the
 ///   `--format` renderer is unknown.
-BenchmarkSettings parseSettings(List<String> args) {
+BenchmarkSettings parseSettings(
+  List<String> args, {
+  Map<String, TableRenderer> formats = const {},
+}) {
   final values = programOptionValues(args);
   if (values == null || values.containsKey('-h')) {
     throw FormatException('not a benchmark option', args);
   }
   final format = values['--format'];
-  final renderer = format == null ? null : _renderers[format];
+  final renderer = _rendererNamed(format, formats);
   if (format != null && renderer == null) {
     throw FormatException('unknown --format', format);
   }
@@ -54,6 +72,7 @@ BenchmarkSettings parseSettings(List<String> args) {
             : null,
     filter: filter == null ? null : RegExp(filter),
     renderer: renderer,
+    formats: formats,
     verify: values.containsKey('--verify'),
   );
 }
@@ -80,8 +99,17 @@ BenchmarkSettings settingsFromArgs(List<String> args) {
   }
 }
 
-String _formatOf(String? path) {
+/// The format name of [path]: the extension when [formats] names it, else a
+/// built-in one for the common extensions, else `text`.
+String _formatOfPath(
+  String? path, [
+  Map<String, TableRenderer> formats = const {},
+]) {
   final p = (path ?? '').toLowerCase();
+  final dot = p.lastIndexOf('.');
+  if (dot >= 0 && formats.containsKey(p.substring(dot + 1))) {
+    return p.substring(dot + 1);
+  }
   if (p.endsWith('.md')) return 'markdown';
   if (p.endsWith('.html') || p.endsWith('.htm')) return 'html';
   if (p.endsWith('.json') || p.endsWith('.jsonl')) return 'json';

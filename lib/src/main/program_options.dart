@@ -6,7 +6,7 @@ const programOptionsUsage = '''
   --quick             short runs (BenchmarkOptions.quick)
   --thorough          long runs (BenchmarkOptions.thorough)
   --filter=REGEX      only rows whose "title / group / row" matches
-  --format=FORMAT     text, markdown, html or json
+  --format=FORMAT     text, markdown, html, json, or a registered name
                       (default: from the --out extension, else text)
   --out=FILE          write the tables to FILE as well as to the console
   --save=FILE         save all results as JSON lines, for --baseline

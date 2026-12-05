@@ -35,15 +35,15 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
 
   final outer = BenchmarkSettings.current;
   final outPath = values['--out'];
-  final format = values['--format'] ?? _formatOf(outPath);
-  final fileRenderer = _renderers[format];
+  final format = values['--format'] ?? _formatOfPath(outPath, outer.formats);
+  final fileRenderer = _rendererNamed(format, outer.formats);
   final threshold = double.tryParse(values['--threshold'] ?? '5');
   if (fileRenderer == null || threshold == null) {
     console.write('Invalid --format or --threshold\n\n$runMainUsage');
     platform.setExitCode(64);
     return;
   }
-  final parsed = parseSettings(effectiveArgs(args));
+  final parsed = parseSettings(effectiveArgs(args), formats: outer.formats);
 
   final filter = values['--filter'];
   final sink = outPath == null
@@ -56,6 +56,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     renderer: values.containsKey('--format') || outPath != null
         ? fileRenderer
         : parsed.renderer ?? outer.renderer ?? fileRenderer,
+    formats: outer.formats,
     out: sink,
     verify: parsed.verify || outer.verify,
     onComparison: (table) {

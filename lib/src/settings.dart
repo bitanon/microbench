@@ -21,6 +21,7 @@ class BenchmarkSettings {
     this.options,
     this.filter,
     this.renderer,
+    this.formats = const {},
     this.out,
     this.verify = false,
     this.onComparison,
@@ -48,6 +49,12 @@ class BenchmarkSettings {
 
   /// The output format.
   final TableRenderer? renderer;
+
+  /// Extra names for `--format`, mapped to a renderer of your own. A name
+  /// given to `--format`, or found as the extension of `--out`, picks the
+  /// matching renderer, so `formats: {'csv': CsvTableRenderer()}` enables
+  /// `--format=csv` and `--out=results.csv`. A name may replace a built-in.
+  final Map<String, TableRenderer> formats;
 
   /// Where tables are written.
   final StringSink? out;

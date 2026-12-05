@@ -49,6 +49,8 @@ A row's `cells` holds the raw `Measurement?` values. Use `table.cell(group, row,
 
 A `TableRenderer` writes a header, each completed group, and a footer. This lets long-running suites stream finished groups while later ones are measuring. To implement a new output format, start with the [CSV renderer example](../example/custom_renderer_example.dart). It handles skipped cells and exports the median and rate. For arbitrary user-supplied labels, add CSV quoting for commas, quotes, and newlines.
 
+Register your renderer under a name to reach it from the command line: `BenchmarkSettings(formats: {'csv': CsvTableRenderer()}).apply(...)` makes `--format=csv` pick it, and `--out=results.csv` pick it from the extension. A registered name may replace a built-in.
+
 ## Apply the same settings to several tables
 
 Wrap a set of comparisons in `BenchmarkSettings(...).apply(...)` to supply a renderer, timing options, or filter throughout that block. Set `onComparison` to collect each finished table. An explicit option on a comparison takes precedence over its scoped default. The [settings example](../example/settings_example.dart) collects two tables and inspects the rows retained by its filter.
