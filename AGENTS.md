@@ -70,8 +70,10 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 - **Generic.** No project names, hard-coded libraries, units or emoji that a
   user cannot change. Defaults are fine; lock-in is not.
 - **Zero runtime dependencies.** No `dependencies:` in `pubspec.yaml`.
-- **SDK floor 2.19.0.** No records, patterns, class modifiers, `switch`
-  expressions or inline classes. CI tests on 2.19.
+- **SDK floor 3.0.0.** Use Dart 3.0 freely: records, patterns, `switch`
+  expressions, `sealed`/`final` classes. Nothing newer: no extension types
+  (3.3), digit separators (3.6), wildcard `_` variables (3.7) or
+  null-aware elements (3.8). CI tests on 3.0.
 - **Runs on the web.** Ints are JS doubles on node: no 64-bit literals or
   shifts past 31 bits, in tests too. VM-only tests use `@TestOn('vm')`.
 - **The timing loop is the product.** Any change to `lib/src/engine.dart`

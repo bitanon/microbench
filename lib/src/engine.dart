@@ -84,61 +84,61 @@ Future<void> _padCallSites(Stopwatch watch) async {
   }
 }
 
-class _S0 extends SyncBenchmark {
+final class _S0 extends SyncBenchmark {
   const _S0() : super('');
   @override
   Object? run() => 0;
 }
 
-class _S1 extends SyncBenchmark {
+final class _S1 extends SyncBenchmark {
   const _S1() : super('');
   @override
   Object? run() => 1;
 }
 
-class _S2 extends SyncBenchmark {
+final class _S2 extends SyncBenchmark {
   const _S2() : super('');
   @override
   Object? run() => 2;
 }
 
-class _S3 extends SyncBenchmark {
+final class _S3 extends SyncBenchmark {
   const _S3() : super('');
   @override
   Object? run() => 3;
 }
 
-class _S4 extends SyncBenchmark {
+final class _S4 extends SyncBenchmark {
   const _S4() : super('');
   @override
   Object? run() => 4;
 }
 
-class _A0 extends AsyncBenchmark {
+final class _A0 extends AsyncBenchmark {
   const _A0() : super('');
   @override
   Future<Object?> run() async => 0;
 }
 
-class _A1 extends AsyncBenchmark {
+final class _A1 extends AsyncBenchmark {
   const _A1() : super('');
   @override
   Future<Object?> run() async => 1;
 }
 
-class _A2 extends AsyncBenchmark {
+final class _A2 extends AsyncBenchmark {
   const _A2() : super('');
   @override
   Future<Object?> run() async => 2;
 }
 
-class _A3 extends AsyncBenchmark {
+final class _A3 extends AsyncBenchmark {
   const _A3() : super('');
   @override
   Future<Object?> run() async => 3;
 }
 
-class _A4 extends AsyncBenchmark {
+final class _A4 extends AsyncBenchmark {
   const _A4() : super('');
   @override
   Future<Object?> run() async => 4;
@@ -201,29 +201,32 @@ class _Session {
 
   /// Runs setup and the first run.
   Future<void> open() async {
-    final b = benchmark;
-    if (b is SyncBenchmark) {
-      openSync();
-    } else if (b is AsyncBenchmark) {
-      await b.setup();
-      _opened = true;
-      _async = b;
-      result = await b.run();
-    } else {
-      final c = b as ClosureBenchmark;
-      await c.setup?.call();
-      _opened = true;
-      final first = c.run();
-      if (first is Future<Object?>) {
-        result = await first;
-        _async = AsyncBenchmark.from(c.name, () {
-          final r = c.run();
-          return r is Future<Object?> ? r : Future.value(r);
-        });
-      } else {
-        result = first;
-        _sync = SyncBenchmark.from(c.name, c.run);
-      }
+    switch (benchmark) {
+      case SyncBenchmark():
+        openSync();
+      case AsyncBenchmark b:
+        await b.setup();
+        _opened = true;
+        _async = b;
+        result = await b.run();
+      case ClosureBenchmark(:final name, :final run, :final setup):
+        await setup?.call();
+        _opened = true;
+        switch (run()) {
+          case Future<Object?> first:
+            result = await first;
+            // Not `async`, which would add a future to every timed run.
+            _async = AsyncBenchmark.from(
+              name,
+              () => switch (run()) {
+                Future<Object?> f => f,
+                final r => Future.value(r),
+              },
+            );
+          case final first:
+            result = first;
+            _sync = SyncBenchmark.from(name, run);
+        }
     }
     _blackhole = result;
   }
@@ -242,13 +245,13 @@ class _Session {
   Future<void> close() async {
     if (!_opened) return;
     _keepAlive();
-    final b = benchmark;
-    if (b is SyncBenchmark) {
-      b.teardown();
-    } else if (b is AsyncBenchmark) {
-      await b.teardown();
-    } else {
-      await (b as ClosureBenchmark).teardown?.call();
+    switch (benchmark) {
+      case SyncBenchmark b:
+        b.teardown();
+      case AsyncBenchmark b:
+        await b.teardown();
+      case ClosureBenchmark(:final teardown):
+        await teardown?.call();
     }
   }
 
@@ -376,27 +379,18 @@ class _Session {
 }
 
 /// How [BenchmarkOptions.samples] and [BenchmarkOptions.duration] split
-/// into rounds.
-class _Schedule {
-  factory _Schedule(BenchmarkOptions options) {
-    final rounds = options.rounds < 1 ? 1 : options.rounds;
-    final samples = options.samples < 1 ? 1 : options.samples;
-    return _Schedule._(
-      rounds,
-      (samples / rounds).ceil(),
-      options.duration.inMicroseconds / rounds,
-    );
-  }
-
-  const _Schedule._(this.rounds, this.perRound, this.budget);
-
-  final int rounds;
-
-  /// Samples each benchmark records per round.
-  final int perRound;
-
-  /// Microseconds each benchmark may spend per round.
-  final double budget;
+/// into rounds: the samples each benchmark records per round, and the
+/// microseconds it may spend on them.
+({int rounds, int perRound, double budget}) _schedule(
+  BenchmarkOptions options,
+) {
+  final rounds = options.rounds < 1 ? 1 : options.rounds;
+  final samples = options.samples < 1 ? 1 : options.samples;
+  return (
+    rounds: rounds,
+    perRound: (samples / rounds).ceil(),
+    budget: options.duration.inMicroseconds / rounds,
+  );
 }
 
 /// Measures [benchmarks] together and returns their results in order, with
@@ -425,9 +419,13 @@ Future<List<Measurement?>> measureAll(
 }) async {
   final sessions = [
     for (final b in benchmarks)
-      b is SyncBenchmark || b is AsyncBenchmark || b is ClosureBenchmark
-          ? _Session(b, options)
-          : null,
+      switch (b) {
+        SyncBenchmark() ||
+        AsyncBenchmark() ||
+        ClosureBenchmark() =>
+          _Session(b, options),
+        _ => null,
+      },
   ];
   final open = <_Session>[];
   Object? failure;
@@ -448,10 +446,10 @@ Future<List<Measurement?>> measureAll(
         if (await s.step()) warming = true;
       }
     }
-    final schedule = _Schedule(options);
-    for (var r = 0; r < schedule.rounds; r++) {
+    final (:rounds, :perRound, :budget) = _schedule(options);
+    for (var r = 0; r < rounds; r++) {
       for (final s in r.isEven ? open : open.reversed) {
-        s.startRound(schedule.perRound, schedule.budget);
+        s.startRound(perRound, budget);
         await s.drive();
       }
     }
@@ -471,10 +469,11 @@ Future<List<Measurement?>> measureAll(
   if (failure != null) Error.throwWithStackTrace(failure, trace!);
   return [
     for (var i = 0; i < benchmarks.length; i++)
-      sessions[i]?.measurement() ??
-          (benchmarks[i] is SkippedBenchmark
-              ? null
-              : await benchmarks[i].measure(options)),
+      switch ((sessions[i], benchmarks[i])) {
+        (final s?, _) => s.measurement(),
+        (_, SkippedBenchmark()) => null,
+        (_, final b) => await b.measure(options),
+      },
   ];
 }
 
@@ -503,9 +502,9 @@ Measurement measureSyncBenchmark(
     s.openSync();
     _padSyncSites(s._watch);
     s.driveSync();
-    final schedule = _Schedule(options);
-    for (var r = 0; r < schedule.rounds; r++) {
-      s.startRound(schedule.perRound, schedule.budget);
+    final (:rounds, :perRound, :budget) = _schedule(options);
+    for (var r = 0; r < rounds; r++) {
+      s.startRound(perRound, budget);
       s.driveSync();
     }
   } finally {

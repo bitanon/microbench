@@ -19,7 +19,7 @@
 /// [duration] caps the measuring time of a slow benchmark, whose batches are
 /// a single run: it then records fewer than [samples], but never fewer than
 /// one per round.
-class BenchmarkOptions {
+final class BenchmarkOptions {
   /// Creates options.
   const BenchmarkOptions({
     this.warmup = const Duration(milliseconds: 100),

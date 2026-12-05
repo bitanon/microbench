@@ -45,33 +45,39 @@ List<String> findBenchmarks(List<String> paths) {
   return found;
 }
 
-/// One command of a planned run, or a file to write first.
-class RunStep {
-  /// A command: [executable] with [arguments].
-  const RunStep(this.executable, this.arguments)
-      : path = null,
-        content = null;
+/// One step of a planned run: a [RunCommand], or a [WriteFile] it needs.
+sealed class RunStep {
+  const RunStep();
+}
 
-  /// Writes [content] to the file at [path].
-  const RunStep.write(String this.path, String this.content)
-      : executable = '',
-        arguments = const [];
+/// Starts [executable] with [arguments].
+final class RunCommand extends RunStep {
+  /// Creates the step.
+  const RunCommand(this.executable, this.arguments);
 
-  /// The program to start; empty for a file write.
+  /// The program to start.
   final String executable;
 
   /// Its arguments.
   final List<String> arguments;
 
-  /// The file to write, for a write step.
-  final String? path;
+  @override
+  String toString() => [executable, ...arguments].join(' ');
+}
 
-  /// The text to write, for a write step.
-  final String? content;
+/// Writes [content] to the file at [path].
+final class WriteFile extends RunStep {
+  /// Creates the step.
+  const WriteFile(this.path, this.content);
+
+  /// The file to write.
+  final String path;
+
+  /// The text to write.
+  final String content;
 
   @override
-  String toString() =>
-      path == null ? [executable, ...arguments].join(' ') : 'write $path';
+  String toString() => 'write $path';
 }
 
 /// The steps that compile (if needed) and run the program [script] on
@@ -94,33 +100,29 @@ List<RunStep> planRun(
   if (name.endsWith('.dart')) name = name.substring(0, name.length - 5);
   final base = '$outputDir/$name';
   final define = '-Dmicrobench.args=${jsonEncode(arguments)}';
-  switch (target) {
-    case 'jit':
-      return [
-        RunStep(dart, ['run', script, ...arguments])
-      ];
-    case 'aot':
-      final exe = Platform.isWindows ? '$base.exe' : base;
-      return [
-        RunStep(dart, ['compile', 'exe', script, '-o', exe]),
-        RunStep(File(exe).absolute.path, arguments),
-      ];
-    case 'js':
-      return [
-        RunStep.write('$base.run.cjs', _jsRunner(name)),
-        RunStep(
+  final exe = Platform.isWindows ? '$base.exe' : base;
+  return switch (target) {
+    'jit' => [
+        RunCommand(dart, ['run', script, ...arguments])
+      ],
+    'aot' => [
+        RunCommand(dart, ['compile', 'exe', script, '-o', exe]),
+        RunCommand(File(exe).absolute.path, arguments),
+      ],
+    'js' => [
+        WriteFile('$base.run.cjs', _jsRunner(name)),
+        RunCommand(
             dart, ['compile', 'js', '-O2', define, '-o', '$base.js', script]),
-        RunStep('node', ['$base.run.cjs']),
-      ];
-    case 'wasm':
-      return [
-        RunStep.write('$base.run.mjs', _wasmRunner(name)),
-        RunStep(dart,
+        RunCommand('node', ['$base.run.cjs']),
+      ],
+    'wasm' => [
+        WriteFile('$base.run.mjs', _wasmRunner(name)),
+        RunCommand(dart,
             ['compile', 'wasm', '-O2', define, '-o', '$base.wasm', script]),
-        RunStep('node', ['$base.run.mjs']),
-      ];
-  }
-  throw ArgumentError.value(target, 'target', 'not one of $runTargets');
+        RunCommand('node', ['$base.run.mjs']),
+      ],
+    _ => throw ArgumentError.value(target, 'target', 'not one of $runTargets'),
+  };
 }
 
 /// dart2js output expects the browser's `self` for its timers.
@@ -187,27 +189,9 @@ Future<int> runBenchmarks(
       log('== $label ==');
       for (final step in planRun(script, target,
           arguments: arguments, outputDir: outputDir)) {
-        final path = step.path;
-        if (path != null) {
-          File(path).writeAsStringSync(step.content!);
-          continue;
-        }
-        int code;
-        try {
-          final process = await Process.start(
-            step.executable,
-            step.arguments,
-            environment: environment,
-            mode: ProcessStartMode.inheritStdio,
-          );
-          code = await process.exitCode;
-        } on ProcessException catch (error) {
-          log('Failed to start $step for $label: ${error.message}');
-          failed++;
-          break;
-        }
-        if (code != 0) {
-          log('Failed with exit code $code: $step');
+        final failure = await _perform(step, environment, label);
+        if (failure != null) {
+          log(failure);
           failed++;
           break;
         }
@@ -215,4 +199,31 @@ Future<int> runBenchmarks(
     }
   }
   return failed == 0 ? 0 : 1;
+}
+
+/// Performs [step] of the run named [label]: a message if it failed, else
+/// `null`.
+Future<String?> _perform(
+  RunStep step,
+  Map<String, String> environment,
+  String label,
+) async {
+  switch (step) {
+    case WriteFile(:final path, :final content):
+      File(path).writeAsStringSync(content);
+      return null;
+    case RunCommand(:final executable, :final arguments):
+      try {
+        final process = await Process.start(
+          executable,
+          arguments,
+          environment: environment,
+          mode: ProcessStartMode.inheritStdio,
+        );
+        final code = await process.exitCode;
+        return code == 0 ? null : 'Failed with exit code $code: $step';
+      } on ProcessException catch (error) {
+        return 'Failed to start $step for $label: ${error.message}';
+      }
+  }
 }

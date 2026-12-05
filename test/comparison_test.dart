@@ -41,6 +41,52 @@ void main() {
       }
     }
   });
+  test('parseComparisons rejects JSON that is not tables', () {
+    String table(Object? groups) => jsonEncode({
+          'metric': 'Rate',
+          'columns': ['x'],
+          'groupHeader': 'G',
+          'rowHeader': 'R',
+          'groups': groups,
+        });
+    final measurement = fixed(1).toJson();
+    expect(parseComparisons(table([])).single.groups, isEmpty);
+    for (final bad in [
+      '{"metric": "Rate"}', // not a table
+      '[1]', // not an object
+      table([
+        {'name': 1}
+      ]), // not a group
+      table([
+        {'name': 'g', 'rows': 1}
+      ]),
+      table([
+        {
+          'name': 'g',
+          'rows': [
+            {'name': 'r'}
+          ]
+        }
+      ]), // not a row
+      // A cell saved by 0.4.0, which counted runs as `rounds`.
+      table([
+        {
+          'name': 'g',
+          'rows': [
+            {
+              'name': 'r',
+              'cells': [
+                {...measurement..remove('runs'), 'rounds': 1}
+              ]
+            }
+          ]
+        }
+      ]),
+    ]) {
+      expect(() => parseComparisons(bad), throwsFormatException, reason: bad);
+    }
+  });
+
   group('runComparison', () {
     test('measures every group lazily, in order', () async {
       final calls = <String>[];

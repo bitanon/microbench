@@ -68,6 +68,7 @@ void main() {
   test('effectiveArgs reads the define when args are empty', () {
     expect(effectiveArgs(['a'], '["b"]'), ['a']);
     expect(effectiveArgs([], '["b", 1]'), ['b', '1']);
+    expect(() => effectiveArgs([], '{"b": 1}'), throwsFormatException);
     expect(effectiveArgs([], ''), isEmpty);
     expect(effectiveArgs([], '', null), isEmpty); // no variable set
   });
@@ -244,26 +245,29 @@ Future<void> main() async {
       final dart = Platform.resolvedExecutable;
       expect(
           planRun('b/x_benchmark.dart', 'jit', arguments: ['-q']).single,
-          isA<RunStep>().having((s) => s.arguments, 'arguments',
+          isA<RunCommand>().having((s) => s.arguments, 'arguments',
               ['run', 'b/x_benchmark.dart', '-q']));
-      final aot = planRun(r'b\x.dart', 'aot', outputDir: 'o');
+      final aot =
+          planRun(r'b\x.dart', 'aot', outputDir: 'o').cast<RunCommand>();
       expect(aot[0].executable, dart);
       expect(aot[0].arguments.last, Platform.isWindows ? 'o/x.exe' : 'o/x');
       expect(aot[1].arguments, isEmpty);
-      final js = planRun('x.dart', 'js', arguments: ['a b']);
-      expect(js[0].path, 'build/microbench/x.run.cjs');
+      final [jsRunner as WriteFile, jsCompile as RunCommand, jsNode] =
+          planRun('x.dart', 'js', arguments: ['a b']);
+      expect(jsRunner.path, 'build/microbench/x.run.cjs');
       // dart2js output needs the browser's `self` for its timers.
-      expect(js[0].content, startsWith('globalThis.self = globalThis;'));
-      expect(js[0].content, contains("require('./x.js')"));
-      expect(js[1].arguments, contains('-Dmicrobench.args=["a b"]'));
-      expect(js[2].toString(), 'node build/microbench/x.run.cjs');
-      final wasm = planRun('x.dart', 'wasm');
-      expect(wasm[0].path, 'build/microbench/x.run.mjs');
-      expect(wasm[0].content, contains("'x.wasm'"));
-      expect(wasm[0].executable, isEmpty);
-      expect(wasm[1].arguments, contains('wasm'));
-      expect(wasm[0].toString(), 'write build/microbench/x.run.mjs');
-      expect(wasm[2].arguments, ['build/microbench/x.run.mjs']);
+      expect(jsRunner.content, startsWith('globalThis.self = globalThis;'));
+      expect(jsRunner.content, contains("require('./x.js')"));
+      expect(jsCompile.arguments, contains('-Dmicrobench.args=["a b"]'));
+      expect(jsNode.toString(), 'node build/microbench/x.run.cjs');
+      final [wasmRunner as WriteFile, wasmCompile as RunCommand, wasmNode] =
+          planRun('x.dart', 'wasm');
+      expect(wasmRunner.path, 'build/microbench/x.run.mjs');
+      expect(wasmRunner.content, contains("'x.wasm'"));
+      expect(wasmCompile.arguments, contains('wasm'));
+      expect(wasmRunner.toString(), 'write build/microbench/x.run.mjs');
+      expect(
+          (wasmNode as RunCommand).arguments, ['build/microbench/x.run.mjs']);
       expect(() => planRun('x.dart', 'native'), throwsArgumentError);
     });
   });
@@ -353,27 +357,27 @@ void main() {
   });
 
   group('microbenchCommand', () {
-    Future<List<Object>> command(List<String> args) async {
+    Future<({int code, String output})> command(List<String> args) async {
       final lines = <String>[];
       final code = await microbenchCommand(args, log: lines.add);
-      return [code, lines.join('\n')];
+      return (code: code, output: lines.join('\n'));
     }
 
     test('help and usage errors', () async {
-      expect(await command(['help']), [0, microbenchUsage]);
-      expect(await command(['--help']), [0, microbenchUsage]);
-      expect(await command(['-h']), [0, microbenchUsage]);
-      expect((await command(['--bogus']))[0], 64);
-      expect((await command(['run', '--bogus']))[0], 64);
-      expect((await command(['run', '--target=native', path('.')]))[0], 64);
-      expect((await command(['diff', 'a']))[0], 64);
-      expect((await command(['diff', '--bogus', 'a', 'b']))[0], 64);
-      expect((await command(['diff', '--threshold=x', 'a', 'b']))[0], 64);
+      expect(await command(['help']), (code: 0, output: microbenchUsage));
+      expect(await command(['--help']), (code: 0, output: microbenchUsage));
+      expect(await command(['-h']), (code: 0, output: microbenchUsage));
+      expect((await command(['--bogus'])).code, 64);
+      expect((await command(['run', '--bogus'])).code, 64);
+      expect((await command(['run', '--target=native', path('.')])).code, 64);
+      expect((await command(['diff', 'a'])).code, 64);
+      expect((await command(['diff', '--bogus', 'a', 'b'])).code, 64);
+      expect((await command(['diff', '--threshold=x', 'a', 'b'])).code, 64);
     });
 
-    void expectStarter(List<Object> result, String message) {
-      expect(result.first, 1);
-      final output = result.last as String;
+    void expectStarter(({int code, String output}) result, String message) {
+      final (:code, :output) = result;
+      expect(code, 1);
       expect(output, startsWith(message));
       expect(output, contains('benchmark/example_benchmark.dart'));
       expect(output, contains("benchmark('join words'"));
@@ -401,17 +405,17 @@ void main(List<String> args) {
         '--custom',
         'x'
       ]);
-      expect(result.first, 0);
+      expect(result.code, 0);
     });
 
     test('missing files', () async {
-      expect((await command(['run', path('missing')]))[0], 1);
+      expect((await command(['run', path('missing')])).code, 1);
       // Not a command, so a path for run.
       expect(await command(['frob']),
-          [1, 'microbench: No such file or directory: frob']);
+          (code: 1, output: 'microbench: No such file or directory: frob'));
       final none = await command(['run', '--target=jit', temp.path]);
       expectStarter(none, 'No benchmark programs found in ${temp.path}');
-      expect((await command(['diff', path('a'), path('b')]))[0], 1);
+      expect((await command(['diff', path('a'), path('b')])).code, 1);
     });
 
     test('run is the default command', () async {
@@ -423,7 +427,7 @@ void main(List<String> args) {
         '--',
         'x',
       ]);
-      expect(result[0], 0);
+      expect(result.code, 0);
     });
 
     test('run defaults to the benchmark folder', () async {
@@ -444,8 +448,9 @@ void main(List<String> args) {
     test('diff', () async {
       final before = write('before.json', '${_json(await _table(10))}\n');
       final after = write('after.json', '${_json(await _table(12))}\n');
-      expect((await command(['diff', before, after]))[0], 1);
-      expect((await command(['diff', '--threshold=50', before, after]))[0], 0);
+      expect((await command(['diff', before, after])).code, 1);
+      expect(
+          (await command(['diff', '--threshold=50', before, after])).code, 0);
     });
   });
 }

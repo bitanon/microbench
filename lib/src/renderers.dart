@@ -57,7 +57,7 @@ String _escapeMarkdown(String text) =>
     text.replaceAll('|', r'\|').replaceAll('\n', ' ');
 
 /// How a Markdown or HTML cell shows its ranking.
-class CellStyle {
+final class CellStyle {
   /// Creates a style. Pass `barWidth: 0` to hide the bars.
   const CellStyle({
     this.barWidth = 16,

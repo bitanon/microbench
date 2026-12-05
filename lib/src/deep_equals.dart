@@ -6,25 +6,23 @@
 /// else with `==`. A `List<int>` equals a `Uint8List` with the same bytes.
 bool deepEquals(Object? a, Object? b) {
   if (identical(a, b)) return true;
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!deepEquals(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (a is Set && b is Set) {
-    return a.length == b.length && a.containsAll(b);
-  }
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    for (final key in a.keys) {
-      if (!b.containsKey(key) || !deepEquals(a[key], b[key])) return false;
-    }
-    return true;
-  }
-  if (a is Iterable && b is Iterable) {
-    return deepEquals(a.toList(), b.toList());
+  switch ((a, b)) {
+    case (List<Object?> a, List<Object?> b):
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!deepEquals(a[i], b[i])) return false;
+      }
+      return true;
+    case (Set<Object?> a, Set<Object?> b):
+      return a.length == b.length && a.containsAll(b);
+    case (Map<Object?, Object?> a, Map<Object?, Object?> b):
+      if (a.length != b.length) return false;
+      for (final key in a.keys) {
+        if (!b.containsKey(key) || !deepEquals(a[key], b[key])) return false;
+      }
+      return true;
+    case (Iterable<Object?> a, Iterable<Object?> b):
+      return deepEquals(a.toList(), b.toList());
   }
   return a == b;
 }

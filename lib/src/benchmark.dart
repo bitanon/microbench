@@ -147,7 +147,7 @@ abstract class SyncBenchmark extends Benchmark {
   }
 }
 
-class _FunctionSyncBenchmark extends SyncBenchmark {
+final class _FunctionSyncBenchmark extends SyncBenchmark {
   _FunctionSyncBenchmark(
     String name,
     this._run, {
@@ -205,7 +205,7 @@ abstract class AsyncBenchmark extends Benchmark {
   }
 }
 
-class _FunctionAsyncBenchmark extends AsyncBenchmark {
+final class _FunctionAsyncBenchmark extends AsyncBenchmark {
   _FunctionAsyncBenchmark(
     String name,
     this._run, {
@@ -233,7 +233,7 @@ class _FunctionAsyncBenchmark extends AsyncBenchmark {
 /// A benchmark over a closure that may return a [Future]: measured as async
 /// if its first run returns one, as sync otherwise. `benchmark`, `compare`
 /// and `matrix` build these.
-class ClosureBenchmark extends Benchmark {
+final class ClosureBenchmark extends Benchmark {
   /// Creates a benchmark of [run], with optional untimed [setup] and
   /// [teardown].
   const ClosureBenchmark(
@@ -264,7 +264,7 @@ class ClosureBenchmark extends Benchmark {
 /// A placeholder that keeps a row in a comparison without measuring it, for
 /// example when a library does not support one column's input. Its cell is
 /// left empty and takes no part in the ranking.
-class SkippedBenchmark extends Benchmark {
+final class SkippedBenchmark extends Benchmark {
   /// Creates a placeholder for the row [name], with an optional [reason].
   const SkippedBenchmark(super.name, [this.reason]);
 
@@ -286,7 +286,7 @@ class SkippedBenchmark extends Benchmark {
 
 /// Thrown when benchmarks that should compute the same thing return
 /// different results (see the `verify` option of [measureAll]).
-class OutputMismatchError extends Error {
+final class OutputMismatchError extends Error {
   /// Creates an error for [name] returning [actual] where [baselineName]
   /// returned [expected].
   OutputMismatchError(

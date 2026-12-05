@@ -76,22 +76,24 @@ List<String> effectiveArgs(
   ];
 }
 
-List<String> _jsonList(String json) =>
-    [for (final a in jsonDecode(json) as List<Object?>) '$a'];
+List<String> _jsonList(String json) => switch (jsonDecode(json)) {
+      List<Object?> list => [for (final a in list) '$a'],
+      _ => throw FormatException('Expected a JSON list', json),
+    };
 
-/// The options in [args] by name, with `null` for a flag; `null` if an
-/// argument is not a program option. Help is reported under the name `-h`.
-Map<String, String?>? _values(List<String> args) {
+/// The program options in [args] by name, with `null` for a flag, and
+/// whether help was asked for; `null` if an argument is not an option.
+({Map<String, String?> values, bool help})? _parse(List<String> args) {
   final values = <String, String?>{};
   for (final arg in args) {
     if (arg == '--') break; // the program's own arguments follow
-    if (arg == '-h' || arg == '--help') return const {'-h': null};
+    if (arg == '-h' || arg == '--help') return (values: values, help: true);
     if (!isProgramOption(arg)) return null;
     final eq = arg.indexOf('=');
     values[eq < 0 ? arg : arg.substring(0, eq)] =
         eq < 0 ? null : arg.substring(eq + 1);
   }
-  return values;
+  return (values: values, help: false);
 }
 
 const _renderers = <String, TableRenderer>{
@@ -104,16 +106,17 @@ const _renderers = <String, TableRenderer>{
 
 /// The format name of [path]: its extension when [formats] names it, else a
 /// built-in one for the common extensions, else `text`.
-String _formatOfPath(String? path, Map<String, TableRenderer> formats) {
-  final p = (path ?? '').toLowerCase();
-  final dot = p.lastIndexOf('.');
-  if (dot >= 0 && formats.containsKey(p.substring(dot + 1))) {
-    return p.substring(dot + 1);
-  }
-  if (p.endsWith('.md')) return 'markdown';
-  if (p.endsWith('.html') || p.endsWith('.htm')) return 'html';
-  if (p.endsWith('.json') || p.endsWith('.jsonl')) return 'json';
-  return 'text';
+String _formatOfPath(String path, Map<String, TableRenderer> formats) {
+  final dot = path.lastIndexOf('.');
+  final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+  return switch (extension) {
+    '' => 'text',
+    _ when formats.containsKey(extension) => extension,
+    'md' => 'markdown',
+    'html' || 'htm' => 'html',
+    'json' || 'jsonl' => 'json',
+    _ => 'text',
+  };
 }
 
 /// The settings that [values] ask for. The renderer is the one `--format`
@@ -136,14 +139,13 @@ BenchmarkSettings _settings(
   if (double.tryParse(values['--threshold'] ?? '5') == null) {
     throw FormatException('invalid --threshold', values['--threshold']);
   }
-  final filter = values['--filter'];
   return BenchmarkSettings(
     options: values.containsKey('--thorough')
         ? BenchmarkOptions.thorough
         : values.containsKey('--quick')
             ? BenchmarkOptions.quick
             : null,
-    filter: filter == null ? null : RegExp(filter),
+    filter: switch (values['--filter']) { final f? => RegExp(f), _ => null },
     renderer: renderer,
     formats: formats,
     verify: values.containsKey('--verify'),
@@ -155,15 +157,15 @@ BenchmarkSettings _settings(
 /// they are malformed (the runner rejects malformed options itself, so the
 /// program was started some other way).
 BenchmarkSettings environmentSettings([List<String>? args]) {
-  final values = _values(args ?? effectiveArgs(const []));
-  if (values == null || values.containsKey('-h')) {
-    return const BenchmarkSettings();
+  if (_parse(args ?? effectiveArgs(const []))
+      case (values: final values, help: false)) {
+    try {
+      return _settings(values, const {});
+    } on FormatException {
+      // Malformed: fall through to the defaults.
+    }
   }
-  try {
-    return _settings(values, const {});
-  } on FormatException {
-    return const BenchmarkSettings();
-  }
+  return const BenchmarkSettings();
 }
 
 /// Runs a benchmark program's [body] with the options in [args], the
@@ -195,17 +197,18 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
   final effective = effectiveArgs(args);
-  final values = _values(effective);
-  if (values == null) {
+  final command = _parse(effective);
+  if (command == null) {
     final bad = effective.firstWhere((a) => !isProgramOption(a));
     console.write('Invalid argument: $bad\n\n$_usage');
     platform.setExitCode(64);
     return;
   }
-  if (values.containsKey('-h')) {
+  if (command.help) {
     console.write(_usage);
     return;
   }
+  final values = command.values;
   final outer = BenchmarkSettings.current;
   BenchmarkSettings parsed;
   try {

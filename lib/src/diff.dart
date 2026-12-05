@@ -1,10 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:collection';
-
 import 'comparison.dart';
-import 'deep_equals.dart';
 import 'format.dart';
 import 'measurement.dart';
 import 'stats.dart';
@@ -12,7 +9,7 @@ import 'stats.dart';
 /// The differences between two runs of the same comparisons, matched by
 /// table title, group, row and column. Times are compared, so any metric
 /// works.
-class BenchmarkDiff {
+final class BenchmarkDiff {
   /// Compares [before] with [after].
   ///
   /// A cell is a regression when it got slower by more than [threshold] (a
@@ -27,12 +24,11 @@ class BenchmarkDiff {
     final old = _cells(before);
     final changes = <BenchmarkChange>[];
     final now = _cells(after);
-    for (final e in now.entries) {
-      final b = old[e.key];
-      final a = e.value;
+    for (final MapEntry(key: cell, value: a) in now.entries) {
+      final b = old[cell];
       if (b == null) {
         changes.add(BenchmarkChange(
-            label: e.key.join(' / '),
+            label: _label(cell),
             before: null,
             after: a,
             kind: ChangeKind.added));
@@ -41,24 +37,24 @@ class BenchmarkDiff {
       final p = mannWhitneyP(b.sampleMicros, a.sampleMicros);
       final significant = p == null || p < alpha;
       final ratio = a.runtimeMicros / b.runtimeMicros;
-      var kind = ChangeKind.unchanged;
-      if (significant && ratio > 1 + threshold) {
-        kind = ChangeKind.regression;
-      } else if (significant && ratio < 1 / (1 + threshold)) {
-        kind = ChangeKind.improvement;
-      }
       changes.add(BenchmarkChange(
-          label: e.key.join(' / '),
+          label: _label(cell),
           before: b,
           after: a,
-          kind: kind,
+          kind: switch (ratio) {
+            _ when significant && ratio > 1 + threshold =>
+              ChangeKind.regression,
+            _ when significant && ratio < 1 / (1 + threshold) =>
+              ChangeKind.improvement,
+            _ => ChangeKind.unchanged,
+          },
           pValue: p));
     }
-    for (final e in old.entries) {
-      if (!now.containsKey(e.key)) {
+    for (final MapEntry(key: cell, value: b) in old.entries) {
+      if (!now.containsKey(cell)) {
         changes.add(BenchmarkChange(
-            label: e.key.join(' / '),
-            before: e.value,
+            label: _label(cell),
+            before: b,
             after: null,
             kind: ChangeKind.removed));
       }
@@ -99,8 +95,8 @@ class BenchmarkDiff {
       for (final c in changes)
         [
           c.label,
-          c.before == null ? '-' : formatDuration(c.before!.runtimeMicros),
-          c.after == null ? '-' : formatDuration(c.after!.runtimeMicros),
+          _time(c.before),
+          _time(c.after),
           _percent(c.ratio),
           c.kind.name,
         ],
@@ -120,7 +116,7 @@ class BenchmarkDiff {
     out.writeln();
     final counts = {for (final k in ChangeKind.values) k: 0};
     for (final c in changes) {
-      counts[c.kind] = counts[c.kind]! + 1;
+      counts.update(c.kind, (n) => n + 1);
     }
     out.writeln([
       for (final k in ChangeKind.values)
@@ -147,35 +143,37 @@ List<String> _environmentNotes(
   ];
 }
 
+String _time(Measurement? m) =>
+    m == null ? '-' : formatDuration(m.runtimeMicros);
+
 String _percent(double? ratio) {
   if (ratio == null) return '-';
   final pct = (ratio - 1) * 100;
   return '${pct >= 0 ? '+' : ''}${formatDecimal(pct, 1)}%';
 }
 
-Map<List<String>, Measurement> _cells(List<Comparison> tables) {
-  final cells = LinkedHashMap<List<String>, Measurement>(
-    equals: deepEquals,
-    hashCode: Object.hashAll,
-  );
+/// Where a cell sits: records compare by value, so this is a map key.
+typedef _Cell = (String title, String group, String row, String column);
+
+/// `title / group / row / column`, without an empty title.
+String _label(_Cell cell) {
+  final (title, group, row, column) = cell;
+  return [if (title.isNotEmpty) title, group, row, column].join(' / ');
+}
+
+Map<_Cell, Measurement> _cells(List<Comparison> tables) {
+  final cells = <_Cell, Measurement>{};
   for (final t in tables) {
     for (final g in t.groups) {
       for (final r in g.rows) {
         for (var c = 0; c < r.cells.length; c++) {
           final m = r.cells[c];
           if (m == null) continue;
-          final title = t.title;
-          final label = [
-            if (title != null && title.isNotEmpty) title,
-            g.name,
-            r.name,
-            t.columns[c],
-          ];
-          if (cells.containsKey(label)) {
-            throw FormatException(
-                'Duplicate benchmark cell: ${label.join(" / ")}');
+          final cell = (t.title ?? '', g.name, r.name, t.columns[c]);
+          if (cells.containsKey(cell)) {
+            throw FormatException('Duplicate benchmark cell: ${_label(cell)}');
           }
-          cells[label] = m;
+          cells[cell] = m;
         }
       }
     }
@@ -202,7 +200,7 @@ enum ChangeKind {
 }
 
 /// One cell of a comparison, before and after (see [BenchmarkDiff]).
-class BenchmarkChange {
+final class BenchmarkChange {
   /// Creates a change.
   const BenchmarkChange({
     required this.label,
@@ -230,10 +228,8 @@ class BenchmarkChange {
 
   /// New time over old time: 1.1 is 10% slower. `null` unless both results
   /// exist.
-  double? get ratio {
-    final b = before;
-    final a = after;
-    if (b == null || a == null) return null;
-    return a.runtimeMicros / b.runtimeMicros;
-  }
+  double? get ratio => switch ((before, after)) {
+        (final b?, final a?) => a.runtimeMicros / b.runtimeMicros,
+        _ => null,
+      };
 }

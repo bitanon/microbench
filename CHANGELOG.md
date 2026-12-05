@@ -3,6 +3,9 @@
 One import, one command, and a rebuilt measurement engine.
 
 - 💥 [**Breaking Changes**]
+  - Requires Dart 3.0. Value types (`Measurement`, `BenchmarkOptions`,
+    `Metric`, `Comparison` and its parts, `BenchmarkSettings`, `CellStyle`,
+    `BenchmarkDiff`, `BenchmarkChange`, `SkippedBenchmark`) are `final`.
   - `package:microbench/microbench.dart` is the only import; `suite.dart`
     is merged into it (with `package:test`, hide one `group`).
   - `runSuite` -> `runMain`. `runRegistered` and `benchmarkColumns` are
@@ -34,6 +37,8 @@ One import, one command, and a rebuilt measurement engine.
   - `BenchmarkSettings.formats` registers a `TableRenderer` for `--format`
     and `--out`.
   - `measureDiff` takes `alpha`; `ComparisonGroup` takes `baseline`.
+  - `parseComparisons` throws a `FormatException` for JSON that is not
+    tables, such as a file saved by 0.4.0, instead of a null-check error.
   - `compare`, `matrix` and `runComparison` in a plain `main()` read the
     runner's options.
   - Guides rewritten from beginner to advanced, with a new one on how the

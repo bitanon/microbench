@@ -17,7 +17,7 @@ const _key = #microbench.settings;
 ///
 /// `runComparison`, `compare`, `matrix` and declared `benchmark`s use a
 /// setting whenever the matching argument is not given.
-class BenchmarkSettings {
+final class BenchmarkSettings {
   /// Creates settings.
   const BenchmarkSettings({
     this.options,

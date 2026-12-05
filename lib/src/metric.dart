@@ -11,7 +11,7 @@ import 'measurement.dart';
 ///
 /// Built-in metrics: [throughput], [rate] and [runtime]. Use
 /// [Metric.perSecond] for a custom unit, or construct your own.
-class Metric {
+final class Metric {
   /// Creates a metric.
   const Metric({
     required this.name,
@@ -32,20 +32,14 @@ class Metric {
   /// The built-in metric called [name], or a [Metric.perSecond] metric for a
   /// name ending in `/s`; `null` for any other name. Restores metrics saved
   /// by name in JSON.
-  static Metric? byName(String name) {
-    switch (name) {
-      case 'Throughput':
-        return throughput;
-      case 'Rate':
-        return rate;
-      case 'Runtime':
-        return runtime;
-    }
-    if (name.endsWith('/s')) {
-      return Metric.perSecond(name.substring(0, name.length - 2));
-    }
-    return null;
-  }
+  static Metric? byName(String name) => switch (name) {
+        'Throughput' => throughput,
+        'Rate' => rate,
+        'Runtime' => runtime,
+        _ when name.endsWith('/s') =>
+          Metric.perSecond(name.substring(0, name.length - 2)),
+        _ => null,
+      };
 
   /// Bits per second, for a benchmark whose `size` counts bytes per run.
   static const throughput = Metric(

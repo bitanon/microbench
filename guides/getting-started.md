@@ -1,7 +1,7 @@
 # Your first benchmark
 
 Compare three ways to join the same words, and use the result to choose
-one. You need a Dart project with a `pubspec.yaml` and Dart 2.19 or later.
+one. You need a Dart project with a `pubspec.yaml` and Dart 3.0 or later.
 If you have written tests with `package:test`, most of this will look
 familiar.
 

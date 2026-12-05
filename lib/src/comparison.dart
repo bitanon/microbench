@@ -13,7 +13,7 @@ import 'stats.dart';
 ///
 /// `runComparison` builds one; `compare`, `matrix` and declared
 /// `benchmark`s build one through it.
-class Comparison {
+final class Comparison {
   /// Creates a table. [groups] is filled in as each group is measured.
   Comparison({
     required this.columns,
@@ -29,30 +29,36 @@ class Comparison {
 
   /// Restores a table written by [toJson]. A metric that is not built in
   /// keeps its name and ranks by rate.
+  ///
+  /// Throws:
+  /// - [FormatException] if [json] is not a table.
   factory Comparison.fromJson(Map<String, Object?> json) {
-    final metricName = json['metric']! as String;
-    return Comparison(
-      title: json['title'] as String?,
-      columns: [
-        for (final c in json['columns']! as List<Object?>) c! as String
-      ],
-      groupHeader: json['groupHeader']! as String,
-      rowHeader: json['rowHeader']! as String,
-      metric: Metric.byName(metricName) ??
-          Metric(name: metricName, score: _rate, format: _runtime),
-      baseline: (json['baseline'] as num?)?.toInt(),
-      alpha: (json['alpha'] as num?)?.toDouble(),
-      environment: {
-        for (final e
-            in (json['environment'] as Map<String, Object?>? ?? const {})
-                .entries)
-          e.key: '${e.value}',
-      },
-      groups: [
-        for (final g in json['groups']! as List<Object?>)
-          ComparisonGroup.fromJson(g! as Map<String, Object?>),
-      ],
-    );
+    if (json
+        case {
+          'metric': String metric,
+          'columns': List<Object?> columns,
+          'groupHeader': String groupHeader,
+          'rowHeader': String rowHeader,
+          'groups': List<Object?> groups,
+        }) {
+      return Comparison(
+        title: json['title'] as String?,
+        columns: [for (final c in columns) '$c'],
+        groupHeader: groupHeader,
+        rowHeader: rowHeader,
+        metric: Metric.byName(metric) ??
+            Metric(name: metric, score: _rate, format: _runtime),
+        baseline: (json['baseline'] as num?)?.toInt(),
+        alpha: (json['alpha'] as num?)?.toDouble(),
+        environment: {
+          if (json['environment'] case Map<String, Object?> environment)
+            for (final MapEntry(:key, :value) in environment.entries)
+              key: '$value',
+        },
+        groups: [for (final g in groups) ComparisonGroup.fromJson(_object(g))],
+      );
+    }
+    throw FormatException('Not a comparison table', json);
   }
 
   static double _rate(Measurement m) => m.rate;
@@ -209,20 +215,23 @@ class Comparison {
 
 /// A group of rows compared against each other, such as all libraries that
 /// implement one algorithm.
-class ComparisonGroup {
+final class ComparisonGroup {
   /// Creates a group labeled [name].
   const ComparisonGroup(this.name, this.rows, {this.baseline});
 
   /// Restores a group written by [toJson].
+  ///
+  /// Throws:
+  /// - [FormatException] if [json] is not a group.
   factory ComparisonGroup.fromJson(Map<String, Object?> json) {
-    return ComparisonGroup(
-      json['name']! as String,
-      [
-        for (final row in json['rows']! as List<Object?>)
-          ComparisonRow.fromJson(row! as Map<String, Object?>),
-      ],
-      baseline: (json['baseline'] as num?)?.toInt(),
-    );
+    if (json case {'name': String name, 'rows': List<Object?> rows}) {
+      return ComparisonGroup(
+        name,
+        [for (final row in rows) ComparisonRow.fromJson(_object(row))],
+        baseline: (json['baseline'] as num?)?.toInt(),
+      );
+    }
+    throw FormatException('Not a comparison group', json);
   }
 
   /// The group label.
@@ -246,18 +255,22 @@ class ComparisonGroup {
 }
 
 /// One row of a [ComparisonGroup]: a benchmark's results, one per column.
-class ComparisonRow {
+final class ComparisonRow {
   /// Creates a row labeled [name] with one cell per column.
   const ComparisonRow(this.name, this.cells);
 
   /// Restores a row written by [toJson].
+  ///
+  /// Throws:
+  /// - [FormatException] if [json] is not a row.
   factory ComparisonRow.fromJson(Map<String, Object?> json) {
-    return ComparisonRow(json['name']! as String, [
-      for (final cell in json['cells']! as List<Object?>)
-        cell == null
-            ? null
-            : Measurement.fromJson(cell as Map<String, Object?>),
-    ]);
+    if (json case {'name': String name, 'cells': List<Object?> cells}) {
+      return ComparisonRow(name, [
+        for (final cell in cells)
+          cell == null ? null : Measurement.fromJson(_object(cell)),
+      ]);
+    }
+    throw FormatException('Not a comparison row', json);
   }
 
   /// The row label, from the benchmark's name.
@@ -274,7 +287,7 @@ class ComparisonRow {
 }
 
 /// One cell of a comparison with its ranking worked out, for renderers.
-class ComparisonCell {
+final class ComparisonCell {
   /// Creates a cell.
   const ComparisonCell({
     required this.measurement,
@@ -327,25 +340,34 @@ class ComparisonCell {
 /// `json` format write them), a JSON array of tables, or a single table.
 ///
 /// Throws:
-/// - [FormatException] if the text is not valid JSON.
+/// - [FormatException] if the text is not valid JSON, or not tables.
 List<Comparison> parseComparisons(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return [];
-  if (trimmed.startsWith('[')) {
-    return [
-      for (final t in jsonDecode(trimmed) as List<Object?>)
-        Comparison.fromJson(t! as Map<String, Object?>),
-    ];
-  }
-  Object? object;
+  Object? decoded;
   try {
-    object = jsonDecode(trimmed);
+    decoded = jsonDecode(trimmed);
   } on FormatException {
+    // Several lines, one table each.
     return [
       for (final line in const LineSplitter().convert(trimmed))
         if (line.trim().isNotEmpty)
-          Comparison.fromJson(jsonDecode(line) as Map<String, Object?>),
+          Comparison.fromJson(_object(jsonDecode(line))),
     ];
   }
-  return [Comparison.fromJson(object! as Map<String, Object?>)];
+  return switch (decoded) {
+    List<Object?> tables => [
+        for (final t in tables) Comparison.fromJson(_object(t)),
+      ],
+    _ => [Comparison.fromJson(_object(decoded))],
+  };
 }
+
+/// [value] as a JSON object.
+///
+/// Throws:
+/// - [FormatException] if it is not one.
+Map<String, Object?> _object(Object? value) => switch (value) {
+      Map<String, Object?> map => map,
+      _ => throw FormatException('Expected a JSON object', value),
+    };

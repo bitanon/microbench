@@ -8,7 +8,7 @@ import 'dart:io';
 /// Every write goes to disk at once, so a long benchmark run that is
 /// interrupted keeps everything written so far. Pass one as the `out` of
 /// `runComparison` to stream tables into a report.
-class ReportFile implements StringSink {
+final class ReportFile implements StringSink {
   /// Creates or truncates the file at [path].
   ///
   /// Parameters:

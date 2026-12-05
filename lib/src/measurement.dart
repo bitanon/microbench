@@ -16,7 +16,7 @@ import 'format.dart';
 /// machine against 0.06% for the floor, and 0.58% against 0.17% under bursty
 /// load). [bestMicros] is the single best batch; the representative time is
 /// a little above it so one lucky reading cannot stand for the whole run.
-class Measurement {
+final class Measurement {
   /// Creates a measurement from already-summarized values.
   const Measurement({
     required this.runtimeMicros,
@@ -62,20 +62,35 @@ class Measurement {
   }
 
   /// Restores a measurement written by [toJson].
+  ///
+  /// Throws:
+  /// - [FormatException] if [json] is not a measurement.
   factory Measurement.fromJson(Map<String, Object?> json) {
-    return Measurement(
-      runtimeMicros: (json['runtimeMicros']! as num).toDouble(),
-      bestMicros: (json['bestMicros']! as num).toDouble(),
-      worstMicros: (json['worstMicros']! as num).toDouble(),
-      deviationMicros: (json['deviationMicros']! as num).toDouble(),
-      runs: (json['runs']! as num).toInt(),
-      samples: (json['samples']! as num).toInt(),
-      size: (json['size']! as num).toInt(),
-      sampleMicros: [
-        for (final x in json['sampleMicros'] as List<Object?>? ?? const [])
-          (x! as num).toDouble(),
-      ],
-    );
+    if (json
+        case {
+          'runtimeMicros': num runtime,
+          'bestMicros': num best,
+          'worstMicros': num worst,
+          'deviationMicros': num deviation,
+          'runs': num runs,
+          'samples': num samples,
+          'size': num size,
+        }) {
+      return Measurement(
+        runtimeMicros: runtime.toDouble(),
+        bestMicros: best.toDouble(),
+        worstMicros: worst.toDouble(),
+        deviationMicros: deviation.toDouble(),
+        runs: runs.toInt(),
+        samples: samples.toInt(),
+        size: size.toInt(),
+        sampleMicros: switch (json['sampleMicros']) {
+          List<Object?> xs => [for (final x in xs) (x! as num).toDouble()],
+          _ => const [],
+        },
+      );
+    }
+    throw FormatException('Not a measurement', json);
   }
 
   /// The representative time of one run, in microseconds: the 10th

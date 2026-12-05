@@ -73,22 +73,23 @@ Future<int> _run(List<String> args, void Function(String line) log) {
   var outDir = 'build/microbench';
   final paths = <String>[];
   final passed = <String>[];
+  arguments:
   for (var i = 0; i < args.length; i++) {
-    final arg = args[i];
-    if (arg == '--') {
-      // Kept, so the program's runMain knows where its own arguments start.
-      passed.addAll(args.skip(i));
-      break;
-    } else if (arg.startsWith('--target=')) {
-      targets = arg.substring(9).split(',');
-    } else if (arg.startsWith('--out-dir=')) {
-      outDir = arg.substring(10);
-    } else if (isProgramOption(arg)) {
-      passed.add(arg);
-    } else if (arg.startsWith('-')) {
-      throw FormatException('unknown option $arg');
-    } else {
-      paths.add(arg);
+    switch (args[i]) {
+      case '--':
+        // Kept, so the program's runMain knows where its own arguments start.
+        passed.addAll(args.skip(i));
+        break arguments;
+      case final arg when arg.startsWith('--target='):
+        targets = arg.substring(9).split(',');
+      case final arg when arg.startsWith('--out-dir='):
+        outDir = arg.substring(10);
+      case final arg when isProgramOption(arg):
+        passed.add(arg);
+      case final arg when arg.startsWith('-'):
+        throw FormatException('unknown option $arg');
+      case final arg:
+        paths.add(arg);
     }
   }
   return runBenchmarks(
@@ -104,22 +105,23 @@ int _diff(List<String> args, void Function(String line) log) {
   var threshold = 5.0;
   final files = <String>[];
   for (final arg in args) {
-    if (arg.startsWith('--threshold=')) {
-      threshold = double.parse(arg.substring(12));
-    } else if (arg.startsWith('-')) {
-      throw FormatException('unknown option $arg');
-    } else {
-      files.add(arg);
+    switch (arg) {
+      case _ when arg.startsWith('--threshold='):
+        threshold = double.parse(arg.substring(12));
+      case _ when arg.startsWith('-'):
+        throw FormatException('unknown option $arg');
+      default:
+        files.add(arg);
     }
   }
-  if (files.length != 2) {
-    throw const FormatException('diff needs two files');
+  if (files case [final before, final after]) {
+    final diff = BenchmarkDiff(
+      parseComparisons(File(before).readAsStringSync()),
+      parseComparisons(File(after).readAsStringSync()),
+      threshold: threshold / 100,
+    );
+    log(diff.render());
+    return diff.regressions.isEmpty ? 0 : 1;
   }
-  final diff = BenchmarkDiff(
-    parseComparisons(File(files[0]).readAsStringSync()),
-    parseComparisons(File(files[1]).readAsStringSync()),
-    threshold: threshold / 100,
-  );
-  log(diff.render());
-  return diff.regressions.isEmpty ? 0 : 1;
+  throw const FormatException('diff needs two files');
 }

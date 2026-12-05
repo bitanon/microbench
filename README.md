@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://pub.dev/packages/microbench"><img src="https://img.shields.io/pub/v/microbench?label=pub" alt="package version"></a>
-  <a href="https://dart.dev/guides/whats-new#january-24-2023-219-release"><img src="https://img.shields.io/badge/dart-%3E%3D%202.19.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
+  <a href="https://dart.dev/resources/whats-new#dart-3-0"><img src="https://img.shields.io/badge/dart-%3E%3D%203.0.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
   <a href="https://pub.dev/packages/microbench/score"><img src="https://img.shields.io/pub/likes/microbench?logo=dart" alt="likes"></a>
   <a href="https://pub.dev/packages/microbench/score"><img src="https://img.shields.io/pub/points/microbench?logo=dart&amp;color=teal" alt="pub points"></a>
   <a href="https://github.com/bitanon/microbench/actions/workflows/test.yml"><img src="https://github.com/bitanon/microbench/actions/workflows/test.yml/badge.svg" alt="test"></a>

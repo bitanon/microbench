@@ -20,8 +20,8 @@ double? mannWhitneyP(List<double> a, List<double> b) {
   if (n1 < 3 || n2 < 3) return null;
 
   final values = [
-    for (final x in a) _Ranked(x, true),
-    for (final x in b) _Ranked(x, false),
+    for (final x in a) (value: x, first: true),
+    for (final x in b) (value: x, first: false),
   ]..sort((p, q) => p.value.compareTo(q.value));
 
   final n = n1 + n2;
@@ -48,12 +48,6 @@ double? mannWhitneyP(List<double> a, List<double> b) {
   final z = ((u - mean).abs() - 0.5) / math.sqrt(variance);
   if (z <= 0) return 1;
   return _erfc(z / math.sqrt2);
-}
-
-class _Ranked {
-  const _Ranked(this.value, this.first);
-  final double value;
-  final bool first;
 }
 
 /// The complementary error function, from Abramowitz and Stegun 7.1.26
