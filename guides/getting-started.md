@@ -122,8 +122,9 @@ dart run microbench --quick
 ### Running the file directly
 
 `dart run benchmark/join_benchmark.dart` works too, with the default
-settings. To pass options that way (`dart run benchmark/join_benchmark.dart
---quick`), hand `main`'s arguments to `runSuite`:
+settings. Dart only gives a program's arguments to `main`, so to pass
+options that way (`dart run benchmark/join_benchmark.dart --quick`), hand
+them to `runSuite`:
 
 ```dart
 Future<void> main(List<String> args) => runSuite(args, () {
@@ -131,9 +132,27 @@ Future<void> main(List<String> args) => runSuite(args, () {
     });
 ```
 
-Dart only gives a program's arguments to `main`, so this is the one way
-for microbench to see them. `dart run microbench` passes them through
-an environment variable instead, so the plain `main` needs nothing.
+`dart run microbench` passes options through an environment variable
+instead, so a plain `main` needs nothing there. The same goes for every
+API, not just `benchmark`: a `void main()` calling `compare` or
+`runComparison` honors `--quick`, `--filter` and `--format` through the
+runner with no wrapper at all.
+
+### Several inputs in one row
+
+To compare implementations across several payload sizes side by side,
+give each row the runs for each column:
+
+```dart
+benchmarkColumns('Base-16 / convertlib', {
+  '1MB': () => toHex(megabyte),
+  '1KB': () => toHex(kilobyte),
+  '32B': () => toHex(tiny),
+}, sizes: [1 << 20, 1 << 10, 1 << 5]);
+```
+
+With `sizes`, the cells show throughput; without, runs per second. Every
+row of the suite must use columns once one does.
 
 ## Where to go next
 

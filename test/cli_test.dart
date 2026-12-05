@@ -45,6 +45,42 @@ void main() {
     expect(env['dart'], Platform.version.split(' ').first);
   });
 
+  test('environmentSettings ignores malformed MICROBENCH_ARGS', () async {
+    final dir = (Directory('build')..createSync()).createTempSync('plain_');
+    try {
+      final script = File('${dir.path}/plain.dart')..writeAsStringSync('''
+import 'package:microbench/microbench.dart';
+
+void main() {
+  print('options: \${BenchmarkSettings.current.options}');
+  print('verify: \${BenchmarkSettings.current.verify}');
+}
+''');
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', script.path],
+        environment: {'MICROBENCH_ARGS': '["--format=nope"]'},
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, contains('options: null'));
+      expect(result.stdout, contains('verify: false'));
+      final unknown = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', script.path],
+        environment: {'MICROBENCH_ARGS': '["--nope"]'},
+      );
+      expect(unknown.exitCode, 0, reason: '${unknown.stderr}');
+      expect(unknown.stdout, contains('options: null'));
+      expect(unknown.stdout, contains('verify: false'));
+    } finally {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // build/ is ignored by git; a locked file can stay.
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('effectiveArgs reads the define when args are empty', () {
     expect(effectiveArgs(['a'], '["b"]'), ['a']);
     expect(effectiveArgs([], '["b", 1]'), ['b', '1']);
@@ -86,6 +122,43 @@ void main() {
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(result.stdout, startsWith('| Benchmark | Variant | Rate |'));
       expect(result.stdout, contains('kept'));
+      expect(result.stdout, isNot(contains('dropped')));
+    } finally {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // build/ is ignored by git; a locked file can stay.
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a plain main of compare and runComparison reads MICROBENCH_ARGS',
+      () async {
+    // Inside the package, so that package:microbench resolves.
+    final dir = (Directory('build')..createSync()).createTempSync('plain_');
+    try {
+      final script = File('${dir.path}/plain.dart')..writeAsStringSync('''
+import 'package:microbench/microbench.dart';
+
+Future<void> main() async {
+  print('quick: \${BenchmarkSettings.current.options == BenchmarkOptions.quick}');
+  await compare('cmp', {
+    'kept': () => 'kept',
+    'dropped': () => 'dropped',
+  });
+}
+''');
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', script.path],
+        environment: {
+          'MICROBENCH_ARGS': '["--quick", "--format=md", "--filter=kept"]',
+        },
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, contains('quick: true'));
+      expect(result.stdout, contains("| cmp | kept |"));
+      // The row filter of MICROBENCH_ARGS reaches runComparison too.
       expect(result.stdout, isNot(contains('dropped')));
     } finally {
       try {

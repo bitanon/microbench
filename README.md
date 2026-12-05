@@ -135,10 +135,10 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--baseline=FILE`        | compare with saved results; exit code 1 on a regression       |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)              |
 
-A suite declared in a plain `main()` receives options from the runner.
-For immediate calls such as `compare` and `matrix`, wrap the body in
-`runMain(args, body)`. When invoking a suite file directly with
-`dart run <file>`, use `runSuite(args, body)` to read its command-line
+A plain `main()` receives options from the runner, whether it declares
+benchmarks or calls `compare` and `runComparison` directly. When invoking
+a file directly with `dart run <file>`, wrap the body in
+`runMain(args, body)` (or `runSuite(args, body)`) to read its command-line
 arguments. The runner also accepts custom program arguments after `--`.
 
 ## 🎯 Trusting the numbers

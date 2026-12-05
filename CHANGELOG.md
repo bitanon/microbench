@@ -1,5 +1,11 @@
 # _next_
 
+- `compare`, `matrix` and `runComparison` in a plain `void main()` now pick
+  up the runner's options (`--quick`, `--filter`, `--format`, `--verify`),
+  like declared benchmarks already did. `runMain` is needed only for
+  `--out`, `--save` and `--baseline`.
+- `benchmarkColumns(name, {column: run}, sizes: [...])` declares one row
+  measured in several columns, such as payload sizes, in a suite.
 - `test_integration/`: a public-API smoke test run as its own package in CI,
   on the VM and as dart2js output on node.
 

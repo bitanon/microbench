@@ -50,6 +50,86 @@ List<String> effectiveArgs(
 List<String> _jsonList(String json) =>
     [for (final a in jsonDecode(json) as List<Object?>) '$a'];
 
+/// The `--name=value` options among [args], or `null` if an argument is not
+/// a benchmark option. Help is reported under the name `-h`.
+Map<String, String?>? programOptionValues(List<String> args) {
+  final values = <String, String?>{};
+  for (final arg in args) {
+    if (arg == '-h' || arg == '--help') return const {'-h': null};
+    if (!isProgramOption(arg)) return null;
+    final eq = arg.indexOf('=');
+    final key = eq < 0 ? arg : arg.substring(0, eq);
+    values[key] = eq < 0 ? null : arg.substring(eq + 1);
+  }
+  return values;
+}
+
+/// The first of [args] that is not a benchmark option, for the error message.
+///
+/// A help flag returns before this is called, so one is always there.
+String _badArgument(List<String> args) =>
+    args.firstWhere((arg) => !isProgramOption(arg));
+
+/// The renderers named by `--format`.
+const _renderers = <String, TableRenderer>{
+  'text': TextTableRenderer(),
+  'markdown': MarkdownTableRenderer(),
+  'md': MarkdownTableRenderer(),
+  'html': HtmlTableRenderer(),
+  'json': JsonTableRenderer(),
+};
+
+/// The timing, row filter, renderer and verify settings in [args], the
+/// benchmark options of a command line (see [runMainUsage]).
+///
+/// Throws:
+/// - [FormatException] if an option is not a benchmark option or the
+///   `--format` renderer is unknown.
+BenchmarkSettings parseSettings(List<String> args) {
+  final values = programOptionValues(args);
+  if (values == null || values.containsKey('-h')) {
+    throw FormatException('not a benchmark option', args);
+  }
+  final format = values['--format'];
+  final renderer = format == null ? null : _renderers[format];
+  if (format != null && renderer == null) {
+    throw FormatException('unknown --format', format);
+  }
+  final filter = values['--filter'];
+  return BenchmarkSettings(
+    options: values.containsKey('--thorough')
+        ? BenchmarkOptions.thorough
+        : values.containsKey('--quick')
+            ? BenchmarkOptions.quick
+            : null,
+    filter: filter == null ? null : RegExp(filter),
+    renderer: renderer,
+    verify: values.containsKey('--verify'),
+  );
+}
+
+/// The settings from the benchmark options that started the program, such as
+/// `--quick`, kept from the `MICROBENCH_ARGS` environment variable that the
+/// `microbench` runner sets. Empty when the program has none or its options
+/// are malformed (the runner rejects malformed ones itself, so this is not a
+/// failure: the program was started some other way).
+BenchmarkSettings get environmentSettings {
+  final args = effectiveArgs(const []);
+  if (programOptionValues(args) == null) return const BenchmarkSettings();
+  return settingsFromArgs(args);
+}
+
+/// [parseSettings] for [args] that may come from outside the program, or the
+/// defaults when they are malformed (the runner rejects the same options, so
+/// the program was started some other way).
+BenchmarkSettings settingsFromArgs(List<String> args) {
+  try {
+    return parseSettings(args);
+  } on FormatException catch (_) {
+    return const BenchmarkSettings();
+  }
+}
+
 /// Runs a benchmark program's [body] with options from [args], the command
 /// line given to `main`.
 ///
@@ -64,37 +144,36 @@ List<String> _jsonList(String json) =>
 /// });
 /// ```
 ///
+/// A `void main()` that calls `compare` or `runComparison` directly needs no
+/// `runMain`: those read the `MICROBENCH_ARGS` environment variable through
+/// [BenchmarkSettings.current] (see its documentation).
+///
 /// Writing files (`--out`, `--save`, `--baseline`) needs `dart:io`; on the
 /// web, redirect the output instead. An invalid option prints the usage and
 /// sets exit code 64; a regression against `--baseline` sets exit code 1.
 Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
-  final values = <String, String>{};
-  for (final arg in effectiveArgs(args)) {
-    if (arg == '-h' || arg == '--help') {
-      console.write(runMainUsage);
-      return;
-    }
-    final eq = arg.indexOf('=');
-    final key = eq < 0 ? arg : arg.substring(0, eq);
-    if (!isProgramOption(arg)) {
-      console.write('Invalid argument: $arg\n\n$runMainUsage');
-      platform.setExitCode(64);
-      return;
-    }
-    values[key] = eq < 0 ? '' : arg.substring(eq + 1);
+  final effective = effectiveArgs(args);
+  final values = programOptionValues(effective);
+  if (values == null || values.containsKey('-h')) {
+    console.write(values == null
+        ? 'Invalid argument: ${_badArgument(effective)}\n\n$runMainUsage'
+        : runMainUsage);
+    if (values == null) platform.setExitCode(64);
+    return;
   }
 
   final outer = BenchmarkSettings.current;
   final outPath = values['--out'];
   final format = values['--format'] ?? _formatOf(outPath);
-  final renderer = _renderers[format];
+  final fileRenderer = _renderers[format];
   final threshold = double.tryParse(values['--threshold'] ?? '5');
-  if (renderer == null || threshold == null) {
+  if (fileRenderer == null || threshold == null) {
     console.write('Invalid --format or --threshold\n\n$runMainUsage');
     platform.setExitCode(64);
     return;
   }
+  final parsed = parseSettings(effectiveArgs(args));
 
   final filter = values['--filter'];
   final sink = outPath == null
@@ -102,17 +181,13 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       : platform.openOutput(outPath, echo: true);
   final tables = <Comparison>[];
   final settings = BenchmarkSettings(
-    options: values.containsKey('--thorough')
-        ? BenchmarkOptions.thorough
-        : values.containsKey('--quick')
-            ? BenchmarkOptions.quick
-            : outer.options,
-    filter: filter == null ? outer.filter : RegExp(filter),
+    options: parsed.options ?? outer.options,
+    filter: filter == null ? outer.filter : parsed.filter,
     renderer: values.containsKey('--format') || outPath != null
-        ? renderer
-        : outer.renderer ?? renderer,
+        ? fileRenderer
+        : parsed.renderer ?? outer.renderer ?? fileRenderer,
     out: sink,
-    verify: values.containsKey('--verify') || outer.verify,
+    verify: parsed.verify || outer.verify,
     onComparison: (table) {
       tables.add(table);
       outer.onComparison?.call(table);
@@ -150,11 +225,3 @@ String _formatOf(String? path) {
   if (p.endsWith('.json') || p.endsWith('.jsonl')) return 'json';
   return 'text';
 }
-
-const _renderers = <String, TableRenderer>{
-  'text': TextTableRenderer(),
-  'markdown': MarkdownTableRenderer(),
-  'md': MarkdownTableRenderer(),
-  'html': HtmlTableRenderer(),
-  'json': JsonTableRenderer(),
-};

@@ -130,8 +130,8 @@ await compare('join', {
 - `benchmark` reads like a test, takes `setup` and `teardown`, and runs when
   the `runSuite` body ends (or after a plain `main` returns).
 - `benchmark` in a plain `void main()` still gets the options passed to
-  `dart run microbench`. `compare` sees options only inside `runSuite`
-  (or `runMain`).
+  `dart run microbench`, and so does `compare` or `runComparison` outside
+  any `runSuite`.
 - `compare` runs right away and returns the table, which helps when code
   should use the results. For many inputs, use `matrix`.
 

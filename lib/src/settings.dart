@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'comparison.dart';
+import 'main.dart';
 import 'options.dart';
 import 'renderer.dart';
 
@@ -25,9 +26,19 @@ class BenchmarkSettings {
     this.onComparison,
   });
 
-  /// The settings in effect: those of the innermost [apply], or defaults.
-  static BenchmarkSettings get current =>
-      Zone.current[_key] as BenchmarkSettings? ?? const BenchmarkSettings();
+  /// The settings in effect: those of the innermost [apply], or, when the
+  /// program has none, those of the command line that started it (see
+  /// `environmentSettings`).
+  ///
+  /// The second case is what lets a plain `void main()` call `compare`,
+  /// `matrix` or `runComparison` and still honor the runner's options, such
+  /// as `dart run microbench --quick my_benchmark.dart` or
+  /// `MICROBENCH_ARGS=--quick dart run my_benchmark.dart`.
+  static BenchmarkSettings get current {
+    final zone = Zone.current[_key] as BenchmarkSettings?;
+    if (zone != null) return zone;
+    return environmentSettings;
+  }
 
   /// Timing parameters.
   final BenchmarkOptions? options;

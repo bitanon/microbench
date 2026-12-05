@@ -104,6 +104,71 @@ void main() {
       expect(await suite.runRegistered(), isNull);
     });
 
+    test('columns give one column per label, in the first row order', () async {
+      final table = await const BenchmarkSettings(options: single).apply(() {
+        suite.group('g', () {
+          suite.benchmarkColumns('a', {
+            '1KB': () => 'x' * 1024,
+            '32B': () => 'x' * 32,
+          }, sizes: [
+            1024,
+            32
+          ]);
+          suite.benchmarkColumns('b', {
+            '1KB': () => List.filled(1024, 0),
+            '32B': () => List.filled(32, 0),
+          }, sizes: [
+            1024,
+            32
+          ]);
+        });
+        return suite.runRegistered();
+      });
+      expect(table!.columns, ['1KB', '32B']);
+      expect(table.metric, same(Metric.throughput));
+      expect([for (final r in table.groups.single.rows) r.name], ['a', 'b']);
+      expect(table.groups.single.rows.first.cells, hasLength(2));
+    });
+
+    test('columns accept async runs', () async {
+      final table = await const BenchmarkSettings(options: single).apply(() {
+        suite.group('g', () {
+          suite.benchmarkColumns('a', {
+            'x': () async => 1,
+            'y': () async => 2,
+          }, sizes: [
+            4,
+            4
+          ]);
+          suite.benchmarkColumns('b', {
+            'x': () => Future.value(1),
+            'y': () async => 2,
+          }, sizes: [
+            4,
+            4
+          ]);
+        });
+        return suite.runRegistered();
+      });
+      expect(table!.groups.single.rows, hasLength(2));
+      expect(table.groups.single.rows.first.cells, hasLength(2));
+    });
+
+    test('columns without sizes rank by rate', () async {
+      final table = await const BenchmarkSettings(options: single).apply(() {
+        suite.benchmarkColumns('a', {'x': () => 1, 'y': () => 2});
+        return suite.runRegistered();
+      });
+      expect(table!.metric, same(Metric.rate));
+    });
+
+    test('columns reject a mismatched size list', () {
+      expect(
+        () => suite.benchmarkColumns('a', {'x': () => 1}, sizes: [1, 2]),
+        throwsArgumentError,
+      );
+    });
+
     test('groups, nesting and throughput', () async {
       final out = StringBuffer();
       final table =
@@ -222,6 +287,38 @@ void main() {
       expect(inner!.options, same(BenchmarkOptions.quick));
       expect(inner!.filter!.pattern, 'b');
       expect(inner!.renderer, isA<TextTableRenderer>());
+    });
+
+    test('parseSettings reads a command line', () {
+      final s = parseSettings(const ['--quick', '--filter=a', '--format=md']);
+      expect(s.options, same(BenchmarkOptions.quick));
+      expect(s.filter!.pattern, 'a');
+      expect(s.renderer, isA<MarkdownTableRenderer>());
+      expect(parseSettings(const ['--verify']).verify, isTrue);
+      expect(parseSettings(const []).options, isNull);
+    });
+
+    test('settingsFromArgs falls back to defaults on bad options', () {
+      expect(settingsFromArgs(const ['--quick']).options,
+          same(BenchmarkOptions.quick));
+      for (final bad in [
+        '',
+        '--nope',
+        '--format=nope',
+        '--help',
+      ]) {
+        final s = settingsFromArgs([bad]);
+        expect(s.options, isNull, reason: bad);
+        expect(s.filter, isNull, reason: bad);
+        expect(s.verify, isFalse, reason: bad);
+      }
+    });
+
+    test('parseSettings rejects bad options', () {
+      expect(
+          () => parseSettings(const ['--format=nope']), throwsFormatException);
+      expect(() => parseSettings(const ['--bogus']), throwsFormatException);
+      expect(() => parseSettings(const ['--help']), throwsFormatException);
     });
 
     test('help does not run the body', () async {

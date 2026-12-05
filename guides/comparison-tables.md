@@ -53,6 +53,6 @@ A `TableRenderer` writes a header, each completed group, and a footer. This lets
 
 Wrap a set of comparisons in `BenchmarkSettings(...).apply(...)` to supply a renderer, timing options, or filter throughout that block. Set `onComparison` to collect each finished table. An explicit option on a comparison takes precedence over its scoped default. The [settings example](../example/settings_example.dart) collects two tables and inspects the rows retained by its filter.
 
-For named comparisons that run immediately, put the calls inside `runMain(args, ...)` to apply CLI settings such as `--out` and `--save`. For a suite built from declarations, `runSuite` also runs the registered benchmarks at the end of the body.
+For named comparisons that run immediately, put the calls inside `runMain(args, ...)` when they need `--out` or `--save`: timings and the row filter also apply to a plain `main()` that ran under the `microbench` runner, but writing files and comparing baselines need `runMain`. For a suite built from declarations, `runSuite` also runs the registered benchmarks at the end of the body.
 
 [All guides](README.md) · [Reports and regression checks](reports-and-ci.md)

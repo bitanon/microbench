@@ -12,13 +12,22 @@ import 'platform/platform_stub.dart'
 import 'renderer.dart';
 import 'settings.dart';
 
-class _Entry {
-  const _Entry(this.group, this.benchmark);
+/// A declared row: a plain benchmark, or one variant measured in several
+/// columns.
+class _Declared {
+  const _Declared(this.group, this.columns, this.benchmarks);
+
   final String group;
-  final Benchmark benchmark;
+
+  /// The column headers of a multi-column benchmark, one per entry in
+  /// [benchmarks]; `null` for a plain benchmark.
+  final List<String>? columns;
+
+  /// One benchmark for a plain row, one per column for a multi-column row.
+  final List<Benchmark> benchmarks;
 }
 
-final _entries = <_Entry>[];
+final _entries = <_Declared>[];
 final _groups = <String>[];
 var _scheduled = false;
 
@@ -76,44 +85,123 @@ void benchmark(
   FutureOr<void> Function()? setup,
   FutureOr<void> Function()? teardown,
 }) {
-  _entries.add(_Entry(
+  _entries.add(_Declared(
     _groups.join(' '),
-    closureBenchmark(name, run, size: size, setup: setup, teardown: teardown),
+    null,
+    [closureBenchmark(name, run, size: size, setup: setup, teardown: teardown)],
   ));
-  if (!_scheduled) {
-    _scheduled = true;
-    Timer.run(() {
-      _scheduled = false;
-      // Already run by runSuite or runMain, or by an earlier call.
-      if (_entries.isEmpty) return;
-      runMain(const [], () {});
-    });
+  _schedule();
+}
+
+/// Declares one row measured in several [columns], such as payload sizes:
+///
+/// ```dart
+/// benchmarkColumns('Base-16 / convertlib', {
+///   '1MB': () => toHex(big),
+///   '1KB': () => toHex(small),
+///   '32B': () => toHex(tiny),
+/// });
+/// ```
+///
+/// Every benchmark of a suite must use columns once one does; [benchmark]
+/// and [benchmarkColumns] cannot share a run. Columns are shown in the order
+/// given by the first row, and every row must give the same ones.
+///
+/// Parameters:
+/// - [name]: the row label.
+/// - [columns]: column label to the code to measure in that column; return
+///   its result so it is not optimized away.
+/// - [sizes]: units processed per run of each column, such as bytes, for
+///   throughput; every row must give them too.
+///
+/// Throws:
+/// - [ArgumentError] if [sizes] does not match [columns] in length.
+void benchmarkColumns(
+  String name,
+  Map<String, FutureOr<Object?> Function()> columns, {
+  List<int>? sizes,
+}) {
+  if (sizes != null && sizes.length != columns.length) {
+    throw ArgumentError.value(
+        sizes, 'sizes', 'must have ${columns.length} entries');
   }
+  _entries.add(_Declared(
+    _groups.join(' '),
+    List<String>.unmodifiable(columns.keys),
+    [
+      for (var c = 0; c < columns.length; c++)
+        closureBenchmark(
+          name,
+          columns.values.elementAt(c),
+          size: sizes == null ? 0 : sizes[c],
+        ),
+    ],
+  ));
+  _schedule();
+}
+
+void _schedule() {
+  if (_scheduled) return;
+  _scheduled = true;
+  Timer.run(() {
+    _scheduled = false;
+    // Already run by runSuite or runMain, or by an earlier call.
+    if (_entries.isEmpty) return;
+    runMain(const [], () {});
+  });
 }
 
 /// Measures every benchmark declared with [benchmark] that has not run yet,
 /// as one table with a group per [group], and returns it; `null` when there
 /// are none. Declared benchmarks run on their own after `main` returns, so
 /// call this only to run them earlier or to get the table.
+///
+/// Throws:
+/// - [ArgumentError] if the rows mix columns with plain benchmarks, or give
+///   different columns.
 Future<Comparison?> runRegistered() async {
   if (_entries.isEmpty) return null;
   final entries = List.of(_entries);
   _entries.clear();
-  final groups = <String, List<Benchmark>>{};
-  var sized = true;
+  final groups = <String, List<_Declared>>{};
   for (final e in entries) {
     groups
         .putIfAbsent(e.group.isEmpty ? 'Benchmarks' : e.group, () => [])
-        .add(e.benchmark);
-    if (e.benchmark.size <= 0) sized = false;
+        .add(e);
   }
-  final metric = sized ? Metric.throughput : Metric.rate;
   final settings = BenchmarkSettings.current;
+  final out = settings.out ?? platform.standardOutput();
+  final renderer = settings.renderer ?? const TextTableRenderer();
+  final columns = entries.first.columns;
+  if (columns == null) {
+    var sized = true;
+    for (final e in entries) {
+      if (e.benchmarks.single.size <= 0) sized = false;
+    }
+    final metric = sized ? Metric.throughput : Metric.rate;
+    return runComparison(
+      columns: [metric.name],
+      groups: {
+        for (final g in groups.entries)
+          g.key: (c) => [for (final e in g.value) e.benchmarks.single],
+      },
+      metric: metric,
+      out: out,
+      renderer: renderer,
+    );
+  }
+  final sized = [
+    for (final e in entries)
+      for (final b in e.benchmarks) b.size,
+  ].every((size) => size > 0);
   return runComparison(
-    columns: [metric.name],
-    groups: {for (final e in groups.entries) e.key: (c) => e.value},
-    metric: metric,
-    out: settings.out ?? platform.standardOutput(),
-    renderer: settings.renderer ?? const TextTableRenderer(),
+    columns: columns,
+    groups: {
+      for (final g in groups.entries)
+        g.key: (c) => [for (final e in g.value) e.benchmarks[c]],
+    },
+    metric: sized ? Metric.throughput : Metric.rate,
+    out: out,
+    renderer: renderer,
   );
 }
