@@ -99,12 +99,24 @@ share a metric and columns share a table; others get their own.
 
 ## Async code
 
-Return the `Future`; microbench awaits every run before starting the next:
+A run that returns a `Future` is awaited before the next one starts. Either
+return the `Future` directly:
 
 ```dart
-benchmark('Future.value', () => Future.value(1));
-benchmark('Future.microtask', () => Future.microtask(() => 1));
+benchmark('load', () => Future.microtask(() => List.filled(1024, 1)));
 ```
+
+or write the run as an `async` function and `await` inside it as usual:
+
+```dart
+benchmark('load and sum', () async {
+  final data = await Future.microtask(() => List.filled(1024, 1));
+  return data.fold<int>(0, (a, b) => a + b);
+});
+```
+
+Setup and teardown can be `async` too. The `async` keyword costs a little
+per run, so write the variants you compare the same way.
 
 ## Use the result in code: `compare` and `matrix`
 
@@ -183,12 +195,12 @@ group('Base64 encode 1 KB', () {
 
 ## Choosing an API
 
-| You want to | Use |
-| --- | --- |
-| compare a few implementations | `group` and `benchmark` |
-| see how they scale with input | `benchmark(..., column:)` in a loop, or `matrix` |
-| use the numbers in code | `compare` or `matrix` |
-| reuse benchmarks, or port `benchmark_harness` code | `SyncBenchmark` / `AsyncBenchmark` |
-| build a report with several tables | `runComparison` ([guide](custom-reports.md)) |
+| You want to                                        | Use                                              |
+| -------------------------------------------------- | ------------------------------------------------ |
+| compare a few implementations                      | `group` and `benchmark`                          |
+| see how they scale with input                      | `benchmark(..., column:)` in a loop, or `matrix` |
+| use the numbers in code                            | `compare` or `matrix`                            |
+| reuse benchmarks, or port `benchmark_harness` code | `SyncBenchmark` / `AsyncBenchmark`               |
+| build a report with several tables                 | `runComparison` ([guide](custom-reports.md))     |
 
 [All guides](README.md) · Next: [Running benchmarks](running-benchmarks.md)
