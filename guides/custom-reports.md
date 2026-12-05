@@ -1,0 +1,166 @@
+# Custom tables and reports
+
+For a report with several tables, such as a README section comparing your
+package with others, build tables with `runComparison`, and write them with
+the renderer and file of your choice.
+
+## Build a table
+
+`runComparison` takes column headers, and for each group a function that
+returns that column's benchmarks, one per row:
+
+```dart
+import 'package:microbench/microbench.dart';
+
+Future<void> main(List<String> args) => runMain(args, () async {
+      final sizes = [32, 1024, 1 << 20];
+      final inputs = {for (final n in sizes) n: Uint8List(n)};
+      await runComparison(
+        title: 'Encoding',
+        groupHeader: 'Codec',
+        rowHeader: 'Library',
+        columns: [for (final n in sizes) formatSize(n)],
+        groups: {
+          'Base64': (column) {
+            final bytes = inputs[sizes[column]]!;
+            return [
+              SyncBenchmark.from('mine', () => myBase64(bytes),
+                  size: bytes.length),
+              SyncBenchmark.from('dart:convert', () => base64.encode(bytes),
+                  size: bytes.length),
+            ];
+          },
+          'Hex': (column) {
+            final bytes = inputs[sizes[column]]!;
+            return [
+              SyncBenchmark.from('mine', () => myHex(bytes),
+                  size: bytes.length),
+              // A library that cannot handle 1 MB keeps its row, but the
+              // cell stays empty.
+              if (bytes.length > 1024)
+                const SkippedBenchmark('other', 'no large inputs')
+              else
+                SyncBenchmark.from('other', () => otherHex(bytes),
+                    size: bytes.length),
+            ];
+          },
+        },
+      );
+    });
+```
+
+- A group function runs once per column, just before that column is
+  measured, so large inputs can be built there and freed afterwards.
+- It returns the same rows, in the same order, for every column; row names
+  come from the first column. A `SkippedBenchmark` keeps a row aligned.
+- The rows of one column are measured together, taking turns (see
+  [How microbench measures](how-it-works.md)), and each column ranks its own
+  cells. The first row is the baseline; `baseline: null` shows no ratios.
+- `metric:` picks what the cells show: `Metric.throughput` (the default,
+  from `size`), `Metric.rate`, `Metric.runtime`, or
+  `Metric.perSecond('items')`.
+- With `out:`, the table is written as it is measured: the header first,
+  then each group as soon as it finishes.
+
+## Read the result
+
+`runComparison` returns a `Comparison`. Its `groups` hold `rows`, whose
+`cells` are the `Measurement`s, `null` where skipped. For a cell's ranking,
+ask the table:
+
+```dart
+final cell = table.cell(group, row, column);
+cell.isBest;     // best in its group and column
+cell.ratio;      // score / baseline's score: 2.0 is twice as good
+cell.isSimilar;  // the difference from the baseline is not significant
+```
+
+`table.warnings` lists the same warnings the renderers print.
+
+## Choose the output
+
+The built-in renderers are `TextTableRenderer` (the console default),
+`MarkdownTableRenderer`, `HtmlTableRenderer` and `JsonTableRenderer`. Pass
+one as `renderer:`, or choose it on the command line with `--format` or the
+`--out` file's extension.
+
+Markdown and HTML cells show a bar and marks. `CellStyle` changes them:
+
+```dart
+const MarkdownTableRenderer(
+  style: CellStyle(barWidth: 0, bestMark: '*'), // no bars, a plain mark
+  headingLevel: 2,                              // "## title"
+  showWarnings: false,
+);
+```
+
+HTML tables render inside Markdown files too, and handle long group names
+better on GitHub.
+
+## Write your own renderer
+
+A `TableRenderer` returns text in three parts, so a long run can be written
+while it is measured: `header`, one `group` per group, and `footer`. The
+[CSV renderer example](../example/custom_renderer_example.dart) is a
+complete one.
+
+To reach it from the command line, register it under a name:
+
+```dart
+Future<void> main(List<String> args) =>
+    BenchmarkSettings(formats: {'csv': CsvTableRenderer()})
+        .apply(() => runMain(args, body));
+```
+
+Now `--format=csv` picks it, and so does `--out=results.csv`. A registered
+name may replace a built-in one.
+
+## Settings for a block of code
+
+`BenchmarkSettings(...).apply(body)` sets defaults for every comparison in
+`body`: timing `options`, a row `filter`, the `renderer`, the `out` sink, and
+`verify`. An argument given to a single call still wins. `onComparison`
+receives each finished table, for example to collect them:
+
+```dart
+final tables = <Comparison>[];
+await BenchmarkSettings(
+  options: BenchmarkOptions.quick,
+  onComparison: tables.add,
+).apply(() async {
+  await compare('a', {...});
+  await compare('b', {...});
+});
+```
+
+`runMain` is built on the same mechanism: it reads the command line and
+applies the result. Inside it, `BenchmarkSettings.current.out` is where the
+tables go, so a report can add its own lines:
+
+```dart
+Future<void> main(List<String> args) => runMain(args, () async {
+      BenchmarkSettings.current.out!.writeln('## Benchmarks\n');
+      await runComparison(...);
+    });
+```
+
+## Report files
+
+`package:microbench/io.dart` (native only) adds two helpers:
+
+- `ReportFile(path)`: a `StringSink` that writes through to a file and
+  echoes to the console. Each write reaches the disk at once, so an
+  interrupted run keeps what it measured.
+- `environmentSummary()`: one line naming the Dart version, operating
+  system and processor count, for the report's footer.
+
+From the command line, `--out` writes the tables alone:
+
+```sh
+dart run microbench --thorough --format=html --out=BENCHMARK.md benchmark/report.dart
+```
+
+The [report example](../example/report_example.dart) writes a report with
+its own heading and footer from code.
+
+[All guides](README.md) · Next: [How microbench measures](how-it-works.md)

@@ -3,7 +3,7 @@
 
 import 'dart:typed_data';
 
-import 'package:microbench/microbench.dart';
+import 'package:microbench/microbench.dart' hide group;
 import 'package:test/test.dart';
 
 void main() {

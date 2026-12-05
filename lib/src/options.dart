@@ -1,0 +1,92 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+/// How long and how often to time each benchmark.
+///
+/// A measurement runs in three phases (`guides/how-it-works.md` has the
+/// details and the reasons):
+///
+/// 1. **Warmup**: batches of runs, doubled until one batch fills
+///    [batchTarget], then repeated until the time per run has stopped
+///    improving (the JIT has settled) and at least [warmup] has passed. The
+///    best time per run sizes the measured batches to [batchTarget].
+/// 2. **Rounds**: [samples] timed batches, split evenly into [rounds].
+///    Benchmarks compared together take turns, A B then B A, so slow drift
+///    such as CPU heating affects all of them alike.
+/// 3. **Summary**: the time per run is the 10th percentile of the samples
+///    (see `Measurement.runtimeMicros`).
+///
+/// [duration] caps the measuring time of a slow benchmark, whose batches are
+/// a single run: it then records fewer than [samples], but never fewer than
+/// one per round.
+class BenchmarkOptions {
+  /// Creates options.
+  const BenchmarkOptions({
+    this.warmup = const Duration(milliseconds: 100),
+    this.batchTarget = const Duration(milliseconds: 10),
+    this.samples = 40,
+    this.rounds = 4,
+    this.duration = const Duration(seconds: 2),
+  });
+
+  /// The default: 40 samples of 10 ms batches in 4 rounds, about half a
+  /// second per benchmark after a warmup of at least 100 ms.
+  static const standard = BenchmarkOptions();
+
+  /// For a quick look while writing a benchmark: 12 samples of 5 ms batches
+  /// in 2 rounds, after at least 20 ms of warmup.
+  static const quick = BenchmarkOptions(
+    warmup: Duration(milliseconds: 20),
+    batchTarget: Duration(milliseconds: 5),
+    samples: 12,
+    rounds: 2,
+    duration: Duration(milliseconds: 500),
+  );
+
+  /// For close calls and published numbers: 120 samples of 25 ms batches in
+  /// 8 rounds, after at least 500 ms of warmup.
+  static const thorough = BenchmarkOptions(
+    warmup: Duration(milliseconds: 500),
+    batchTarget: Duration(milliseconds: 25),
+    samples: 120,
+    rounds: 8,
+    duration: Duration(seconds: 10),
+  );
+
+  /// The least time spent warming up. Warmup lasts longer while the time
+  /// per run keeps improving, up to 2 s more.
+  final Duration warmup;
+
+  /// The time one timed batch should take. Longer batches average in more
+  /// garbage collection and timer interrupts, so allocating code is charged
+  /// for its collections; shorter ones finish sooner.
+  final Duration batchTarget;
+
+  /// Timed batches to record per benchmark.
+  final int samples;
+
+  /// Rounds the samples are split into, alternating between the benchmarks
+  /// of a comparison; at least 1.
+  final int rounds;
+
+  /// The most time spent measuring one benchmark, after warmup. Only a
+  /// benchmark whose single run takes longer than [batchTarget] reaches it.
+  final Duration duration;
+
+  /// A copy of these options with the given fields replaced.
+  BenchmarkOptions copyWith({
+    Duration? warmup,
+    Duration? batchTarget,
+    int? samples,
+    int? rounds,
+    Duration? duration,
+  }) {
+    return BenchmarkOptions(
+      warmup: warmup ?? this.warmup,
+      batchTarget: batchTarget ?? this.batchTarget,
+      samples: samples ?? this.samples,
+      rounds: rounds ?? this.rounds,
+      duration: duration ?? this.duration,
+    );
+  }
+}

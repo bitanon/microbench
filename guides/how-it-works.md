@@ -1,0 +1,235 @@
+# How microbench measures
+
+A microbenchmark can be wrong in many quiet ways: the compiler deletes the
+work, the clock costs more than the code, the code is still being compiled,
+one variant gets better machine code than another, or the machine gets
+busy halfway through. This guide walks through each problem, what
+microbench does about it, and the measurements that show it works. You do
+not need any of it to use microbench; read it to know when to trust a
+number, and how far.
+
+## The life of a comparison
+
+Every comparison, whether from `group`, `compare`, `matrix`,
+`runComparison` or `measureDiff`, measures its benchmarks together, in
+these steps:
+
+1. **Open.** Each benchmark's `setup` runs, then one call of `run`. That
+   first result is kept for `--verify`, and tells a closure that returns a
+   `Future` to be awaited from then on.
+2. **Verify.** With `--verify`, every first result is compared with the
+   first benchmark's, before any time is spent warming up.
+3. **Warm up**, in turns, until each benchmark stops getting faster.
+4. **Measure** a fixed number of timed batches per benchmark, in rounds
+   that alternate their order.
+5. **Close.** Every `teardown` runs, even if a run threw.
+6. **Summarize** each benchmark's batches into one `Measurement`, rank the
+   cells, and test whether differences are real.
+
+The rest of this guide explains steps 3 to 6.
+
+## Keeping the work alive
+
+An optimizing compiler removes code whose result is never used. A
+benchmark of `() { list.reduce(max); }` can end up timing an empty loop.
+
+microbench stores every run's return value in a variable that the compiler
+must assume is read later, and reads it once at the end. So **return the
+result** of the work, as every example does, and the compiler cannot prove
+the work useless. (A benchmark that returns nothing is still timed; it is
+just up to you that its work has an effect.)
+
+## Timing batches, not calls
+
+Reading the clock takes time, and clocks tick coarsely: 100 ns on Windows,
+and as much as 1 ms in some browsers. A call that takes 20 ns cannot be
+timed by itself.
+
+So microbench times **batches**: it reads the clock, calls `run` _n_ times
+in a plain loop, reads the clock again, and divides. The loop adds about
+one call's overhead per run, the same for every benchmark. Batches are
+sized to fill `batchTarget` (10 ms by default), which makes the clock's
+error negligible. If a batch still times as zero on a coarse clock, it
+grows instead of being recorded.
+
+A batch is also long enough to include its share of garbage collection: a
+benchmark that allocates pays for collecting what it allocates, as it
+would in a real program.
+
+## Warming up until the code stops getting faster
+
+Dart code gets faster as it runs. On the JIT (`dart run`), code first runs
+unoptimized, then is optimized once it is hot, sometimes more than once.
+Even AOT code gets faster as caches and branch predictors warm up. Timing
+too early measures the compiler, not your code; this is the most common
+reason two runs of the same benchmark disagree.
+
+Warmup has two parts:
+
+1. **Calibration.** Batches of 1, 2, 4, 8, ... runs, until one batch fills
+   `batchTarget`. The clock is read once per batch, so even a run of a few
+   nanoseconds is sized correctly.
+2. **Convergence.** Full batches, until the per-run time has not improved
+   by more than 0.2% for four batches in a row, and at least `warmup` (100
+   ms by default) has passed. If the code keeps getting faster, warmup
+   continues up to 2 s past `warmup`.
+
+The fastest per-run time seen sizes the measured batches.
+
+## Treating every benchmark alike
+
+On the JIT, the code that times a benchmark is compiled with knowledge of
+the benchmarks it has called. If two benchmarks share a timing loop, the
+JIT may inline one into the loop and call the other, and give identical
+code different speeds. In microbench's own measurements, two benchmarks
+with identical code differed by 15 to 23%, always in favor of the one
+listed second, depending only on their order.
+
+microbench prevents this in three ways:
+
+- **One loop for all.** Every benchmark is timed by the same loop, in
+  warmup and in measuring alike, so no benchmark gets a loop of its own
+  that was optimized for it.
+- **Megamorphic call sites.** Before any benchmark runs, the loop calls
+  several internal do-nothing benchmarks. That gives its call to `run`
+  more receivers than the JIT inlines for, so it calls every benchmark the
+  same way, through a normal virtual call. This is how AOT code calls them
+  anyway.
+- **Warmup in turns.** The benchmarks of a comparison warm up one batch at
+  a time, in turn, so the JIT sees all of them before it optimizes
+  anything.
+
+After warmup, one batch per benchmark is run and thrown away, so any code
+that a later benchmark's warmup caused to be recompiled has settled before
+the first sample.
+
+## Taking turns
+
+Machines drift: a CPU heats up and slows down, a background task starts,
+the laptop changes power mode. If A were measured entirely before B, the
+drift would show up as a difference between A and B.
+
+So the samples of a comparison are split into `rounds`. Each round takes an
+equal share of every benchmark's samples, and rounds alternate the order:
+A B C, then C B A, then A B C. Slow drift then affects every benchmark
+alike.
+
+The number of samples is fixed (40 by default), so every run of a
+benchmark has the same statistical weight. For a benchmark whose single
+run is longer than a batch, each sample is one run, and `duration` (2 s by
+default) caps the time per benchmark, with at least one sample per round.
+
+| Preset | Warmup (at least) | Batch | Samples | Rounds | Cap for slow runs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `--quick` | 20 ms | 5 ms | 12 | 2 | 0.5 s |
+| default | 100 ms | 10 ms | 40 | 4 | 2 s |
+| `--thorough` | 500 ms | 25 ms | 120 | 8 | 10 s |
+
+## Summarizing: the low end
+
+Each sample is the per-run time of one batch. Interference only ever adds
+time: an interrupt, a context switch, another process on the same core, a
+garbage collection triggered by something else. Nothing makes a batch
+faster than the work itself.
+
+So the reported time, `runtimeMicros`, is the **10th percentile** of the
+samples: the low end, which is close to the cost of the work and repeats
+from run to run, while the mean and median move with whatever else the
+machine is doing. It is not the single fastest batch, which can be a
+fluke.
+
+The spread is reported too: `relativeDeviation` (the median absolute
+deviation over the low end, shown as `±` in Markdown and HTML) says how far
+a typical batch ran above it. When it exceeds 10%, the table warns that the
+machine was busy: the low end may still be right, but run again before
+relying on it.
+
+## Deciding whether a difference is real
+
+Two benchmarks rarely measure exactly the same. To tell a real difference
+from noise, microbench compares the two sets of samples with a
+**Mann-Whitney U test**, which assumes nothing about their distribution.
+When the test cannot rule out chance at the 5% level (`alpha`), the cell
+shows `≈ same` instead of a ratio.
+
+A regression check (`--baseline` or `diff`) uses the same test, and
+reports a change only when it is both significant and larger than the
+threshold (5% by default). Small but real changes are not regressions,
+and large but noisy ones are not either.
+
+Saved runs record the runtime, Dart version, operating system and
+processor count. `diff` warns when two runs differ in any of them, because
+their times are not comparable.
+
+## The evidence
+
+How do we know this works? With **twins**: two benchmarks with identical
+code in different classes. A correct harness must measure them the same.
+Each experiment ran one program per measurement, many times, and reports:
+
+- **twin bias**: the average |difference| between the twins in one run;
+- **run-to-run**: how much one twin's result varies between processes
+  (coefficient of variation);
+- **wall time**: how long the whole program took.
+
+The workloads were a 16-element sum (tiny, about 20 ns), a 1000-element
+sum (loop), building a 256-element list (alloc, with garbage collection)
+and sorting 20000 integers (slow, about 1 ms). In "pair" runs the twins
+are alone; in "suite" runs three unrelated benchmarks sit between them.
+
+Each cell compares microbench 0.4.0 with this version, on the default
+preset, on one Windows desktop (10 processes per AOT cell, 8 per JIT cell).
+
+**Native code (AOT, the default target)**
+
+| Workload | Twin bias | Run-to-run | Wall time |
+| --- | ---: | ---: | ---: |
+| pair, tiny | 0.07% → 0.01% | 0.05% → 0.02% | 1.6 s → 1.1 s |
+| pair, loop | 0.03% → 0.02% | 0.04% → 0.16% | 3.6 s → 1.2 s |
+| pair, alloc | 0.06% → 0.08% | 0.20% → 0.26% | 3.2 s → 1.1 s |
+| pair, slow | 0.17% → 0.46% | 0.14% → 0.39% | 4.0 s → 1.2 s |
+| suite, tiny | 0.03% → 0.03% | 0.03% → 0.52% | 4.8 s → 2.7 s |
+| suite, loop | 0.02% → 0.02% | 0.02% → 0.15% | 6.9 s → 2.9 s |
+| suite, alloc | 0.11% → 0.09% | 0.18% → 1.58% | 6.5 s → 2.9 s |
+| suite, slow | 0.11% → 0.48% | 0.40% → 0.23% | 7.2 s → 2.8 s |
+
+On native code both versions are fair: identical code measures the same
+to within half a percent. This version takes a fixed 40 samples instead of
+about 70, so it finishes 1.5 to 3 times sooner, and one process's result
+varies a little more from the next one's, still under 2%. Use
+`--thorough` (120 samples) when that matters.
+
+**The JIT (`--target=jit`, or `dart run`)**
+
+| Workload | Twin bias | Run-to-run | Wall time |
+| --- | ---: | ---: | ---: |
+| pair, tiny | 21.5% → 0.8% | 0.8% → 1.7% | 1.5 s → 1.1 s |
+| pair, loop | 23.2% → 0.2% | 4.6% → 0.5% | 4.0 s → 1.1 s |
+| pair, alloc | 13.1% → 14.3% | 8.3% → 8.3% | 3.1 s → 1.2 s |
+| pair, slow | 0.7% → 0.1% | 2.6% → 0.7% | 4.1 s → 1.4 s |
+| suite, tiny | 14.2% → 0.3% | 10.8% → 3.5% | 3.9 s → 2.9 s |
+| suite, loop | 1.1% → 0.1% | 0.2% → 1.7% | 6.4 s → 2.7 s |
+| suite, alloc | 2.8% → 0.3% | 1.4% → 0.6% | 5.8 s → 2.8 s |
+| suite, slow | 4.2% → 0.1% | 1.0% → 3.3% | 7.1 s → 3.0 s |
+
+On the JIT, 0.4.0 could report identical code as 20% apart; this version
+measures twins within 1%, with one exception. The "alloc" twins each pass
+their own closure to `List.generate`, and the call inside `List.generate`
+is shared by both. The JIT can then specialize that library code for
+whichever twin it sees first, as it would in a real program. That is a
+property of the code being measured, which no harness can undo without
+changing it, and why microbench measures native code by default.
+
+## What microbench cannot do for you
+
+- **Choose the operation.** It measures what `run` does. Whether that is
+  the right question is up to you; see
+  [Writing good benchmarks](writing-benchmarks.md).
+- **Quiet the machine.** Close what you can, and plug in a laptop. The
+  low end resists noise, but does not eliminate it.
+- **Speak for other targets.** JIT, AOT, JavaScript and WebAssembly
+  results are measured separately and never comparable with each other.
+- **Speak for other inputs.** A ranking on one input size can reverse on
+  another; measure the sizes you care about.
+
+[All guides](README.md)

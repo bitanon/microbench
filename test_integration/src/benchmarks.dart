@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:microbench/microbench.dart';
-import 'package:microbench/src/bench/bench.dart' show closureBenchmark;
 
 import 'common.dart';
 
@@ -112,10 +111,16 @@ Future<void> benchmarks() async {
 
   // A closure that returns a Future is awaited on every run, as deepEquals
   // can verify.
-  final later = closureBenchmark('later', () => sumLater(_data), size: size);
-  final mixed = await measureAll([later, sync],
-      options: opts, verify: true, equals: deepEquals);
-  check('a future-returning closure is measured', mixed.length, 2);
+  final mixed = await compare(
+    'Mixed',
+    {'later': () => sumLater(_data), 'now': () => sumLoop(_data)},
+    options: opts,
+    verify: true,
+    size: size,
+    out: StringBuffer(),
+  );
+  check('a future-returning closure is measured',
+      mixed.groups.single.rows.where((r) => r.cells.single != null).length, 2);
 }
 
 class _MySync extends SyncBenchmark {

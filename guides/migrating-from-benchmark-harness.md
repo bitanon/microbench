@@ -13,7 +13,7 @@ rest of the suite.
 | `X() : super('name')`                | `X() : super('name')`, or `super('name', bytesPerRun)` for throughput |
 | `void run()`                         | `Object? run()`: **return the result**                                |
 | `void setup()` / `void teardown()`   | the same, still untimed                                               |
-| `X().report()`                       | `await X().measureRate()`                                             |
+| `X().report()`                       | `await X().measureRate()`, or a `group` of several with `measureDiff` |
 | `X().measure()` (microseconds)       | `(await X().measure()).runtimeMicros`                                 |
 | `ScoreEmitter`                       | a `TableRenderer`, or `log:` on `measureRate`                         |
 
@@ -65,16 +65,16 @@ cannot decide the work is unused and remove it.
 Most benchmarks need no class at all. Declare them like tests:
 
 ```dart
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runSuite(args, () {
-      final data = List.generate(1000, (i) => (i * 7919) % 1000);
+void main() {
+  final data = List.generate(1000, (i) => (i * 7919) % 1000);
 
-      group('sort 1000 ints', () {
-        benchmark('List.sort', () => List.of(data)..sort());
-        benchmark('sorted copy', () => ([...data]..sort()));
-      });
-    });
+  group('sort 1000 ints', () {
+    benchmark('List.sort', () => List.of(data)..sort());
+    benchmark('sorted copy', () => ([...data]..sort()));
+  });
+}
 ```
 
 `setup` and `teardown` become named arguments of `benchmark`. Or measure a
@@ -95,6 +95,11 @@ Do not compare old and new numbers directly:
   times. microbench reports the time of **one** `run()`.
 - microbench reports the **low end** of many samples, not a mean over the
   whole timing window, so a few slow outliers move it less.
+- benchmark_harness measures each benchmark alone after a fixed warmup; on
+  the JIT, the order benchmarks run in can then shift results by tens of
+  percent. microbench warms every benchmark of a comparison through one
+  shared loop and measures them in turns (see
+  [How microbench measures](how-it-works.md)).
 
 Measure the old and new code again with microbench, side by side, instead.
 
@@ -106,5 +111,8 @@ Measure the old and new code again with microbench, side by side, instead.
 - `--save` and `--baseline`, to fail CI on a regression.
 - `dart run microbench --target=jit,aot,js,wasm`, to run on every
   runtime.
+- Run the file with `dart run microbench` (a native executable, the default)
+  rather than `dart run file.dart` (the JIT), unless the JIT is where your
+  code runs.
 
-[All guides](README.md) · [Designing comparisons](recipes.md)
+[All guides](README.md) · [Writing good benchmarks](writing-benchmarks.md)

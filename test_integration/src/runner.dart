@@ -6,8 +6,8 @@ import 'common.dart';
 
 // What a user's benchmark script does on a native runtime: `runMain` reads
 // the command line, `--out` and `--save` write files, `--baseline` compares
-// with them and sets the exit code, and `compileAndRun` turns the script
-// into an executable. Every child process runs a small program written to a
+// with them and sets the exit code, and `dart run microbench` compiles and
+// runs scripts. Every child process runs a small program written to a
 // temporary folder next to this one.
 
 Future<void> runner() async {
@@ -16,11 +16,11 @@ Future<void> runner() async {
   String path(String name) => '${temp.path}/$name';
 
   // A script that declares two benchmarks and reads its arguments with
-  // runSuite: exactly the shape the README recommends.
+  // runMain: the shape the guides recommend for `dart run <file>`.
   final script = File(path('suite_benchmark.dart'))..writeAsStringSync('''
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runSuite(args, () {
+Future<void> main(List<String> args) => runMain(args, () {
   group('Strings', () {
     benchmark('repeat', () => 'x' * 100);
     benchmark('buffer', () => (StringBuffer()..writeAll(List.filled(100, 'x'))).toString());
@@ -45,26 +45,29 @@ Future<void> main(List<String> args) => runSuite(args, () {
   // The same script under the runner, which compiles it to an executable,
   // with the ordinary options and a custom argument after --.
   final custom = File(path('custom_benchmark.dart'))..writeAsStringSync('''
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runSuite(args, () {
+Future<void> main(List<String> args) => runMain(args, () {
   group('Args', () {
     benchmark('received', () => args.join(','));
   });
 });
 ''');
   final compiled = path('custom.jsonl');
-  final logs = <String>[];
-  final code = await runBenchmarks(
-    [custom.path],
-    targets: const ['aot'],
-    arguments: ['--quick', '--save=$compiled'],
-    outputDir: path('aot'),
-    log: logs.add,
-  );
-  check('runBenchmarks aot exits 0', code, 0);
-  check('runBenchmarks ran one program', await _savedTitle(compiled), 'Args');
-  show('runBenchmarks log', logs);
+  final aot = await _microbench([
+    '--quick',
+    '--save=$compiled',
+    '--out-dir=${path('aot')}',
+    custom.path,
+    '--',
+    'one',
+    'two',
+  ]);
+  check('microbench aot exits 0', aot.exitCode, 0);
+  check('microbench ran one program', await _savedTitle(compiled), 'Args');
+  check('custom arguments reach the program',
+      File(compiled).readAsStringSync().contains('received'), true);
+  show('microbench log', _lastLine(aot.stdout));
 
   // --baseline compares the run with the saved one. A threshold of 1000%
   // accepts any change, so the exit code does not depend on noise.
@@ -84,10 +87,10 @@ Future<void> main(List<String> args) => runSuite(args, () {
   check('invalid argument prints usage',
       '${invalid.stdout}'.contains('Invalid argument'), true);
 
-  // A plain main() with no runSuite reads MICROBENCH_ARGS, which the runner
-  // sets, so `dart run microbench <file> -- --filter=...` filters it.
+  // A plain main() with no runMain reads MICROBENCH_ARGS, which the runner
+  // sets, so `dart run microbench --filter=... <file>` filters it.
   final plain = File(path('plain_benchmark.dart'))..writeAsStringSync('''
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 void main() {
   group('Plain', () {
@@ -96,29 +99,37 @@ void main() {
   });
 }
 ''');
-  final plainCode = await runBenchmarks(
-    [plain.path],
-    targets: const ['jit'],
-    arguments: ['--quick', '--filter=kept'],
-    outputDir: path('jit'),
-    log: logs.add,
-  );
-  check('plain main under the runner', plainCode, 0);
+  final jit = await _microbench([
+    '--quick',
+    '--target=jit',
+    '--filter=kept',
+    plain.path,
+  ]);
+  check('plain main under the runner', jit.exitCode, 0);
+  check(
+      'the filter reached plain main',
+      '${jit.stdout}'.contains('kept') && !'${jit.stdout}'.contains('dropped'),
+      true);
+
+  // The js target runs dart2js output on node, timers included.
+  if (_hasNode()) {
+    final js = await _microbench([
+      '--quick',
+      '--target=js',
+      '--out-dir=${path('js')}',
+      plain.path,
+    ]);
+    check('plain main on the js target', js.exitCode, 0);
+  } else {
+    print('js target => SKIPPED: node is not installed');
+  }
 
   // No programs found: a hint, and a failure.
-  Directory(path('empty')).createSync();
-  check('runBenchmarks with nothing',
-      await runBenchmarks([path('empty')], log: logs.add), 1);
-  check('runBenchmarks with a missing path',
-      _throws(() => findBenchmarks([path('missing')])), true);
-
-  // compileAndRun: compile a script and run it with arguments.
-  final hello = File(path('hello.dart'))..writeAsStringSync('''
-void main(List<String> args) => print('hello \${args.join(" ")}');
-''');
-  final helloCode = await compileAndRun(hello.path,
-      arguments: ['microbench'], outputDir: path('exe'));
-  check('compileAndRun', helloCode, 0);
+  Directory(path('empty')).createSync(recursive: true);
+  check('microbench with nothing',
+      (await _microbench([path('empty')])).exitCode, 1);
+  check('microbench with a missing path',
+      (await _microbench([path('missing')])).exitCode != 0, true);
   show('environmentSummary', environmentSummary());
 
   // runMain exits 64 on an invalid option and writes the usage to stdout,
@@ -143,10 +154,28 @@ Future<void> main(List<String> args) => runMain(args, () {
   check('--help prints usage', '${help.stdout}'.contains('--format=FORMAT'),
       true);
 
-  // findBenchmarks discovers *_benchmark.dart files under a directory.
-  final found = findBenchmarks([temp.path]);
-  checkThat('findBenchmarks found the scripts',
-      found.any((f) => f.endsWith('suite_benchmark.dart')), found);
+  // ReportFile writes through to disk and creates its folders.
+  final report = ReportFile(path('report/REPORT.md'))..writeln('| table |');
+  report.close();
+  check('ReportFile wrote the file',
+      File(path('report/REPORT.md')).readAsStringSync(), '| table |\n');
+}
+
+/// Runs `dart run microbench [args]` from this package.
+Future<ProcessResult> _microbench(List<String> args) => Process.run(
+      Platform.resolvedExecutable,
+      ['run', 'microbench', ...args],
+      runInShell: false,
+    );
+
+bool _hasNode() {
+  try {
+    return Process.runSync('node', const ['--version'], runInShell: true)
+            .exitCode ==
+        0;
+  } catch (_) {
+    return false;
+  }
 }
 
 Future<String?> _savedTitle(String path) async {
@@ -158,13 +187,4 @@ Future<String?> _savedTitle(String path) async {
 String _lastLine(Object? output) {
   final lines = '$output'.trim().split('\n');
   return lines.last;
-}
-
-bool _throws(void Function() body) {
-  try {
-    body();
-  } catch (_) {
-    return true;
-  }
-  return false;
 }

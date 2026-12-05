@@ -3,14 +3,18 @@
 
 import 'dart:io';
 
-import '../io/report_file.dart';
+import '../cli/report_file.dart';
 
 /// `aot` in a compiled executable, `jit` otherwise.
 String runtimeName() =>
     const bool.fromEnvironment('dart.vm.product') ? 'aot' : 'jit';
 
-/// The Dart SDK version.
-String? dartVersion() => Platform.version.split(' ').first;
+/// The Dart version, operating system and logical processor count.
+Map<String, String> describe() => {
+      'dart': Platform.version.split(' ').first,
+      'os': Platform.operatingSystem,
+      'cpus': '${Platform.numberOfProcessors}',
+    };
 
 /// The `MICROBENCH_ARGS` environment variable.
 String? environmentArgs() => Platform.environment['MICROBENCH_ARGS'];

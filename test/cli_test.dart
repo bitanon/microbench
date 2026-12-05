@@ -6,9 +6,12 @@ library;
 
 import 'dart:io';
 
-import 'package:microbench/io.dart';
-import 'package:microbench/src/bench/bench.dart' show closureBenchmark;
-import 'package:microbench/src/main/main.dart' show effectiveArgs;
+import 'package:microbench/io.dart' hide group;
+import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
+import 'package:microbench/src/cli/command.dart';
+import 'package:microbench/src/cli/runner.dart';
+import 'package:microbench/src/run_main.dart'
+    show effectiveArgs, environmentSettings;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -17,7 +20,7 @@ import 'utils.dart';
 const _okScript = '''
 import 'dart:io';
 void main(List<String> args) {
-  exitCode = args.length == 1 && args[0] == 'x' ? 0 : 5;
+  exitCode = args.join(' ') == '-- x' ? 0 : 5;
 }
 ''';
 
@@ -41,45 +44,26 @@ void main() {
   test('environment on the VM', () {
     expect(detectRuntime(), 'jit');
     final env = currentEnvironment();
-    expect(env.keys, ['runtime', 'dart', 'time']);
+    expect(env.keys, ['runtime', 'dart', 'os', 'cpus', 'time']);
     expect(env['dart'], Platform.version.split(' ').first);
+    expect(env['os'], Platform.operatingSystem);
+    expect(env['cpus'], '${Platform.numberOfProcessors}');
   });
 
-  test('environmentSettings ignores malformed MICROBENCH_ARGS', () async {
-    final dir = (Directory('build')..createSync()).createTempSync('plain_');
-    try {
-      final script = File('${dir.path}/plain.dart')..writeAsStringSync('''
-import 'package:microbench/microbench.dart';
-
-void main() {
-  print('options: \${BenchmarkSettings.current.options}');
-  print('verify: \${BenchmarkSettings.current.verify}');
-}
-''');
-      final result = await Process.run(
-        Platform.resolvedExecutable,
-        ['run', script.path],
-        environment: {'MICROBENCH_ARGS': '["--format=nope"]'},
-      );
-      expect(result.exitCode, 0, reason: '${result.stderr}');
-      expect(result.stdout, contains('options: null'));
-      expect(result.stdout, contains('verify: false'));
-      final unknown = await Process.run(
-        Platform.resolvedExecutable,
-        ['run', script.path],
-        environment: {'MICROBENCH_ARGS': '["--nope"]'},
-      );
-      expect(unknown.exitCode, 0, reason: '${unknown.stderr}');
-      expect(unknown.stdout, contains('options: null'));
-      expect(unknown.stdout, contains('verify: false'));
-    } finally {
-      try {
-        dir.deleteSync(recursive: true);
-      } on FileSystemException {
-        // build/ is ignored by git; a locked file can stay.
-      }
+  test('environmentSettings falls back to defaults on bad options', () {
+    expect(environmentSettings(const ['--quick']).options,
+        same(BenchmarkOptions.quick));
+    expect(environmentSettings().options, isNull); // nothing set in tests
+    // The program's own arguments follow --, and are not options.
+    expect(environmentSettings(const ['--quick', '--', 'x', '--nope']).options,
+        same(BenchmarkOptions.quick));
+    for (final bad in ['', '--nope', '--format=nope', '--filter=(', '--help']) {
+      final s = environmentSettings([bad]);
+      expect(s.options, isNull, reason: bad);
+      expect(s.filter, isNull, reason: bad);
+      expect(s.verify, isFalse, reason: bad);
     }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  });
 
   test('effectiveArgs reads the define when args are empty', () {
     expect(effectiveArgs(['a'], '["b"]'), ['a']);
@@ -103,7 +87,7 @@ void main() {
     final dir = (Directory('build')..createSync()).createTempSync('plain_');
     try {
       final script = File('${dir.path}/plain.dart')..writeAsStringSync('''
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 void main() {
   group('g', () {
@@ -169,8 +153,8 @@ Future<void> main() async {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('closureBenchmark measures alone', () async {
-    final m = await closureBenchmark('c', () => 1, size: 2).measure(single);
+  test('a closure benchmark measures alone', () async {
+    final m = await ClosureBenchmark('c', () => 1, size: 2).measure(single);
     expect(m.size, 2);
   });
 
@@ -187,6 +171,7 @@ Future<void> main() async {
         ['--out'],
         ['--format=pdf'],
         ['--threshold=abc'],
+        ['--filter=('],
       ]) {
         var ran = false;
         exitCode = 0;
@@ -266,8 +251,12 @@ Future<void> main() async {
       expect(aot[0].arguments.last, Platform.isWindows ? 'o/x.exe' : 'o/x');
       expect(aot[1].arguments, isEmpty);
       final js = planRun('x.dart', 'js', arguments: ['a b']);
-      expect(js[0].arguments, contains('-Dmicrobench.args=["a b"]'));
-      expect(js[1].toString(), 'node build/microbench/x.js');
+      expect(js[0].path, 'build/microbench/x.run.cjs');
+      // dart2js output needs the browser's `self` for its timers.
+      expect(js[0].content, startsWith('globalThis.self = globalThis;'));
+      expect(js[0].content, contains("require('./x.js')"));
+      expect(js[1].arguments, contains('-Dmicrobench.args=["a b"]'));
+      expect(js[2].toString(), 'node build/microbench/x.run.cjs');
       final wasm = planRun('x.dart', 'wasm');
       expect(wasm[0].path, 'build/microbench/x.run.mjs');
       expect(wasm[0].content, contains("'x.wasm'"));
@@ -295,7 +284,7 @@ Future<void> main() async {
       write('b/env_benchmark.dart', '''
 import 'dart:io';
 void main() {
-  exitCode = Platform.environment['MICROBENCH_ARGS'] == '["x"]' ? 0 : 7;
+  exitCode = Platform.environment['MICROBENCH_ARGS'] == '["--","x"]' ? 0 : 7;
 }
 ''');
       write(
@@ -306,7 +295,7 @@ void main() {
       final code = await runBenchmarks(
         [path('b')],
         targets: ['jit'],
-        arguments: ['x'],
+        arguments: ['--', 'x'],
         outputDir: path('out'),
         log: lines.add,
       );
@@ -396,7 +385,7 @@ void main() {
 import 'dart:convert';
 import 'dart:io';
 void main(List<String> args) {
-  final expected = ['--quick', '--filter=a b', '--verify', '--custom', 'x'];
+  final expected = ['--quick', '--filter=a b', '--verify', '--', '--custom', 'x'];
   if (jsonEncode(args) != jsonEncode(expected) ||
       Platform.environment['MICROBENCH_ARGS'] != jsonEncode(expected)) exitCode = 1;
 }

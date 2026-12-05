@@ -3,21 +3,29 @@
 
 import 'package:microbench/microbench.dart';
 
-/// Short timing, so measuring tests finish quickly.
+/// Short timing, so measuring tests finish quickly: 6 samples of 1 ms
+/// batches in 2 rounds.
 const tiny = BenchmarkOptions(
   warmup: Duration(milliseconds: 2),
-  duration: Duration(milliseconds: 10),
   batchTarget: Duration(milliseconds: 1),
-  minBatch: 3,
+  samples: 6,
+  rounds: 2,
+  duration: Duration(milliseconds: 50),
 );
 
-/// No warmup and no minimum duration: exactly one batch of 4 runs.
+/// No warmup and batches of one run: one sample of one run. A benchmark
+/// runs 4 times in all: the first run, one warmup batch to calibrate, the
+/// discarded settling batch, and the sample.
 const single = BenchmarkOptions(
   warmup: Duration.zero,
-  duration: Duration.zero,
   batchTarget: Duration.zero,
-  minBatch: 4,
+  samples: 1,
+  rounds: 1,
+  duration: Duration.zero,
 );
+
+/// Runs a benchmark makes with [single] options.
+const singleRuns = 4;
 
 /// A measurement of [runtimeMicros] per run over [size] bytes, with no
 /// spread.
@@ -26,7 +34,7 @@ Measurement fixed(double runtimeMicros, {int size = 1000}) => Measurement(
       bestMicros: runtimeMicros,
       worstMicros: runtimeMicros,
       deviationMicros: 0,
-      rounds: 1,
+      runs: 1,
       samples: 1,
       size: size,
     );

@@ -51,7 +51,7 @@ Future<void> main() async {
       'slowest ${formatDuration(m.worstMicros)}');
   print('${formatCount(m.rate)} runs/s, ${formatBitRate(m.speed)}');
   print('cv ${formatDecimal(m.cv * 100)}% over ${m.samples} samples, '
-      '${m.rounds} runs\n');
+      '${m.runs} runs\n');
 
   // 2. One line per benchmark.
   await JsonDecode(1000).measureRate(options: options);

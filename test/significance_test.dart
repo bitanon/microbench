@@ -3,7 +3,7 @@
 
 import 'dart:convert';
 
-import 'package:microbench/microbench.dart';
+import 'package:microbench/microbench.dart' hide group;
 import 'package:test/test.dart';
 
 import 'utils.dart';

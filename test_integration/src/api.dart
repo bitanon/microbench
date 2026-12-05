@@ -71,7 +71,7 @@ void measurementsAndStats() {
   // The representative time is the 10th percentile of [1, 2, 3, 4, 9].
   check('low end', m.runtimeMicros, 1.0);
   check('best/worst', [m.bestMicros, m.worstMicros], [1.0, 9.0]);
-  check('rounds/samples', [m.rounds, m.samples], [5, 5]);
+  check('runs/samples', [m.runs, m.samples], [5, 5]);
   check('size', m.size, 5);
   check('sampleMicros sorted', m.sampleMicros, [1.0, 2.0, 3.0, 4.0, 9.0]);
   // Mean 3.8; deviations from the median 3 are [0, 1, 1, 2, 6], median 1.
@@ -85,7 +85,7 @@ void measurementsAndStats() {
     bestMicros: 90,
     worstMicros: 120,
     deviationMicros: 5,
-    rounds: 30,
+    runs: 30,
     samples: 3,
     size: 400,
   );
@@ -141,15 +141,15 @@ void options() {
     o.duration,
   ]);
   check('copyWith keeps defaults', o.copyWith().rounds, o.rounds);
-  // 100 runs in 50 ms: 25 ms batches fit 50 runs.
-  check('batchSize', o.batchSize(100, 50000), 50);
-  check('batchSize minimum', o.batchSize(1, 0), o.minBatch);
-  // 100 runs in 1 s: still fits 3 runs per 25 ms batch.
-  check('batchSize tiny fit', o.batchSize(100, 1000000), 3);
-  check(
-      'quick/thorough rounds',
-      [BenchmarkOptions.quick.rounds, BenchmarkOptions.thorough.rounds],
-      [4, 8]);
+  check('copyWith samples and batch',
+      o.copyWith(samples: 9, batchTarget: Duration.zero).samples, 9);
+  check('presets grow', [
+    BenchmarkOptions.quick.samples < o.samples,
+    o.samples < BenchmarkOptions.thorough.samples,
+  ], [
+    true,
+    true
+  ]);
   check('standard rounds', o.rounds, 4);
 }
 
@@ -164,9 +164,7 @@ bool _throws(void Function() body) {
 
 void valueHelpers() {
   section('Value helpers');
-  // The usage text every runner error points at.
-  check('runMainUsage documents --format', runMainUsage.contains('--format'),
-      true);
+  check('formatSize', formatSize(1 << 20), '1MB');
 }
 
 void rendererStyles() {

@@ -20,6 +20,33 @@ Measurement around(double micros) => Measurement.fromSamples(
     [for (var i = 0; i < 20; i++) micros + (i % 5) * micros * 0.001]);
 
 void main() {
+  test('warns when the runs used a different environment', () {
+    Comparison on(Map<String, String> environment) => Comparison(
+          columns: ['x'],
+          environment: environment,
+          groups: [
+            ComparisonGroup('g', [
+              ComparisonRow('r', [fixed(1)])
+            ]),
+          ],
+        );
+    final diff = BenchmarkDiff(
+      [
+        on({'runtime': 'aot', 'dart': '3.5', 'os': 'linux'})
+      ],
+      [
+        on({'runtime': 'jit', 'dart': '3.5', 'cpus': '8'})
+      ],
+    );
+    expect(diff.warnings, [
+      'the runs differ in runtime (aot -> jit), so their times are not '
+          'comparable.',
+    ]);
+    expect(diff.render(), endsWith('Warning: ${diff.warnings.single}\n'));
+    expect(BenchmarkDiff([], []).warnings, isEmpty);
+    expect(BenchmarkDiff([on({})], [on({})]).warnings, isEmpty);
+  });
+
   test('matches path components and reports duplicate cells', () {
     Comparison ambiguous(double time) => Comparison(columns: [
           'x'

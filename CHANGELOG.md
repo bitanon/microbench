@@ -1,38 +1,50 @@
 # _next_
 
-- **Breaking Changes**: `Measurement.runtimeMicros` is the 10th percentile of
-  the samples, not the median. Interference only ever slows a batch, so the
-  low end repeats across runs (0.06% spread against 0.14% for the median).
-  `bestMicros`, `worstMicros`, `meanMicros`, `cv` and the samples are
-  unchanged.
-- **Breaking Changes**: `BenchmarkOptions.warmup` is the least warmup time;
-  it now lasts until the per-call time stops improving, since a fixed warmup
-  can end while the JIT is still speeding the code up, which made two runs of
-  one benchmark differ by a percent or more.
-- **Breaking Changes**: batching follows the run's length: a run slower than
-  `batchTarget` is measured one per batch, and a batch too fast to time grows
-  until it is measurable.
-- **Breaking Changes**: `duration` is now the longest time spent measuring.
-  The exercise phase stops as soon as the low end has settled for
-  `BenchmarkOptions.minSamples` batches (new, default 40), so a run usually
-  finishes well before it: `--standard` on a small benchmark dropped from
-  about 2.1 s to 0.3-1.5 s with the same answer. Raise `minSamples` to always
-  spend the full `duration`.
-- `BenchmarkSettings.formats` names a `TableRenderer`, so `--format=NAME` and
-  `--out=FILE.NAME` reach a custom renderer in `runMain`.
-- `measureDiff` takes `alpha`, the level below which a difference counts as
-  significant, matching `compare` and `runComparison`; it was fixed at 0.05.
-- The command-line parsing helpers `programOptionValues` and
-  `settingsFromArgs` are no longer exported. They were reachable by accident
-  through `main.dart` and were never documented.
-- Internal: `bench/session.dart` (368 lines) is split into `blackhole.dart`,
-  `batches.dart`, `warmup.dart` and `session.dart`, and the ranking of a
-  table is computed once per group instead of per rendered cell.
-- `compare`, `matrix` and `runComparison` in a plain `void main()` pick up
-  the runner's options (`--quick`, `--filter`, `--format`, `--verify`).
-- `benchmarkColumns(name, {column: run}, sizes: [...])` declares one row
-  measured in several columns, in a suite.
-- `test_integration/`: a public-API smoke test, run on the VM and on node.
+One import, one command, and a rebuilt measurement engine.
+
+- 💥 [**Breaking Changes**]
+  - `package:microbench/microbench.dart` is the only import; `suite.dart`
+    is merged into it (with `package:test`, hide one `group`).
+  - `runSuite` -> `runMain`. `runRegistered` and `benchmarkColumns` are
+    removed: declare a row over several inputs with
+    `benchmark(..., column:)` in a loop.
+  - Removed `embedFile`, `compileAndRun`, the `microbench:embed` and
+    `microbench:exe` executables, and the exported command-line internals
+    (`parseSettings`, `environmentSettings`, `runMainUsage`,
+    `programOptionValues`, `settingsFromArgs`, the runner).
+  - `BenchmarkOptions` is `warmup` (the minimum), `batchTarget` (10 ms),
+    `samples` (40), `rounds` and `duration` (a cap for slow benchmarks);
+    `minBatch`, `minSamples` and `batchSize` are removed.
+  - `Measurement.runtimeMicros` is the 10th percentile of the samples, not
+    the median. `Measurement.rounds` -> `Measurement.runs`, in JSON too.
+  - `measureRate` and `measureDiff` show throughput when the benchmark has
+    a `size`, else the rate; `metric` overrides it.
+  - Arguments after `--` reach the program after a `--`, where `runMain`
+    stops reading options.
+- ⚙️ [**Engine**]
+  - A comparison's benchmarks are verified before warmup, warm up in turns
+    through one shared timing loop made megamorphic first, and record a
+    fixed number of samples over alternating rounds.
+  - On the JIT, identical benchmarks measured up to 23% apart and now agree
+    within 1%. A default run takes 1.5-3 times less time. See
+    `guides/how-it-works.md`.
+- ✨ [**Improvements**]
+  - Tables warn when a cell's batches vary by more than 10%, and `diff`
+    warns when the two runs differ in runtime, Dart version or OS.
+  - `BenchmarkSettings.formats` registers a `TableRenderer` for `--format`
+    and `--out`.
+  - `measureDiff` takes `alpha`; `ComparisonGroup` takes `baseline`.
+  - `compare`, `matrix` and `runComparison` in a plain `main()` read the
+    runner's options.
+  - Guides rewritten from beginner to advanced, with a new one on how the
+    engine measures.
+- 🐛 [**Fixes**]
+  - The `js` target crashed with "self is not defined" on any program that
+    uses a timer, including every suite.
+  - An invalid `--filter` regular expression was ignored instead of exiting
+    with usage.
+  - Declarations after an `await` in a `runMain` body could run before the
+    body finished.
 
 # 0.4.0
 
@@ -43,7 +55,7 @@
   command to run it.
 - Filtered comparisons keep each group's original baseline, including when
   reloaded from a saved report. Filtering out the baseline hides its ratios.
-- `microbench diff` distinguishes labels containing ` / ` and reports an
+- `microbench diff` distinguishes labels containing `/` and reports an
   error if two cells have the same title, group, row, and column.
 - `parseComparisons` accepts indented JSON reports as well as compact JSON
   and JSON Lines.

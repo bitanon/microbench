@@ -1,13 +1,13 @@
 # Your first benchmark
 
-Compare three ways to join the same words and use the output to choose an
-implementation. You need a Dart project with a `pubspec.yaml` and Dart 2.19
-or later. The harness warms up each variant and times repeated calls in
-batches so even a short operation can be measured.
+Compare three ways to join the same words, and use the result to choose
+one. You need a Dart project with a `pubspec.yaml` and Dart 2.19 or later.
+If you have written tests with `package:test`, most of this will look
+familiar.
 
 ## 1. Add microbench
 
-Run this in your project folder:
+In your project folder:
 
 ```sh
 dart pub add dev:microbench
@@ -22,7 +22,7 @@ Create a folder named `benchmark` next to `lib`, and in it a file named
 `join_benchmark.dart`:
 
 ```dart
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 void main() {
   final words = List.generate(1000, (i) => 'word$i');
@@ -47,19 +47,19 @@ void main() {
 }
 ```
 
-If you have written tests with `package:test`, this will look familiar.
 What each part does:
 
-- `benchmark(name, function)` declares one thing to measure. microbench
-  runs the function many times.
+- `benchmark(name, function)` declares one thing to measure, like `test`
+  declares one test. microbench calls the function many times.
 - `group(name, ...)` collects benchmarks that compete with each other. They
-  are printed together, and compared with the **first** one in the group.
-- Nothing runs while `main` is declaring things. Once `main` returns,
-  microbench measures every benchmark and prints the table.
+  are printed together and compared with the **first** one in the group.
+- Nothing is measured while `main` declares things. Once `main` returns,
+  microbench measures every benchmark and prints a table.
 - `words` is built **once, outside the benchmarks**, so building it is not
   part of what you measure.
-- Every benchmark **returns its result**. Without that, Dart may notice the
-  result is never used and skip the work, and you would be timing nothing.
+- Every benchmark **returns its result**. Without that, the compiler may
+  notice the result is unused and skip the work, and you would be timing
+  nothing.
 
 ## 3. Run it
 
@@ -67,8 +67,9 @@ What each part does:
 dart run microbench benchmark/join_benchmark.dart --quick
 ```
 
-The runner compiles the file to native code and runs it. `--quick` keeps
-the run short while you experiment. Your timings will vary.
+The runner compiles the file to a native executable and runs it.
+`--quick` keeps the run short while you experiment; it takes about a
+second. Your numbers will differ:
 
 ```text
 Join 1000 words  Rate
@@ -80,10 +81,10 @@ Join 1000 words  Rate
 ## 4. Read the result
 
 - **Rate** is how many times per second each benchmark ran: higher is
-  better. `49.2K ops/s` means about 49,200 runs per second.
-- The **first row is the baseline**. Every other row says how it compares
-  with it: `join` is 2.22 times faster than `StringBuffer`, and `+ operator`
-  is 13.74 times slower.
+  better. `49.2K ops/s` is about 49,200 runs per second.
+- The **first row is the baseline**. The others say how they compare with
+  it: `join` is 2.22 times faster than `StringBuffer`, and `+ operator` is
+  13.74 times slower.
 - **`[best]`** marks the fastest row.
 
 So for this job `join` wins, and building a string with `+` in a loop is
@@ -92,72 +93,44 @@ you may see.
 
 ## 5. Make it count
 
-When you want numbers you can rely on, drop `--quick`, or ask for an even
+For numbers you can rely on, drop `--quick`; for a close call, ask for a
 longer run:
 
 ```sh
-dart run microbench benchmark/join_benchmark.dart                 # up to 2 s per row
-dart run microbench benchmark/join_benchmark.dart --thorough   # up to 5 s per row
+dart run microbench benchmark/join_benchmark.dart              # about 1 s per row
+dart run microbench benchmark/join_benchmark.dart --thorough   # several seconds per row
 ```
 
-Check that every version gives the same answer, because a fast wrong
+Check that every variant gives the same answer, because a fast wrong
 answer is no win:
 
 ```sh
 dart run microbench benchmark/join_benchmark.dart --quick --verify
 ```
 
-If any benchmark in a group returns something different from the first
-one, the run stops with an `OutputMismatchError` that shows both results.
+If a benchmark in a group returns something different from the first one,
+the run stops with an `OutputMismatchError` that shows both results, before
+anything is timed.
 
 ## 6. Run all your benchmarks
 
-As you add more files, name each one `something_benchmark.dart` and keep
-them in `benchmark/`. Then one command runs them all:
+As you add more, name each file `something_benchmark.dart` and keep them in
+`benchmark/`. Then one command runs them all:
 
 ```sh
 dart run microbench --quick
 ```
 
-### Running the file directly
-
-`dart run benchmark/join_benchmark.dart` works too, with the default
-settings. Dart only gives a program's arguments to `main`, so to pass
-options that way (`dart run benchmark/join_benchmark.dart --quick`), hand
-them to `runSuite`:
-
-```dart
-Future<void> main(List<String> args) => runSuite(args, () {
-      // the same group and benchmarks as above
-    });
-```
-
-`dart run microbench` passes options through an environment variable
-instead, so a plain `main` needs nothing there. The same goes for every
-API, not just `benchmark`: a `void main()` calling `compare` or
-`runComparison` honors `--quick`, `--filter` and `--format` through the
-runner with no wrapper at all.
-
-### Several inputs in one row
-
-To compare implementations across several payload sizes side by side,
-give each row the runs for each column:
-
-```dart
-benchmarkColumns('Base-16 / convertlib', {
-  '1MB': () => toHex(megabyte),
-  '1KB': () => toHex(kilobyte),
-  '32B': () => toHex(tiny),
-}, sizes: [1 << 20, 1 << 10, 1 << 5]);
-```
-
-With `sizes`, the cells show throughput; without, runs per second. Every
-row of the suite must use columns once one does.
+You can also run a file directly with `dart run
+benchmark/join_benchmark.dart`. That uses the Dart VM's JIT compiler rather
+than a native executable, and ignores options such as `--quick` unless
+`main` hands them over; [Running benchmarks](running-benchmarks.md) shows
+how.
 
 ## Where to go next
 
-Learn how the harness ranks rows and what the spread means in [Reading the
-results](reading-results.md). To try async work or more than one input size,
-continue with [Designing comparisons](recipes.md).
+- [Reading the results](reading-results.md): every number and mark.
+- [Writing good benchmarks](writing-benchmarks.md): inputs, setup, sizes,
+  several inputs per row, async code.
 
 [All guides](README.md)

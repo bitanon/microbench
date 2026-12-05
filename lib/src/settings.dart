@@ -3,17 +3,19 @@
 
 import 'dart:async';
 
-import 'core/options.dart';
-import 'main/main.dart';
-import 'renderer/renderer.dart';
-import 'table/table.dart';
+import 'comparison.dart';
+import 'options.dart';
+import 'platform/platform_stub.dart'
+    if (dart.library.io) 'platform/platform_io.dart' as platform;
+import 'renderers.dart';
+import 'run_main.dart';
 
 const _key = #microbench.settings;
 
-/// Defaults for every comparison started inside [apply], such as the ones
-/// `runMain` reads from the command line.
+/// Defaults for every comparison started inside [apply]: `runMain` applies
+/// the ones it reads from the command line.
 ///
-/// `runComparison`, `compare`, `matrix` and the `benchmark` functions use a
+/// `runComparison`, `compare`, `matrix` and declared `benchmark`s use a
 /// setting whenever the matching argument is not given.
 class BenchmarkSettings {
   /// Creates settings.
@@ -28,18 +30,14 @@ class BenchmarkSettings {
   });
 
   /// The settings in effect: those of the innermost [apply], or, when the
-  /// program has none, those of the command line that started it (see
-  /// `environmentSettings`).
+  /// program has none, those the `microbench` runner passed in the
+  /// `MICROBENCH_ARGS` environment variable.
   ///
-  /// The second case is what lets a plain `void main()` call `compare`,
-  /// `matrix` or `runComparison` and still honor the runner's options, such
-  /// as `dart run microbench --quick my_benchmark.dart` or
+  /// The second case is what lets a plain `void main()` honor the runner's
+  /// options, such as `dart run microbench --quick my_benchmark.dart` or
   /// `MICROBENCH_ARGS=--quick dart run my_benchmark.dart`.
-  static BenchmarkSettings get current {
-    final zone = Zone.current[_key] as BenchmarkSettings?;
-    if (zone != null) return zone;
-    return environmentSettings;
-  }
+  static BenchmarkSettings get current =>
+      Zone.current[_key] as BenchmarkSettings? ?? environmentSettings();
 
   /// Timing parameters.
   final BenchmarkOptions? options;
@@ -75,4 +73,10 @@ class BenchmarkSettings {
 
   /// Runs [body] with these settings in effect, and returns its result.
   R apply<R>(R Function() body) => runZoned(body, zoneValues: {_key: this});
+}
+
+/// What a comparison falls back to when its caller does not say.
+extension SettingsDefaults on BenchmarkSettings {
+  /// Where tables go when no caller gives a sink: [out], else the console.
+  StringSink get sink => out ?? platform.standardOutput();
 }

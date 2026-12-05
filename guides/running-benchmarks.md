@@ -1,0 +1,131 @@
+# Running benchmarks
+
+One command runs everything:
+
+```sh
+dart run microbench [options] [files or folders...]
+```
+
+With no paths it finds every `*_benchmark.dart` file under `benchmark/`,
+compiles each to a native executable, and runs them one at a time. Give
+files to run just those, or folders to search them.
+
+## How long to measure
+
+| Option | Per benchmark | Use it for |
+| --- | --- | --- |
+| `--quick` | about 0.1 s | trying things out while you write a benchmark |
+| _(none)_ | about 0.5 s | everyday comparisons |
+| `--thorough` | a few seconds | close calls and numbers you will publish |
+
+The times are for measuring after warmup; warmup adds at least 20 ms, 100
+ms or 500 ms, and lasts longer while the code is still getting faster. A
+benchmark whose single run takes longer than its batch is cut off by a time
+budget instead, so slow benchmarks do not take forever.
+
+Use `--quick` until the benchmark is right, then measure for real. When two
+results are within a few percent, run `--thorough` before deciding.
+
+## Choosing rows
+
+```sh
+dart run microbench --filter=join            # rows whose "title / group / row" matches
+dart run microbench --filter='^Encode / '    # a whole group
+```
+
+The filter is a regular expression. Filtering out a group's first row
+leaves that group without a baseline, so it shows no ratios.
+
+## Choosing a runtime
+
+```sh
+dart run microbench --target=aot              # the default: a native executable
+dart run microbench --target=jit              # the Dart VM's JIT, like `dart run`
+dart run microbench --target=js,wasm          # the web compilers, on Node.js
+dart run microbench --target=jit,aot,js,wasm  # all four, one after another
+```
+
+Measure where your code runs. Flutter apps and `dart compile exe` tools run
+AOT code; servers started with `dart run` use the JIT; web apps run
+JavaScript or WebAssembly. The same code can rank differently on each, so
+numbers from different targets are never compared with each other.
+
+The `js` and `wasm` targets need Node.js (22 or later for Wasm). File
+options (`--out`, `--save`, `--baseline`) need a native target; on the web,
+use `--format` to choose what is printed.
+
+## Output
+
+```sh
+dart run microbench --format=md               # text (default), md, html or json
+dart run microbench --out=BENCHMARK.md        # also write to a file; the extension picks the format
+```
+
+## Running a file directly
+
+`dart run benchmark/join_benchmark.dart` works too, on the JIT, with the
+default timing. Dart only gives command-line arguments to `main`, so to
+pass options that way, hand them to `runMain`:
+
+```dart
+void main(List<String> args) => runMain(args, () {
+      group('Join', () {
+        // ...
+      });
+    });
+```
+
+```sh
+dart run benchmark/join_benchmark.dart --quick --verify
+```
+
+The runner passes its options in the `MICROBENCH_ARGS` environment
+variable as well, which is how a plain `void main()` sees them. You can set
+it yourself: `MICROBENCH_ARGS=--quick dart run benchmark/join_benchmark.dart`.
+
+## Arguments of your own
+
+Put arguments for your program after `--`:
+
+```sh
+dart run microbench benchmark/io_benchmark.dart --quick -- --input=big.bin
+```
+
+The program receives them after a `--` as well (`--quick -- --input=big.bin`
+here). `runMain` reads options up to the `--`; read your own from what
+follows it:
+
+```dart
+void main(List<String> args) => runMain(args, () {
+      final input = args.skip(args.indexOf('--') + 1).first;
+      // ...
+    });
+```
+
+## Every option
+
+| Option | Effect |
+| --- | --- |
+| `--quick` / `--thorough` | shorter or longer runs (see above) |
+| `--filter=REGEX` | only rows whose `title / group / row` matches |
+| `--format=FORMAT` | `text`, `md`, `html`, `json`, or a name you registered |
+| `--out=FILE` | also write the tables to FILE |
+| `--verify` | stop if the rows of a group return different results |
+| `--save=FILE` | save every result as JSON lines |
+| `--baseline=FILE` | compare with saved results; exit code 1 on a regression |
+| `--threshold=PCT` | smallest change `--baseline` reports (default 5) |
+| `--target=LIST` | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`) |
+| `--out-dir=DIR` | runner only: where compiled files go (default `build/microbench`) |
+
+`dart run microbench help` prints the same list, and
+`dart run microbench diff` is covered in
+[Regressions and CI](regressions-and-ci.md).
+
+## For stable numbers
+
+- Plug in a laptop and close what you can: browsers, builds, indexers.
+- Run benchmarks one at a time; the runner already does.
+- Compare only numbers from the same machine, SDK and target.
+- If a table ends with a "varied by more than 10%" warning, run again.
+
+[All guides](README.md) · Next: [Regressions and CI](regressions-and-ci.md)

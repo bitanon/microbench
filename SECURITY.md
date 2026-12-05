@@ -12,7 +12,7 @@ Security fixes are published in new releases on [pub.dev](https://pub.dev/packag
 
 Helpful information for triage and fixes:
 
-- A short description of the issue and the affected component (e.g. the `embed` or `exe` executable, `embedFile`, `compileAndRun`, `ReportFile`, a renderer).
+- A short description of the issue and the affected component (e.g. the `microbench` command, `ReportFile`, a renderer).
 - The **affected version(s)** or commit, if known, and your environment (Dart SDK, platform) if relevant.
 - **Steps to reproduce** or a minimal proof of concept, when it is safe to share.
 - **Impact** (confidentiality, integrity, availability) and any suggested mitigation, if you have one.
@@ -27,14 +27,14 @@ Helpful information for triage and fixes:
 
 microbench is a development tool, usually a dev dependency. Reports we want to see include:
 
-- The `embed` executable or `embedFile` writing outside the target file, or corrupting content outside its markers.
-- The `exe` executable or `compileAndRun` running a program or arguments other than the ones given, or writing outside the output folder.
+- The `microbench` command running a program or arguments other than the ones given, or writing outside its output folder.
+- `ReportFile` or `--out`/`--save` writing to a path other than the one given.
 - Renderers producing HTML or Markdown that injects markup from benchmark, group or column names, where those come from data you do not control.
 
 ## Scope (out of scope or lower priority)
 
 - Code in your own benchmarks: microbench runs whatever `run()` does, by design.
-- Running `dart run microbench:exe` on an untrusted script. Compiling and running a script is its purpose; only run scripts you trust.
+- Running `dart run microbench` on an untrusted benchmark file. Compiling and running it is its purpose; only run files you trust.
 - Inaccurate or noisy timing. That is a bug worth an ordinary issue, not a vulnerability.
 - Automated tool output without a clear, reproducible security impact.
 

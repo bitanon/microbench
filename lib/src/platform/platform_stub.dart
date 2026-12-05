@@ -5,8 +5,8 @@
 /// otherwise.
 String runtimeName() => identical(0, 0.0) ? 'js' : 'wasm';
 
-/// Unknown without `dart:io`.
-String? dartVersion() => null;
+/// Nothing is known without `dart:io`.
+Map<String, String> describe() => const {};
 
 /// No environment variables on the web.
 String? environmentArgs() => null;

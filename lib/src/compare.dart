@@ -3,14 +3,14 @@
 
 import 'dart:async';
 
-import 'bench/bench.dart';
-import 'core/format.dart';
-import 'core/metric.dart';
-import 'core/options.dart';
-import 'renderer/renderer.dart';
+import 'benchmark.dart';
+import 'comparison.dart';
+import 'format.dart';
+import 'metric.dart';
+import 'options.dart';
+import 'renderers.dart';
+import 'run_comparison.dart';
 import 'settings.dart';
-import 'settings_ext.dart';
-import 'table/table.dart';
 
 /// Compares closures that do the same work, and prints a table.
 ///
@@ -59,7 +59,7 @@ Future<Comparison> compare(
     group: name,
     rows: (c) => [
       for (final e in variants.entries)
-        closureBenchmark(e.key, e.value, size: size),
+        ClosureBenchmark(e.key, e.value, size: size),
     ],
     metric: m,
     options: options,
@@ -126,7 +126,7 @@ Future<Comparison> matrix<T>(
       final input = cases[c];
       return [
         for (final e in variants.entries)
-          closureBenchmark(e.key, () => e.value(input), size: sizeOf(input)),
+          ClosureBenchmark(e.key, () => e.value(input), size: sizeOf(input)),
       ];
     },
     metric: metric ?? (size != null ? Metric.throughput : Metric.rate),
@@ -158,6 +158,6 @@ Future<Comparison> _run({
     verify: verify,
     alpha: alpha,
     out: out ?? settings.sink,
-    renderer: settings.rendererOr(renderer, const TextTableRenderer()),
+    renderer: renderer ?? settings.renderer ?? const TextTableRenderer(),
   );
 }

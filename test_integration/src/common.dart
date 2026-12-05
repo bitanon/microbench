@@ -13,7 +13,7 @@ const opts = BenchmarkOptions(
   warmup: Duration(milliseconds: 10),
   duration: Duration(milliseconds: 200),
   batchTarget: Duration(milliseconds: 5),
-  minBatch: 3,
+  samples: 6,
 );
 
 /// 1000 units per run.

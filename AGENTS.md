@@ -26,51 +26,39 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 
 **Skills** (`.claude/skills/`). Use them instead of improvising:
 
-| Skill | Use when |
-|---|---|
-| `preflight` | before any commit or "is this ready?": every CI gate and coverage |
-| `release` | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
+| Skill       | Use when                                                                |
+| ----------- | ----------------------------------------------------------------------- |
+| `preflight` | before any commit or "is this ready?": every CI gate and coverage       |
+| `release`   | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
 
 ## Layout
 
-- `lib/microbench.dart`: web-safe core. **Never import `dart:io` here.**
-- `lib/src/core/`: pure values and helpers, no benchmarking.
-  `format.dart` (`formatSize`/`formatDuration`/`ratioText`, …),
-  `measurement.dart`, `metric.dart`, `options.dart`,
-  `stats.dart` (Mann-Whitney), `deep_equals.dart`, `environment.dart`.
-- `lib/src/bench/`: measuring. `bench.dart` is the library; its parts are
-  `benchmark.dart` (the classes), `sync_benchmark.dart`,
-  `async_benchmark.dart`, `closure_benchmark.dart`, `session.dart` (the
-  timing loop) and `measure_all.dart` (alternating rounds).
-- `lib/src/table/`: tables. `table.dart` is the library; its parts are
-  `comparison.dart` (the models), `cell.dart` (ranking), `json.dart`
-  (`parseComparisons`) and `run.dart` (`runComparison`).
-- `lib/src/renderer/`: rendering. `renderer.dart` is the library; its parts
-  are `base.dart` (the interface, escapes), `cell_style.dart`,
-  `markdown.dart`, `html.dart`, `text.dart`, `json.dart`.
-- `lib/src/diff/`: `diff.dart` library; `benchmark_diff.dart`,
-  `change.dart`.
-- `lib/src/compare.dart`: `compare` and `matrix`.
-- `lib/src/settings.dart`: zone-scoped `BenchmarkSettings`.
-- `lib/src/main/`: the command line. `main.dart` is the library; its parts
-  are `args.dart` (`effectiveArgs`), `parse_settings.dart`,
-  `run_main.dart` (`runMain`), `program_options.dart`.
-- `lib/src/suite/`: `benchmark()`/`group()` (`suite.dart` library;
-  `declare.dart`, `registered.dart`).
-- `lib/src/platform/`: `dart:io` access for the core goes through
-  `platform_io.dart`, chosen by a conditional import over
-  `platform_stub.dart` (the web). Keep both in step.
-- `lib/src/io/`: VM-only helpers (`dart:io`). `command.dart` (the
-  `microbench` command; parts in `command/`: `usage.dart`,
-  `run_command.dart`, `diff_command.dart`), `runner/` (`runner.dart`
-  library; `plan.dart`, `discover.dart`, `execute.dart`),
-  `report_file.dart`, `embed.dart`, `compile.dart`,
-  `first_benchmark_hint.dart`.
-- `lib/suite.dart`: re-exports the core plus `src/suite/`.
-- `lib/io.dart`: re-exports the core plus `src/io/`.
-- `bin/`: thin CLIs over `lib/src/io/` (`microbench`, `embed`, `exe`). Keep
-  logic in `lib/` so it is tested and covered.
-- `guides/`: user guides linked from the README.
+- `lib/microbench.dart`: the whole public API, web-safe, as an explicit
+  `show` list per file. **Never import `dart:io` here.** A new public symbol
+  is added to that list on purpose; everything else in `lib/src/` is
+  internal.
+- `lib/io.dart`: the core plus native helpers (`ReportFile`,
+  `environmentSummary`).
+- `lib/src/`, one file per concern:
+  - values: `format.dart`, `metric.dart`, `options.dart`,
+    `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,
+    `environment.dart`;
+  - measuring: `benchmark.dart` (the classes), `engine.dart` (the timing
+    loop, warmup and rounds: **the product**);
+  - tables: `comparison.dart` (models, ranking, warnings, JSON parsing),
+    `run_comparison.dart`, `renderers.dart`, `diff.dart`;
+  - entry points: `compare.dart` (`compare`/`matrix`), `suite.dart`
+    (`benchmark`/`group`), `settings.dart` (zone-scoped
+    `BenchmarkSettings`), `run_main.dart` (options parsing, `runMain`);
+  - `platform/`: `dart:io` access for the core, through `platform_io.dart`
+    chosen by a conditional import over `platform_stub.dart` (the web).
+    Keep both in step;
+  - `cli/`: native only. `command.dart` (`run`, `diff`, `help`),
+    `runner.dart` (discover, compile, run targets), `report_file.dart`.
+- `bin/microbench.dart`: the one executable, a thin wrapper over
+  `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
+- `guides/`: user guides, beginner to advanced, linked from the README.
+  `how-it-works.md` documents the engine; update it with the engine.
 - `test_integration/`: a package of its own that depends on microbench and
   calls every public API the way a user would (scripts, comparisons, suites,
   files, the runner), on the VM and as dart2js output on node. Keep it in
@@ -86,14 +74,18 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
   expressions or inline classes. CI tests on 2.19.
 - **Runs on the web.** Ints are JS doubles on node: no 64-bit literals or
   shifts past 31 bits, in tests too. VM-only tests use `@TestOn('vm')`.
-- **The timing loop is the product.** Any change to `measureSync`/`measure`
-  must keep: warmup (which ends early once the per-call time stops
-  improving), batch sizing from `BenchmarkOptions.batchSize`, the
-  `_blackhole` store on every run, `_keepAlive()` after measuring, the
-  early stop once the low end settles for `BenchmarkOptions.minSamples`
-  batches, the zero-timed-batch growth via `growBatch`, and teardown in
-  `finally`. Sessions (`measureAll`) keep the alternating A B B A round
-  order.
+- **The timing loop is the product.** Any change to `lib/src/engine.dart`
+  must keep: one shared timing loop per kind (`_timeSync`/`_timeAsync`) for
+  warmup and samples alike, made megamorphic by the pad benchmarks before
+  any real one runs (without them the JIT inlines one benchmark and calls
+  the rest: identical twins differed by 15-23%), the `_blackhole` store on
+  every run and `_keepAlive()` before teardown, verify before warmup,
+  warmup in turns
+  until 4 quiet windows, the discarded first batch, the fixed sample count
+  over alternating A B / B A rounds with a duration cap, zero-timed-batch
+  growth, and teardown in `finally`. Validate a change with twin
+  benchmarks (identical code, distinct classes) on AOT and JIT, as
+  `guides/how-it-works.md` describes, and update its numbers.
 - **Public API is a contract** once published. Renames and removals need
   the owner's decision and a `**Breaking Changes**:` CHANGELOG entry.
 - **100% dartdoc and line coverage.** Tests use fixed `Measurement`s (see
@@ -109,6 +101,6 @@ unreleased changes, and never editing a released section.
 
 ## Escalation
 
-Never `git commit`, `git push`, tag or publish unless the owner's *current*
+Never `git commit`, `git push`, tag or publish unless the owner's _current_
 message asks for it. Ask before changing public API, the SDK floor, or CI
 thresholds.

@@ -1,0 +1,132 @@
+# Regressions and CI
+
+A baseline row answers "which implementation is faster?". A saved baseline
+answers "did my change make this slower?". This guide is about the second.
+
+## Save, change, compare
+
+On the revision you trust, save every result:
+
+```sh
+dart run microbench --save=before.jsonl
+```
+
+`--save` writes one JSON line per table, with every sample. Then make your
+change, and measure again on the **same machine, SDK and target**:
+
+```sh
+dart run microbench --baseline=before.jsonl
+```
+
+After the tables, a summary compares each cell with the saved one:
+
+```text
+Compared with before.jsonl:
+
+Benchmark                              Before     After      Change  Verdict
+Join 1000 words / StringBuffer / Rate  20.27 us   20.38 us   +0.5%   unchanged
+Join 1000 words / join / Rate          9.14 us    10.13 us   +10.8%  regression
+
+1 regression, 1 unchanged
+```
+
+The program exits with code 1 when any cell regressed.
+
+## What counts as a regression
+
+The diff compares time per run, whatever the table shows. A cell is a
+**regression** when both hold:
+
+1. it got slower by more than the threshold (`--threshold=PCT`, 5% by
+   default), and
+2. its samples differ significantly from the saved ones (a Mann-Whitney U
+   test at the 5% level), so the change is not just noise.
+
+**Improvements** are the same, the other way. Everything else is
+**unchanged**. With fewer than three samples on either side, the threshold
+alone decides. Cells found in only one run show as **added** or
+**removed**, and never fail the check.
+
+Pick a threshold above the run-to-run noise of your machine: run the same
+revision twice with `--save`, `diff` the two, and look at the biggest
+change. On a quiet desktop that is usually well under 1%; shared CI runners
+are noisier, often a few percent.
+
+## Compare two saved runs
+
+To compare without measuring again, save both runs and diff them:
+
+```sh
+dart run microbench --save=after.jsonl
+dart run microbench diff before.jsonl after.jsonl
+dart run microbench diff --threshold=10 before.jsonl after.jsonl
+```
+
+If the runs used a different runtime, Dart version or operating system, the
+diff says so in a `Warning:` line: such times are not comparable.
+
+## Keep names stable
+
+Cells are matched by table title, group, row and column. Renaming any of
+them shows as one removal and one addition. When the meaning of a benchmark
+changes, rename it on purpose and save a fresh baseline.
+
+Each program writes its own `--save` file. When several programs or targets
+run in one command, give each its own path (for example, run them one at a
+time), or later ones overwrite earlier ones.
+
+## In GitHub Actions
+
+Measure the base branch and the pull request in the same job, so both run on
+the same machine:
+
+```yaml
+name: Benchmarks
+on: pull_request
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+
+      - name: Measure the base branch
+        run: |
+          git checkout ${{ github.event.pull_request.base.sha }}
+          dart pub get
+          dart run microbench --save=/tmp/base.jsonl
+
+      - name: Measure this pull request
+        run: |
+          git checkout ${{ github.event.pull_request.head.sha }}
+          dart pub get
+          dart run microbench --baseline=/tmp/base.jsonl --threshold=10
+```
+
+CI machines are shared and noisy: use a higher threshold than you would
+locally, and treat a failure as a reason to look, not as proof. For numbers
+you publish, use a quiet machine of your own and `--thorough`.
+
+## In code
+
+`BenchmarkDiff` does the same from Dart, for example in a script that
+posts a comment:
+
+```dart
+final diff = BenchmarkDiff(
+  parseComparisons(File('before.jsonl').readAsStringSync()),
+  parseComparisons(File('after.jsonl').readAsStringSync()),
+  threshold: 0.05,
+);
+print(diff.render());
+for (final c in diff.regressions) {
+  print('${c.label}: ${c.ratio}x the time (p = ${c.pValue})');
+}
+```
+
+The [regression example](../example/regression_example.dart) runs as is.
+
+[All guides](README.md) · Next: [Custom tables and reports](custom-reports.md)

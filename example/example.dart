@@ -7,7 +7,7 @@
 //
 // The other files in this folder show the other ways to use microbench.
 
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 void main() {
   group('Repeat one char, 1000 times', () {

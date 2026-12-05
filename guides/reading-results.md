@@ -81,6 +81,10 @@ optimized away. Return the result from run().
 
 - **Under 1 ns per run.** Check that the function returns its result and
   that the compiler has work to do on each call.
+- **Varied by more than 10% between batches.** Something else on the
+  machine competed for the CPU while measuring: a build, a browser, a
+  virus scan. Close it and run again; the numbers in that row are
+  unreliable.
 - **Time barely changes as input grows.** Check how much of each input the
   function should visit. Constant time can be expected for an indexed lookup.
 
@@ -89,17 +93,17 @@ optimized away. Return the result from run().
 `measureRate` on a benchmark class prints a single line:
 
 ```text
-+ operator: 8.51M chars/s | 117.55 us/run ±0.4% (2580 runs, 60 samples)
++ operator: 8.51K ops/s | 117.55 us/run ±0.4% (3440 runs, 40 samples)
 ```
 
-- `8.51M chars/s`: the metric.
+- `8.51K ops/s`: the metric, runs per second here (throughput when the
+  benchmark has a `size`).
 - `117.55 us/run`: the representative time of one run, the low end of the
-  batch samples.
-- `±0.4%`: the typical batch's distance from the median, as a fraction of
-  that low end. Under about 2% is steady; above 5%, close other programs and
-  run again.
-- `2580 runs, 60 samples`: runs are grouped into samples, and each sample is
-  timed as a whole.
+  batch samples (see [How microbench measures](how-it-works.md)).
+- `±0.4%`: how far a typical batch ran above that low end. Under about 2%
+  is steady; above 5%, close other programs and run again.
+- `3440 runs, 40 samples`: runs are grouped into batches, and each batch is
+  timed as a whole and gives one sample.
 
 ## Comparing with a saved run
 
@@ -121,6 +125,9 @@ Join 1000 words / + operator / Rate    278.56 us  275.28 us  -1.2%   unchanged
   unless you pass `--threshold`) and passes the significance check when both runs have enough samples. `added` and
   `removed` mark benchmarks found in only one of the runs.
 - Any regression makes the program exit with code 1, which fails a CI job.
+- A `Warning:` line after the summary means the two runs used a different
+  runtime, Dart version or operating system, so their times are not
+  comparable.
 
 ## When the run stops with an error
 
@@ -133,4 +140,4 @@ You ran with `--verify` and two benchmarks in a group returned different
 results. Fix the one that is wrong, or leave out `--verify` if the results are
 meant to differ.
 
-[All guides](README.md) · [Reports and regression checks](reports-and-ci.md)
+[All guides](README.md) · [Regressions and CI](regressions-and-ci.md)

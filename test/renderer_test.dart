@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart';
+import 'package:microbench/microbench.dart' hide group;
 import 'package:test/test.dart';
 
 import 'utils.dart';

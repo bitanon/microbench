@@ -2,14 +2,15 @@
 // All rights reserved. Check LICENSE file for details.
 
 // Benchmarks declared like tests, in a plain `main`: groups, nested groups,
-// untimed setup, and throughput from `size`.
+// untimed setup, throughput from `size`, and one row over several inputs
+// with `column`.
 //
 //   dart run microbench example/suite_example.dart --quick --verify
 //   dart run example/suite_example.dart          # default timing
 
 import 'dart:convert';
 
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 void main() {
   final text = 'microbench ' * 100; // 1100 ASCII chars
@@ -38,5 +39,23 @@ void main() {
         setup: () => bytes = utf8.encode(text),
       );
     });
+  });
+
+  // One row per variant, one column per input: declare a run for each
+  // column in a loop. Rows are matched by name.
+  group('Sum a list', () {
+    for (final n in [16, 1024]) {
+      final list = List.generate(n, (i) => i);
+      benchmark('for loop', column: '$n items', () {
+        var sum = 0;
+        for (var i = 0; i < list.length; i++) {
+          sum += list[i];
+        }
+        return sum;
+      });
+      benchmark('fold', column: '$n items', () {
+        return list.fold<int>(0, (a, b) => a + b);
+      });
+    }
   });
 }

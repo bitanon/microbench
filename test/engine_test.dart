@@ -1,0 +1,375 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// The timing engine's contract. Only these tests measure for real; they
+// assert counts, order and bounds, never speeds.
+
+import 'package:microbench/microbench.dart' hide group;
+import 'package:test/test.dart';
+
+import 'utils.dart';
+
+/// One-run batches, no warmup, one sample in each of two rounds.
+const twoRounds = BenchmarkOptions(
+  warmup: Duration.zero,
+  batchTarget: Duration.zero,
+  samples: 2,
+  rounds: 2,
+  duration: Duration.zero,
+);
+
+class _Logged extends SyncBenchmark {
+  _Logged(super.name, this.log,
+      {this.result = 1, this.failOnRun = -1, this.failTeardown = false});
+
+  final List<String> log;
+  final Object? result;
+  final int failOnRun;
+  final bool failTeardown;
+  int runs = 0;
+
+  @override
+  Object? run() {
+    if (runs++ == failOnRun) throw StateError('boom');
+    _spin(2); // longer than any clock tick, so no batch times as zero
+    log.add(name);
+    return result;
+  }
+
+  @override
+  void setup() => log.add('$name.setup');
+
+  @override
+  void teardown() {
+    log.add('$name.teardown');
+    if (failTeardown) throw StateError(name);
+  }
+}
+
+class _AsyncLogged extends AsyncBenchmark {
+  _AsyncLogged(super.name, this.log, {this.fail = false});
+
+  final List<String> log;
+  final bool fail;
+
+  @override
+  Future<Object?> run() async {
+    if (fail) throw StateError('boom');
+    _spin(2);
+    log.add(name);
+    return 1;
+  }
+
+  @override
+  Future<void> setup() async => log.add('$name.setup');
+
+  @override
+  Future<void> teardown() async => log.add('$name.teardown');
+}
+
+class _Plain extends SyncBenchmark {
+  const _Plain() : super('plain');
+
+  @override
+  Object? run() => null;
+}
+
+class _PlainAsync extends AsyncBenchmark {
+  const _PlainAsync() : super('plain');
+
+  @override
+  Future<Object?> run() async => null;
+}
+
+/// Busy-waits [micros] microseconds and returns 1.
+int _spin(int micros) {
+  final watch = Stopwatch()..start();
+  while (watch.elapsedMicroseconds < micros) {}
+  return 1;
+}
+
+void main() {
+  group('phases', () {
+    test('setup, first runs, warmup, then rounds in A B, B A order', () async {
+      final log = <String>[];
+      await measureAll([_Logged('A', log), _Logged('B', log)],
+          options: twoRounds);
+      expect(log, [
+        'A.setup', 'A', // open A: setup and the first run
+        'B.setup', 'B', // open B
+        'A', 'B', // one warmup batch each (calibration only)
+        'A', 'A', // round 1: A's settling batch, then its sample
+        'B', 'B', // round 1: B's settling batch, then its sample
+        'B', 'A', // round 2, reversed
+        'A.teardown', 'B.teardown',
+      ]);
+    });
+
+    test('async benchmarks follow the same phases', () async {
+      final log = <String>[];
+      await measureAll([_AsyncLogged('A', log), _Logged('B', log)],
+          options: twoRounds);
+      expect(log, [
+        'A.setup', 'A', 'B.setup', 'B', //
+        'A', 'B', 'A', 'A', 'B', 'B', 'B', 'A', //
+        'A.teardown', 'B.teardown',
+      ]);
+    });
+
+    test('verify runs before any warmup', () async {
+      final log = <String>[];
+      await expectLater(
+        measureAll(
+          [_Logged('A', log, result: 1), _Logged('B', log, result: 2)],
+          options: twoRounds,
+          verify: true,
+        ),
+        throwsA(isA<OutputMismatchError>()),
+      );
+      expect(log, [
+        'A.setup', 'A', 'B.setup', 'B', //
+        'A.teardown', 'B.teardown',
+      ]);
+    });
+
+    test('verify uses the given equality', () async {
+      final results = await measureAll(
+        [_Logged('A', [], result: 1), _Logged('B', [], result: 2)],
+        options: twoRounds,
+        verify: true,
+        equals: (a, b) => true,
+      );
+      expect(results, hasLength(2));
+    });
+
+    test('verify with nothing to compare does nothing', () async {
+      final r = await measureAll([FixedBenchmark('x', fixed(1))],
+          options: single, verify: true);
+      expect(r.single!.runtimeMicros, 1);
+    });
+  });
+
+  group('samples', () {
+    test('exactly the requested samples, one run each', () {
+      final m = SyncBenchmark.from('one', () => 1).measureSync(
+          const BenchmarkOptions(
+              warmup: Duration.zero,
+              batchTarget: Duration.zero,
+              samples: 7,
+              rounds: 3));
+      // 7 samples over 3 rounds round up to 3 per round. A batch that a
+      // coarse clock times as zero doubles instead of counting, so there may
+      // be more runs than samples.
+      expect(m.samples, 9);
+      expect(m.runs, greaterThanOrEqualTo(9));
+    });
+
+    test('rounds and samples below 1 count as 1', () {
+      final m = SyncBenchmark.from('one', () => 1).measureSync(
+          const BenchmarkOptions(
+              warmup: Duration.zero,
+              batchTarget: Duration.zero,
+              samples: 0,
+              rounds: 0));
+      expect(m.samples, 1);
+    });
+
+    test('batches fill the batch target', () {
+      final m = SyncBenchmark.from('cheap', () => 1).measureSync(tiny);
+      expect(m.samples, tiny.samples);
+      // Many runs per 1 ms batch.
+      expect(m.runs / m.samples, greaterThan(10));
+    });
+
+    test('a run slower than the duration gets one sample per round', () {
+      final m = SyncBenchmark.from('slow', () => _spin(3000)).measureSync(
+          const BenchmarkOptions(
+              warmup: Duration.zero,
+              batchTarget: Duration(milliseconds: 1),
+              samples: 40,
+              rounds: 2,
+              duration: Duration(milliseconds: 4)));
+      expect(m.samples, 2);
+      expect(m.runs, 2);
+    });
+
+    test('slow benchmarks do not multiply each other\'s rounds', () async {
+      final watch = Stopwatch()..start();
+      await measureAll([
+        SyncBenchmark.from('a', () => _spin(2000)),
+        SyncBenchmark.from('b', () => _spin(2000)),
+      ],
+          options: const BenchmarkOptions(
+              warmup: Duration.zero,
+              batchTarget: Duration(milliseconds: 1),
+              samples: 1000,
+              rounds: 4,
+              duration: Duration(milliseconds: 20)));
+      // 2 x (20 ms + 4 rounds of at most one 2 ms overshoot) + setup.
+      expect(watch.elapsedMilliseconds, lessThan(1000));
+    });
+  });
+
+  group('warmup', () {
+    test('a trivial run ends promptly', () async {
+      const warm = BenchmarkOptions(
+          warmup: Duration(milliseconds: 50), samples: 1, rounds: 1);
+      final watch = Stopwatch()..start();
+      await measureAll([SyncBenchmark.from('one', () => 1)], options: warm);
+      await measureAll([AsyncBenchmark.from('one', () async => 1)],
+          options: warm);
+      expect(watch.elapsedMilliseconds, lessThan(5000));
+    });
+
+    test('runs past the minimum while a run keeps speeding up', () {
+      // The first calls are slow, as on a cold JIT: a fixed warmup would
+      // stop there and the samples would drift.
+      var calls = 0;
+      SyncBenchmark.from('speeds up', () {
+        if (++calls <= 4) _spin(2000);
+        return 1;
+      }).measureSync(const BenchmarkOptions(
+          warmup: Duration(microseconds: 1),
+          batchTarget: Duration(milliseconds: 1),
+          samples: 1,
+          rounds: 1));
+      expect(calls, greaterThan(20));
+    });
+
+    test('a run slower than the batch target warms up in a few calls', () {
+      var calls = 0;
+      SyncBenchmark.from('slow', () {
+        calls++;
+        return _spin(5000);
+      }).measureSync(const BenchmarkOptions(
+          warmup: Duration(milliseconds: 1),
+          batchTarget: Duration(milliseconds: 1),
+          samples: 1,
+          rounds: 1));
+      // First run, five warmup calls, a settling batch and a sample.
+      expect(calls, lessThan(12));
+    });
+
+    test('gives up after two seconds past the minimum', () {
+      // Every call is slower than the last, so the time never settles...
+      // but improving is what extends warmup, so make it keep improving.
+      var cost = 3000;
+      final watch = Stopwatch()..start();
+      SyncBenchmark.from('ever faster', () {
+        if (cost > 200) cost -= 30;
+        return _spin(cost);
+      }).measureSync(const BenchmarkOptions(
+          warmup: Duration.zero,
+          batchTarget: Duration(microseconds: 100),
+          samples: 1,
+          rounds: 1));
+      expect(watch.elapsedMilliseconds, lessThan(4000));
+    });
+  });
+
+  group('failures', () {
+    test('tear down every opened benchmark and keep the first failure',
+        () async {
+      for (final failRun in [true, false]) {
+        final log = <String>[];
+        await expectLater(
+          measureAll([
+            _Logged('A', log, failTeardown: true),
+            _Logged('B', log, failOnRun: failRun ? 2 : -1),
+          ], options: twoRounds),
+          throwsA(isA<StateError>()
+              .having((e) => e.message, 'message', failRun ? 'boom' : 'A')),
+        );
+        expect(log, containsAllInOrder(['A.teardown', 'B.teardown']));
+      }
+    });
+
+    test('a failing setup closes only what was opened', () async {
+      final log = <String>[];
+      final failing = SyncBenchmark.from('B', () => 1,
+          setup: () => throw StateError('setup'));
+      await expectLater(
+          measureAll([_Logged('A', log), failing], options: twoRounds),
+          throwsStateError);
+      expect(log, ['A.setup', 'A', 'A.teardown']);
+    });
+
+    test('sync and async run failures tear down', () async {
+      var down = 0;
+      expect(
+        () => SyncBenchmark.from('s', () => throw StateError('x'),
+            teardown: () => down++).measureSync(single),
+        throwsStateError,
+      );
+      final log = <String>[];
+      await expectLater(
+          _AsyncLogged('a', log, fail: true).measure(single), throwsStateError);
+      expect(down, 1);
+      expect(log, ['a.setup', 'a.teardown']);
+    });
+  });
+
+  group('benchmark kinds', () {
+    test('sync and async classes with default hooks', () async {
+      expect(const _Plain().measureSync(single).samples, 1);
+      expect((await const _Plain().measure(single)).samples, 1);
+      expect((await const _PlainAsync().measure(single)).samples, 1);
+    });
+
+    test('from wraps closures and hooks', () async {
+      var runs = 0, setups = 0, teardowns = 0;
+      final s = SyncBenchmark.from('fn', () => _spin(2) + ++runs,
+          size: 3, setup: () => setups++, teardown: () => teardowns++);
+      expect(s.measureSync(single).size, 3);
+      expect([runs, setups, teardowns], [singleRuns, 1, 1]);
+
+      runs = setups = teardowns = 0;
+      final a = AsyncBenchmark.from('fn', () async => _spin(2) + ++runs,
+          size: 3,
+          setup: () async => setups++,
+          teardown: () async => teardowns++);
+      expect((await a.measure(single)).size, 3);
+      expect([runs, setups, teardowns], [singleRuns, 1, 1]);
+      expect(AsyncBenchmark.from('x', () async => 1).size, 0);
+    });
+
+    test('closures are measured as sync or async by their first result',
+        () async {
+      var syncRuns = 0, asyncRuns = 0;
+      final table = await compare(
+        'mixed',
+        {
+          'sync': () => _spin(2) + ++syncRuns,
+          'async': () async => _spin(2) + ++asyncRuns,
+        },
+        options: twoRounds,
+        out: StringBuffer(),
+      );
+      expect([syncRuns, asyncRuns], [5, 5]);
+      for (final row in table.groups.single.rows) {
+        expect(row.cells.single!.samples, 2);
+      }
+    });
+
+    test('a closure async only on its first run is measured as async',
+        () async {
+      var i = 0;
+      await compare(
+          'sometimes async', {'x': () => i++ == 0 ? Future.value(1) : _spin(2)},
+          options: twoRounds, out: StringBuffer());
+      expect(i, 5);
+    });
+
+    test('skipped and custom benchmarks', () async {
+      final custom = FixedBenchmark('custom', fixed(3));
+      final r = await measureAll(
+        [const SkippedBenchmark('s'), custom, SyncBenchmark.from('x', () => 1)],
+        options: single,
+      );
+      expect(r[0], isNull);
+      expect(r[1], same(custom.result));
+      expect(custom.lastOptions, same(single));
+      expect(r[2]!.samples, 1);
+    });
+  });
+}

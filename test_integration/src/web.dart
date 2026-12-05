@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 import 'common.dart';
 
@@ -16,7 +16,7 @@ Future<void> web() async {
       true);
   if (isVm) return;
 
-  // A declaration outside runSuite is measured by a timer once main
+  // A declaration outside runMain is measured by a timer once main
   // returns. The settings zone reaches that timer, so the table goes to a
   // sink, and the benchmark's run() counts how often it ran.
   var ran = 0;

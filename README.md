@@ -16,17 +16,6 @@
   </small>
 </p>
 
----
-
-<p align="center">
-  <a href="#-quickstart">Quickstart</a> |
-  <a href="#-command-line-options">Command-line options</a> |
-  <a href="guides/README.md">Guides</a> |
-  <a href="https://pub.dev/documentation/microbench/latest/" target="_blank">API reference</a>
-</p>
-
----
-
 Compare Dart implementations on the same inputs, see how their timings vary,
 and check for regressions across revisions. Run benchmarks as native
 executables, on the Dart VM, or as JavaScript and WebAssembly on Node.js.
@@ -45,7 +34,7 @@ Save this comparison as `benchmark/string_benchmark.dart`. Each variant
 returns the string it builds so the harness can consume the result.
 
 ```dart
-import 'package:microbench/suite.dart';
+import 'package:microbench/microbench.dart';
 
 void main() {
   group('Repeat one char, 1000 times', () {
@@ -89,8 +78,9 @@ Repeat one char, 1000 times  Rate
 ```
 
 `benchmark` also takes `size` (units processed per run, to show
-throughput), and `setup` and `teardown` callbacks that run outside the
-timed part. Nested groups join their names.
+throughput), `column` (to compare the same rows over several inputs), and
+`setup` and `teardown` callbacks that run outside the timed part. Nested
+groups join their names.
 
 For a walkthrough of setup, timing, and the output, see
 [Your first benchmark](guides/getting-started.md).
@@ -100,15 +90,16 @@ For a walkthrough of setup, timing, and the output, see
 | Use case                                                         | API                                 | Runnable example                                           |
 | ---------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
 | Declare named benchmarks with shared inputs or untimed setup     | `group` and `benchmark`             | [Benchmark suite](example/suite_example.dart)              |
+| Compare rows over several inputs                                 | `benchmark(..., column:)`           | [Benchmark suite](example/suite_example.dart)              |
 | Compare closures on one input and inspect the result immediately | `compare`                           | [Sync and async comparisons](example/compare_example.dart) |
 | Compare each variant across several input sizes                  | `matrix`                            | [Sorting by input size](example/matrix_example.dart)       |
 | Reuse a benchmark with its own setup and teardown                | `SyncBenchmark` or `AsyncBenchmark` | [Benchmark classes](example/class_example.dart)            |
 | Build a table with several groups or skipped cells               | `runComparison`                     | [Comparison tables](example/table_example.dart)            |
 
-Import `package:microbench/suite.dart` for declarations. It also exports the
-core API from `package:microbench/microbench.dart`, including `compare`,
-`matrix`, metrics, and renderers. For file and process helpers on native
-runtimes, use `package:microbench/io.dart`.
+One import, `package:microbench/microbench.dart`, has all of it and runs on
+every platform. `package:microbench/io.dart` adds report-file helpers for
+native runtimes. In a file that also imports `package:test`, hide one of the
+two `group` functions.
 
 Use `Metric.runtime` for time per operation or `Metric.rate` for operations
 per second. For throughput, supply the number of bytes processed per run.
@@ -126,37 +117,42 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 
 | Option                   | Effect                                                        |
 | ------------------------ | ------------------------------------------------------------- |
-| `--quick` / `--thorough` | short smoke runs / long, 8-round runs                         |
+| `--quick` / `--thorough` | short trial runs / long runs for close calls                  |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                 |
-| `--format=FORMAT`        | `text`, `markdown`, `html` or `json`, or a name in `BenchmarkSettings.formats` |
+| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered        |
 | `--out=FILE`             | also write the tables to FILE; the extension picks the format |
 | `--verify`               | fail if the rows of a group return different results          |
 | `--save=FILE`            | save every result as JSON lines                               |
 | `--baseline=FILE`        | compare with saved results; exit code 1 on a regression       |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)              |
+| `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)       |
 
 A plain `main()` receives options from the runner, whether it declares
 benchmarks or calls `compare` and `runComparison` directly. When invoking
 a file directly with `dart run <file>`, wrap the body in
-`runMain(args, body)` (or `runSuite(args, body)`) to read its command-line
-arguments. The runner also accepts custom program arguments after `--`.
+`runMain(args, body)` to read its command-line arguments. The runner also
+accepts custom program arguments after `--`. `dart run microbench help`
+lists everything. [Running benchmarks](guides/running-benchmarks.md)
 
 ## 🎯 Trusting the numbers
 
-The harness warms up each variant, times batches of calls, and reports the
-low end of the per-run batch times: the cost of the work itself, which holds
-steady while the median moves with whatever else the machine is doing. It
-stops once that low end has settled, well before the preset's time budget,
-and alternates variants between rounds to reduce the effect of gradual
-changes in load. Use `--quick` while building a benchmark and `--thorough` to
-investigate a close result.
+The variants of a group are measured together. They warm up in turns until
+each one stops getting faster, then are timed in batches of about 10 ms,
+over rounds that alternate their order so gradual changes in machine load
+affect them all alike. Every variant goes through the same timing loop, and
+its results are kept where the compiler cannot discard them. Each cell
+reports the low end of its batch times: the cost of the work itself, which
+holds steady while the median moves with whatever else the machine is
+doing. A table warns when its samples varied too much to trust. Use
+`--quick` while building a benchmark and `--thorough` to investigate a close
+result.
 
 `[best]` marks the best measured score in a column. A row can also show
 `≈ same` when its samples do not differ significantly from the baseline
 at the configured level. Check that both variants do equivalent work with
 `--verify`, and repeat close comparisons on representative inputs.
 [Reading the results](guides/reading-results.md) ·
-[Timing and measurement design](guides/trustworthy-numbers.md)
+[How microbench measures](guides/how-it-works.md)
 
 ## 📉 Catching regressions
 
@@ -179,7 +175,9 @@ dart run microbench diff --threshold=5 before.jsonl after.jsonl
 ```
 
 Give each program and runtime its own report path when saving multiple runs.
-[Reports and regression checks](guides/reports-and-ci.md)
+If the two runs used a different runtime, SDK or operating system, the
+diff warns that the times are not comparable.
+[Regressions and CI](guides/regressions-and-ci.md)
 
 ## 🌍 Every runtime
 
@@ -195,23 +193,12 @@ The JS and Wasm targets run on Node.js. Wasm requires a Dart SDK with
 console format with `--format`. File options such as `--save` and `--out`
 require a native runtime.
 
-## 📝 Reports and tooling (VM only)
+## 📝 Report files (VM only)
 
 Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table.
 For a report with your own headings or environment details, use `ReportFile`
-and `environmentSummary()`. [Report example](example/report_example.dart)
-
-To embed a generated table in a README, place these markers on separate
-lines where the table should appear.
-
-```html
-<!-- file: BENCHMARK.md -->
-<!-- end BENCHMARK.md -->
-```
-
-Then run `dart run microbench:embed`. Use `--source` and `--target` for other
-paths. The companion command `dart run microbench:exe <script.dart>`
-compiles a script to a native executable and runs it.
+and `environmentSummary()`. [Report example](example/report_example.dart) ·
+[Custom tables and reports](guides/custom-reports.md)
 
 ## 🍳 Examples
 
@@ -220,7 +207,7 @@ other examples by task.
 
 | Example                                                              | Shows                                                                                     |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`group()` in a plain `main`: nested groups, untimed setup, throughput       |
+| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`group()` in a plain `main`: nested groups, setup, throughput, columns      |
 | [compare_example.dart](example/compare_example.dart)                 | `compare` with sync and async closures, `verify`, using the returned table                |
 | [matrix_example.dart](example/matrix_example.dart)                   | `matrix` over input sizes, with a custom unit (`items/s`)                                 |
 | [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `measureDiff`     |
@@ -228,18 +215,18 @@ other examples by task.
 | [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `TableRenderer` of your own (CSV)                                                       |
 | [settings_example.dart](example/settings_example.dart)               | `BenchmarkSettings` to configure a block from code and collect its tables                 |
 | [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                   |
-| [report_example.dart](example/report_example.dart)                   | `ReportFile`, `environmentSummary` and `embedFile` (VM only)                              |
+| [report_example.dart](example/report_example.dart)                   | `ReportFile` and `environmentSummary` (VM only)                                           |
 
 ## 📚 Guides
 
 Follow the [guide index](guides/README.md) in order, or start with the task at hand.
 
-| Level        | Guides                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Beginner     | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                      |
-| Intermediate | [Designing comparisons](guides/recipes.md) · [Getting trustworthy numbers](guides/trustworthy-numbers.md)                 |
-| Advanced     | [Reports and regression checks](guides/reports-and-ci.md) · [Working with comparison tables](guides/comparison-tables.md) |
-| Migration    | [Moving from benchmark_harness](guides/migrating-from-benchmark-harness.md)                                               |
+| Level        | Guides                                                                                                                                                         |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beginner     | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                                                           |
+| Intermediate | [Writing good benchmarks](guides/writing-benchmarks.md) · [Running benchmarks](guides/running-benchmarks.md)                                                   |
+| Advanced     | [Regressions and CI](guides/regressions-and-ci.md) · [Custom tables and reports](guides/custom-reports.md) · [How microbench measures](guides/how-it-works.md) |
+| Migration    | [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md)                                                                                 |
 
 ## 📄 License
 
