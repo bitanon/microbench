@@ -48,7 +48,7 @@ The second row has the higher measured rate. The sample comparison did
 not detect a significant difference at the configured level (0.05 by
 default). The mark alone cannot establish that the implementations perform
 equally. If the difference matters, repeat the run on representative inputs.
-Markdown and HTML display the same result with a trailing `≈`.
+Markdown and HTML show the ratio followed by 🔶, such as `🔺1x 🔶`.
 
 ## Markdown and HTML tables
 
@@ -66,7 +66,8 @@ With `--format=md` (or `html`), cells get a bar and marks:
   best.
 - **Bold** is the best value in the column.
 - **🔺2.21x**: that many times faster than the baseline row; **🔻**: slower.
-- **🌟** marks the best cell when no ratio is shown next to it.
+- **🌟** marks the baseline row when it is the best. The other rows always
+  show their ratio, so a row that wins shows 🔺, never 🌟.
 
 All of these can be changed or turned off with `CellStyle`.
 

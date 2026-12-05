@@ -181,8 +181,18 @@ void main() {
     test('a measured bar fills at least one block', () {
       expect(const CellStyle(barWidth: 4).bar(cell), '█░░░');
     });
-    test('a ratio that rounds to 1 shows no mark', () {
-      expect(const CellStyle().marks(cell), '');
+    test('a ratio that rounds to 1 keeps its arrow, never the best mark', () {
+      expect(const CellStyle().marks(cell), '🔺1x');
+      final best = ComparisonCell(
+        measurement: fixed(1),
+        score: 1,
+        best: 1,
+        isBaseline: false,
+        ratio: 0.999,
+        isSimilar: true,
+      );
+      expect(best.isBest, isTrue);
+      expect(const CellStyle().marks(best), '🔻1x 🔶');
     });
   });
 }

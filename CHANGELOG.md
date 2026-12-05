@@ -50,6 +50,9 @@ One import, one command, and a rebuilt measurement engine.
     with usage.
   - Declarations after an `await` in a `runMain` body could run before the
     body finished.
+  - Markdown and HTML cells always show their ratio to the baseline, with
+    🔶 after it for noise. A ratio that rounded to `1x` showed 🌟 instead,
+    and a noise cell showed only `≈`.
 
 # 0.4.0
 
