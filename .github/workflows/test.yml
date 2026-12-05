@@ -82,6 +82,35 @@ jobs:
           MICROBENCH_ARGS: --quick
         run: for f in example/*.dart; do echo "== $f"; dart run "$f"; done
 
+  # The consumer-side smoke test: test_integration/ is a separate package
+  # that depends on this one, and runs every public API on the VM and,
+  # through node, as dart2js output.
+  integration:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        sdk: ${{ fromJSON(inputs.release && '["stable","2.19","beta"]' || '["stable","2.19"]') }}
+        exclude:
+          - sdk: 'beta'
+            os: macos-latest
+          - sdk: 'beta'
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run the integration test
+        shell: bash
+        run: sh scripts/test_integration.sh
+
   # dart2wasm needs a browser host; ubuntu-latest runners ship Chrome.
   wasm:
     needs: lint

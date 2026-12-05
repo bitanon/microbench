@@ -1,3 +1,8 @@
+# _next_
+
+- `test_integration/`: a public-API smoke test run as its own package in CI,
+  on the VM and as dart2js output on node.
+
 # 0.4.0
 
 - Pass benchmark options directly to the runner, for example

@@ -1,0 +1,202 @@
+import 'dart:typed_data';
+
+import 'package:microbench/microbench.dart';
+
+import 'common.dart';
+
+// The values a table is built from: formats, metrics, measurements, options,
+// statistics and the small helpers. These are pure, so with the VM and the
+// web compilers agreeing on the expected values, the exact checks below are
+// what the README examples show.
+
+void formats() {
+  section('Formats');
+  // README: formatSize and formatCount examples.
+  check('formatSize(1536)', formatSize(1536), '1.5KB');
+  check('formatSize(0)', formatSize(0), '0B');
+  check('formatSize(1023)', formatSize(1023), '1023B');
+  check('formatCount(1234567)', formatCount(1234567), '1.23M');
+  check('formatCount(999)', formatCount(999), '999');
+  // The README says 125000 bytes per second is 1 Mbps.
+  check('formatBitRate(125000)', formatBitRate(125000), '1 Mbps');
+  // 1 us per run is 1 million runs per second.
+  check('formatDuration(1)', formatDuration(1), '1 us');
+  check('formatDuration(1500)', formatDuration(1500), '1.5 ms');
+  check('formatDuration(0.5)', formatDuration(0.5), '500 ns');
+  check('formatDuration(2e6)', formatDuration(2e6), '2 s');
+  check('formatDecimal(1.50)', formatDecimal(1.50), '1.5');
+  check('formatDecimal(2.0)', formatDecimal(2.0), '2');
+  check('formatDecimal(0.333, 3)', formatDecimal(0.333, 3), '0.333');
+}
+
+void metrics() {
+  section('Metrics');
+  final m = Measurement.fromSamples(const [1000, 1000, 1000], size: 1000);
+  // 1000 us per run: 1000 runs/s, 1000 units * 1000 = 1,000,000 units/s.
+  check('rate', m.rate, 1000);
+  check('speed', m.speed, 1000000);
+  check('runtimeMillis', m.runtimeMillis, 1);
+  check('runtimeSeconds', m.runtimeSeconds, 0.001);
+  check('toString', m.toString(), '1 ms/run ±0% (3 runs, 3 samples)');
+
+  check('Metric.rate name', Metric.rate.name, 'Rate');
+  check('Metric.rate format', Metric.rate.format(m), '1K ops/s');
+  check('Metric.runtime format', Metric.runtime.format(m), '1 ms');
+  check('Metric.throughput format', Metric.throughput.format(m), '8 Mbps');
+  final perSecond = Metric.perSecond('items');
+  check('Metric.perSecond name', perSecond.name, 'items/s');
+  check('Metric.perSecond format', perSecond.format(m), '1M items/s');
+  check('Metric.byName throughput', Metric.byName('Throughput'),
+      Metric.throughput);
+  check('Metric.byName items/s', Metric.byName('items/s')?.name, 'items/s');
+  check('Metric.byName unknown', Metric.byName('parsecs'), null);
+  final custom = Metric(
+    name: 'Weighted',
+    score: (x) => x.runtimeMicros,
+    format: (x) => '${x.samples} samples',
+  );
+  check('custom metric', [custom.name, custom.score(m), custom.format(m)],
+      ['Weighted', 1000.0, '3 samples']);
+}
+
+void measurementsAndStats() {
+  section('Measurements and statistics');
+  check(
+      'Measurement.fromSamples empty throws',
+      _throws(
+        () => Measurement.fromSamples(const []),
+      ),
+      true);
+  final m = Measurement.fromSamples(const [1.0, 2, 3, 4, 9], size: 5);
+  // The median of [1, 2, 3, 4, 9].
+  check('median', m.runtimeMicros, 3.0);
+  check('best/worst', [m.bestMicros, m.worstMicros], [1.0, 9.0]);
+  check('rounds/samples', [m.rounds, m.samples], [5, 5]);
+  check('size', m.size, 5);
+  check('sampleMicros sorted', m.sampleMicros, [1.0, 2.0, 3.0, 4.0, 9.0]);
+  // Mean 3.8; deviations from the median 3 are [0, 1, 1, 2, 6], median 1.
+  check('mean and deviation', [m.meanMicros, m.deviationMicros], [3.8, 1.0]);
+
+  final even = Measurement.fromSamples(const [1.0, 2, 3, 4]);
+  check('even median', even.runtimeMicros, 2.5);
+
+  final summarized = const Measurement(
+    runtimeMicros: 100,
+    bestMicros: 90,
+    worstMicros: 120,
+    deviationMicros: 5,
+    rounds: 30,
+    samples: 3,
+    size: 400,
+  );
+  check(
+      'summarized deviations',
+      [summarized.relativeDeviation, summarized.cv, summarized.stdDevMicros],
+      [0.05, 0, 0]);
+  final restored = Measurement.fromJson(summarized.toJson());
+  check('measurement JSON', restored.toJson(), summarized.toJson());
+
+  // Mann-Whitney: too few samples for a verdict, clearly apart, clearly equal.
+  check('mannWhitneyP too few', mannWhitneyP([1, 2], [3, 4]), null);
+  final apart = mannWhitneyP([1, 1, 1, 1], [100, 100, 100, 100]);
+  final same = mannWhitneyP([1, 2, 3, 4], [1, 2, 3, 4]);
+  checkThat('mannWhitneyP apart', apart != null && apart < 0.05, apart);
+  checkThat('mannWhitneyP same', same != null && same >= 0.05, same);
+
+  // deepEquals compares typed data element by element.
+  check('deepEquals list/typed',
+      deepEquals([1, 2, 3], Uint8List.fromList([1, 2, 3])), true);
+  check(
+      'deepEquals nested',
+      deepEquals({
+        'a': [
+          1,
+          {2, 3}
+        ]
+      }, {
+        'a': [
+          1,
+          {3, 2}
+        ]
+      }),
+      true);
+  check('deepEquals different', deepEquals([1, 2], [1, 2, 3]), false);
+  // ratioText is the one-line helper the CLI prints.
+  check('ratioText faster', ratioText(2, 1), '2x faster');
+  check('ratioText slower', ratioText(1, 2, ' (', ')'), ' (2x slower)');
+  check('ratioText same', ratioText(1, 1), '');
+}
+
+void options() {
+  section('Options');
+  const o = BenchmarkOptions.standard;
+  final copy = o.copyWith(warmup: const Duration(seconds: 3), rounds: 7);
+  check('copyWith', [
+    copy.warmup,
+    copy.rounds,
+    copy.duration
+  ], [
+    const Duration(seconds: 3),
+    7,
+    o.duration,
+  ]);
+  check('copyWith keeps defaults', o.copyWith().rounds, o.rounds);
+  // 100 runs in 50 ms: 25 ms batches fit 50 runs.
+  check('batchSize', o.batchSize(100, 50000), 50);
+  check('batchSize minimum', o.batchSize(1, 0), o.minBatch);
+  check('batchSize tiny fit', o.batchSize(100, 1000000), o.minBatch);
+  check(
+      'quick/thorough rounds',
+      [BenchmarkOptions.quick.rounds, BenchmarkOptions.thorough.rounds],
+      [4, 8]);
+  check('standard rounds', o.rounds, 4);
+}
+
+bool _throws(void Function() body) {
+  try {
+    body();
+  } catch (_) {
+    return true;
+  }
+  return false;
+}
+
+void valueHelpers() {
+  section('Value helpers');
+  // The usage text every runner error points at.
+  check('runMainUsage documents --format', runMainUsage.contains('--format'),
+      true);
+}
+
+void rendererStyles() {
+  section('Renderer styles');
+  final style = CellStyle.html;
+  check('CellStyle.html', [style.bestMark, style.similarMark],
+      ['&#127775;', '&#8776;']);
+  final custom = CellStyle(barWidth: 0, ratios: false);
+  check('CellStyle custom', [custom.barWidth, custom.ratios], [0, false]);
+  final cell = ComparisonCell(
+    measurement: Measurement.fromSamples(const [1, 1, 1]),
+    score: 1,
+    best: 1,
+    isBaseline: false,
+    ratio: 0.5,
+  );
+  // A barWidth of 0 hides the bar; otherwise it fills the whole width for
+  // the best cell.
+  check('CellStyle.bar width 0', custom.bar(cell), '');
+  check('CellStyle.bar width', const CellStyle(barWidth: 4).bar(cell), '████');
+  // Ratios off leaves only the best mark on a best cell.
+  final marked = CellStyle(ratios: false);
+  check('CellStyle.marks with ratios off', marked.marks(cell), '🌟');
+  check(
+      'CellStyle.marks empty',
+      const CellStyle(ratios: false).marks(const ComparisonCell(
+          measurement: null,
+          score: 0,
+          best: 1,
+          isBaseline: false,
+          ratio: null)),
+      '');
+  check('cell getters', [cell.isSkipped, cell.isBest], [false, true]);
+}

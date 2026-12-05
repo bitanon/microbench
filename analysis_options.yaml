@@ -34,3 +34,4 @@ analyzer:
     strict-raw-types: true
   exclude:
     - build/**
+    - test_integration/build/**

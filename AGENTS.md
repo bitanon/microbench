@@ -19,6 +19,7 @@ dart analyze --fatal-infos         # CI fails on ANY info
 for f in example/*.dart; do MICROBENCH_ARGS=--quick dart run $f; done  # CI runs them
 dart pub global run coverage:test_with_coverage --platform vm -- -P coverage
 dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
+sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` twin)
 ```
 
 `main` is the only branch (not `master`, unlike the sibling repositories).
@@ -49,6 +50,11 @@ dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 - `bin/`: thin CLIs over `lib/src/io/` (`microbench`, `embed`, `exe`). Keep
   logic in `lib/` so it is tested and covered.
 - `guides/`: user guides linked from the README.
+- `test_integration/`: a package of its own that depends on microbench and
+  calls every public API the way a user would (scripts, comparisons, suites,
+  files, the runner), on the VM and as dart2js output on node. Keep it in
+  step with the public API; it catches what the unit tests, built on
+  internals, cannot.
 
 ## Hard invariants
 
