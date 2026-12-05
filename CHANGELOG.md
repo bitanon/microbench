@@ -1,4 +1,4 @@
-# _next_
+# 0.5.0
 
 One import, one command, and a rebuilt measurement engine.
 
