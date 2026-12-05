@@ -8,21 +8,33 @@ import 'utils.dart';
 
 void main() {
   group('fromSamples', () {
-    test('odd count: median, extremes and deviation', () {
+    test('odd count: low end, extremes and deviation', () {
       final m = Measurement.fromSamples([3, 1, 2], size: 8);
-      expect(m.runtimeMicros, 2);
+      // The representative time is the 10th percentile of the samples:
+      // interference only ever slows a batch, so the floor is the cost.
+      expect(m.runtimeMicros, 1);
       expect(m.bestMicros, 1);
       expect(m.worstMicros, 3);
-      expect(m.deviationMicros, 1); // |devs| = 0, 1, 1
+      expect(m.deviationMicros, 1); // |devs| from the median 2: 0, 1, 1
       expect(m.samples, 3);
       expect(m.rounds, 3);
       expect(m.size, 8);
     });
-    test('even count averages the middle pair', () {
-      final m = Measurement.fromSamples([10, 1, 3, 2], rounds: 40);
-      expect(m.runtimeMicros, 2.5);
-      expect(m.deviationMicros, 1); // |devs| = .5, .5, 1.5, 7.5
+    test('a slower batch does not move the representative time', () {
+      // Same three fast batches, plus one slow one: the median would move
+      // to 2, the floor stays where the work actually runs.
+      final m = Measurement.fromSamples([2, 2, 2, 9], rounds: 40);
+      expect(m.runtimeMicros, 2);
+      expect(m.bestMicros, 2);
+      expect(m.worstMicros, 9);
       expect(m.rounds, 40);
+    });
+    test('a lone fast outlier does not become the result', () {
+      // Nine normal samples and one lucky low one: the 10th percentile
+      // still sits on the typical floor, not on the outlier.
+      final m = Measurement.fromSamples([1, ...List<double>.filled(9, 2)]);
+      expect(m.runtimeMicros, 2);
+      expect(m.bestMicros, 1);
     });
     test('does not reorder the input', () {
       final input = [3.0, 1.0, 2.0];
@@ -36,11 +48,11 @@ void main() {
 
   test('derived values', () {
     final m = Measurement.fromSamples([2, 1, 3], size: 1000);
-    expect(m.runtimeMillis, 0.002);
-    expect(m.runtimeSeconds, 0.000002);
-    expect(m.rate, 500000);
-    expect(m.speed, 5e8);
-    expect(m.relativeDeviation, 0.5);
+    expect(m.runtimeMillis, 0.001);
+    expect(m.runtimeSeconds, 0.000001);
+    expect(m.rate, 1000000);
+    expect(m.speed, 1e9);
+    expect(m.relativeDeviation, 1);
   });
 
   test('relativeDeviation is 0 for a zero runtime', () {
@@ -50,7 +62,7 @@ void main() {
   test('toString', () {
     expect(
       Measurement.fromSamples([2, 1, 3]).toString(),
-      '2 us/run ±50% (3 runs, 3 samples)',
+      '1 us/run ±100% (3 runs, 3 samples)',
     );
   });
 

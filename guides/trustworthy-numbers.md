@@ -10,12 +10,12 @@ Run with `--verify` to compare the variants' first results. Agreement catches mi
 
 ## Understand what one sample represents
 
-1. **Warmup** invokes the operation before measurement. The harness uses the observed cost to estimate how many calls fit in a batch.
+1. **Warmup** invokes the operation before measurement until its per-call time stops improving, and at least for the preset's warmup. Measuring before the JIT settles is the main reason two runs of the same benchmark disagree, so the warmup can run past the preset on a cold process. The observed cost also estimates how many calls fit in a batch.
 2. **Batch timing** puts many fast calls under one timer. Elapsed batch time divided by its invocation count gives one per-run sample. A blocking pause during a batch affects that sample.
 3. **Alternating rounds** distribute a column's measurement budget across its variants. With two variants, one round visits A then B, the next B then A. This reduces sensitivity to gradual drift during a run.
-4. **Summary** uses the median of the batch samples. In a `Measurement`, `samples` counts measured batches and `rounds` counts measured invocations. The separate option `BenchmarkOptions.rounds` controls the alternation schedule.
+4. **Summary** reports the 10th percentile of the batch samples as `runtimeMicros`. Interference and scheduler preemption only ever make a batch slower, so the low end is the cost of the work itself and repeats from run to run, while the median moves with the machine's load. In a `Measurement`, `samples` counts measured batches and `rounds` counts measured invocations. The separate option `BenchmarkOptions.rounds` controls the alternation schedule.
 
-| Preset | Warmup | Measurement target per benchmark | Batch target | Alternating rounds |
+| Preset | Warmup (at least) | Measurement target per benchmark | Batch target | Alternating rounds |
 | --- | ---: | ---: | ---: | ---: |
 | `--quick` | 20 ms | 300 ms | 5 ms | 4 |
 | Default | 100 ms | 2 s | 25 ms | 4 |
@@ -31,7 +31,9 @@ Use the same SDK, machine, power settings, runtime, and input for before/after r
 
 ## Decide whether the difference matters
 
-Read the median together with its spread. `relativeDeviation` is the median absolute deviation divided by the median. `cv` is the sample standard deviation divided by the mean and responds more strongly to occasional slow batches. Neither is a confidence interval.
+Read the representative time together with its spread. `relativeDeviation` is the median absolute deviation divided by the representative time: how far a typical batch ran above the floor. `cv` is the sample standard deviation divided by the mean and responds more strongly to occasional slow batches. Neither is a confidence interval.
+
+The first measurement in a process runs on a colder JIT than later ones, so comparing two benchmark programs means comparing their first measurement, or running each in its own process.
 
 If a small lead changes direction across repeated runs, collect more evidence before choosing an implementation. If it persists, consider its absolute effect: saving one microsecond in a function called ten times per request saves about ten microseconds per request. Use a threshold that reflects the cost your project cares about when checking regressions.
 

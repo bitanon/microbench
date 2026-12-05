@@ -1,33 +1,24 @@
 # _next_
 
-- **Breaking Changes**: a run that takes longer than `batchTarget` (25 ms by
-  default) is now measured one per batch. It used to be forced into a batch
-  of `minBatch` runs, so a half-second benchmark spent seconds per sample
-  and could report a "median" over one sample. Such a run now gets many
-  samples within the same `duration`. `minBatch` is only the fallback for a
-  batch sized without warmup data.
-- A batch too fast to time (a whole batch inside one clock tick) now grows
-  until it is measurable, instead of recording a zero sample and looping for
-  the rest of the time budget. Without a warmup, a sub-microsecond run could
-  otherwise spin for tens of seconds.
-- The first run of a benchmark is now part of the warmup, and the warmup no
-  longer times cheap runs two at a time past the point where one is enough.
-  A run slower than the whole warmup is no longer repeated before sampling.
-- `BenchmarkSettings.formats` registers a `TableRenderer` under a name, so
-  `--format=NAME` and `--out=FILE.NAME` pick it up in `runMain`. A custom
-  renderer no longer has to be passed to each comparison by hand.
-- Internal: `lib/src/` was regrouped into `core/`, `bench/`, `table/`,
-  `renderer/`, `diff/`, `main/`, `suite/` and `io/`, each library split into
-  small parts. The public API and its behavior are unchanged; only code that
-  reached into a `package:microbench/src/` path directly is affected.
-- `compare`, `matrix` and `runComparison` in a plain `void main()` now pick
-  up the runner's options (`--quick`, `--filter`, `--format`, `--verify`),
-  like declared benchmarks already did. `runMain` is needed only for
-  `--out`, `--save` and `--baseline`.
+- **Breaking Changes**: `Measurement.runtimeMicros` is the 10th percentile of
+  the samples, not the median. Interference only ever slows a batch, so the
+  low end repeats across runs (0.06% spread against 0.14% for the median).
+  `bestMicros`, `worstMicros`, `meanMicros`, `cv` and the samples are
+  unchanged.
+- **Breaking Changes**: `BenchmarkOptions.warmup` is the least warmup time;
+  it now lasts until the per-call time stops improving, since a fixed warmup
+  can end while the JIT is still speeding the code up, which made two runs of
+  one benchmark differ by a percent or more.
+- **Breaking Changes**: batching follows the run's length: a run slower than
+  `batchTarget` is measured one per batch, and a batch too fast to time grows
+  until it is measurable.
+- `BenchmarkSettings.formats` names a `TableRenderer`, so `--format=NAME` and
+  `--out=FILE.NAME` reach a custom renderer in `runMain`.
+- `compare`, `matrix` and `runComparison` in a plain `void main()` pick up
+  the runner's options (`--quick`, `--filter`, `--format`, `--verify`).
 - `benchmarkColumns(name, {column: run}, sizes: [...])` declares one row
-  measured in several columns, such as payload sizes, in a suite.
-- `test_integration/`: a public-API smoke test run as its own package in CI,
-  on the VM and as dart2js output on node.
+  measured in several columns, in a suite.
+- `test_integration/`: a public-API smoke test, run on the VM and on node.
 
 # 0.4.0
 

@@ -79,11 +79,12 @@ void main() {
     });
     test('renderers mark similar cells', () {
       final t = sampleTable();
+      // The representative time is the low end of the samples: 10 us here.
       expect(const MarkdownTableRenderer().render(t),
-          contains('| B | `██░░░░░░░░░░░░░░` <br> 667 Mbps ≈ |'));
-      expect(const HtmlTableRenderer().render(t), contains('667 Mbps &#8776;'));
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps ≈ |'));
+      expect(const HtmlTableRenderer().render(t), contains('800 Mbps &#8776;'));
       expect(
-          const TextTableRenderer().render(t), contains('667 Mbps (≈ same)'));
+          const TextTableRenderer().render(t), contains('800 Mbps (≈ same)'));
     });
   });
 

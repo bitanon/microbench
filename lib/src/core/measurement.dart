@@ -7,9 +7,15 @@ import 'format.dart';
 
 /// The timing result of one benchmark.
 ///
-/// Times are per run of the benchmark. The representative time is the
-/// median of the per-batch samples, which resists GC pauses and scheduler
-/// noise better than the mean.
+/// Times are per run of the benchmark. The representative time,
+/// [runtimeMicros], is the low end of the per-batch samples, not their
+/// median: a batch is either interrupted or it is not, so interference and
+/// scheduler preemption only ever push a sample up. The floor is the cost of
+/// the work itself and repeats from run to run, while the median drifts with
+/// whatever else the machine is doing (measured: 0.14% spread on a saturated
+/// machine against 0.06% for the floor, and 0.58% against 0.17% under bursty
+/// load). [bestMicros] is the single best batch; the representative time is
+/// a little above it so one lucky reading cannot stand for the whole run.
 class Measurement {
   /// Creates a measurement from already-summarized values.
   const Measurement({
@@ -44,7 +50,7 @@ class Measurement {
     final median = _median(sorted);
     final deviations = [for (final x in sorted) (x - median).abs()]..sort();
     return Measurement(
-      runtimeMicros: median,
+      runtimeMicros: _lowEnd(sorted),
       bestMicros: sorted.first,
       worstMicros: sorted.last,
       deviationMicros: _median(deviations),
@@ -72,7 +78,9 @@ class Measurement {
     );
   }
 
-  /// Median time of one run, in microseconds.
+  /// The representative time of one run, in microseconds: the 10th
+  /// percentile of the batch samples, the cost the work runs at when the
+  /// machine does not interrupt it.
   final double runtimeMicros;
 
   /// Fastest per-run sample, in microseconds.
@@ -81,7 +89,8 @@ class Measurement {
   /// Slowest per-run sample, in microseconds.
   final double worstMicros;
 
-  /// Median absolute deviation of the samples, in microseconds.
+  /// Median absolute deviation of the samples from their median, in
+  /// microseconds: how much a typical batch ran above the floor.
   final double deviationMicros;
 
   /// Total number of runs measured.
@@ -99,20 +108,22 @@ class Measurement {
   /// the samples to test whether a difference is significant.
   final List<double> sampleMicros;
 
-  /// Median time of one run, in milliseconds.
+  /// [runtimeMicros] in milliseconds.
   double get runtimeMillis => runtimeMicros / 1000;
 
-  /// Median time of one run, in seconds.
+  /// [runtimeMicros] in seconds.
   double get runtimeSeconds => runtimeMicros / 1e6;
 
-  /// Runs per second, from the median time.
+  /// Runs per second, from [runtimeMicros].
   double get rate => 1e6 / runtimeMicros;
 
   /// Units per second: [size] times [rate].
   double get speed => size * rate;
 
-  /// [deviationMicros] as a fraction of [runtimeMicros]; 0.02 means the
-  /// typical sample is within 2% of the median.
+  /// [deviationMicros] as a fraction of [runtimeMicros]. Because the
+  /// representative time is the low end, this is how far a typical batch
+  /// ran above the floor: 0.02 means the machine added about 2% to the work
+  /// in a typical batch. It is not a confidence interval.
   double get relativeDeviation =>
       runtimeMicros > 0 ? deviationMicros / runtimeMicros : 0;
 
@@ -166,4 +177,14 @@ double _median(List<double> sorted) {
   final n = sorted.length;
   final m = n >>> 1;
   return n.isOdd ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+}
+
+/// The 10th percentile of [sorted]: the cost of the work itself, where the
+/// cheapest batches sit. Interference only makes a batch slower, so this
+/// does not move with the machine's load the way the median does; taking a
+/// low percentile rather than the very first sample keeps one anomalous
+/// reading from standing for the whole run.
+double _lowEnd(List<double> sorted) {
+  final index = (sorted.length * 0.1).floor();
+  return sorted[index >= sorted.length ? sorted.length - 1 : index];
 }

@@ -45,8 +45,8 @@ class BenchmarkChange {
   /// have samples.
   final double? pValue;
 
-  /// New median time over old median time: 1.1 is 10% slower. `null` unless
-  /// both results exist.
+  /// New time over old time: 1.1 is 10% slower. `null` unless both results
+  /// exist.
   double? get ratio {
     final b = before;
     final a = after;

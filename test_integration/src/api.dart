@@ -68,8 +68,8 @@ void measurementsAndStats() {
       ),
       true);
   final m = Measurement.fromSamples(const [1.0, 2, 3, 4, 9], size: 5);
-  // The median of [1, 2, 3, 4, 9].
-  check('median', m.runtimeMicros, 3.0);
+  // The representative time is the 10th percentile of [1, 2, 3, 4, 9].
+  check('low end', m.runtimeMicros, 1.0);
   check('best/worst', [m.bestMicros, m.worstMicros], [1.0, 9.0]);
   check('rounds/samples', [m.rounds, m.samples], [5, 5]);
   check('size', m.size, 5);
@@ -78,7 +78,7 @@ void measurementsAndStats() {
   check('mean and deviation', [m.meanMicros, m.deviationMicros], [3.8, 1.0]);
 
   final even = Measurement.fromSamples(const [1.0, 2, 3, 4]);
-  check('even median', even.runtimeMicros, 2.5);
+  check('even low end', even.runtimeMicros, 1.0);
 
   final summarized = const Measurement(
     runtimeMicros: 100,

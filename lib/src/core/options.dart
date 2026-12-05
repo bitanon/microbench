@@ -5,8 +5,11 @@
 ///
 /// A measurement runs in three phases:
 ///
-/// 1. **Warmup**: runs the benchmark repeatedly for at least [warmup], so a
-///    JIT can optimize it, and counts how many runs fit in that time.
+/// 1. **Warmup**: runs the benchmark repeatedly, in short windows, until the
+///    per-call time has stopped improving (the JIT has settled) and at least
+///    [warmup] has passed. Measuring before then is what makes two runs of
+///    the same benchmark disagree by more than a percent, so [warmup] is a
+///    floor, not a fixed length.
 /// 2. **Batch sizing**: picks a batch size so one batch takes about
 ///    [batchTarget]. Timing whole batches keeps every sample far above the
 ///    timer resolution, which is coarsened to 0.1-1 ms on the web. A run
@@ -50,7 +53,9 @@ class BenchmarkOptions {
     batchTarget: Duration(milliseconds: 5),
   );
 
-  /// Minimum time spent warming up before measuring.
+  /// The least time spent warming up before measuring. Warmup may run
+  /// longer, until the run has stopped speeding up, which is when the JIT
+  /// has settled and the samples stop drifting.
   final Duration warmup;
 
   /// Minimum total time spent measuring.

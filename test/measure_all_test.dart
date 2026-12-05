@@ -279,6 +279,52 @@ void main() {
       expect(growBatch(1 << 19), 1 << 20); // the last double is the cap
       expect(growBatch(1 << 20), 1 << 20); // and it never grows past it
     });
+
+    test('warmup runs past the minimum while a run keeps speeding up',
+        () async {
+      // The run halves its time for the first few calls: a fixed warmup
+      // would end there, leaving the samples to drift. Warmup must keep
+      // going until the time stops improving.
+      var calls = 0;
+      final b = SyncBenchmark.from('speeds up', () {
+        calls++;
+        if (calls <= 4) {
+          final watch = Stopwatch()..start();
+          while (watch.elapsedMicroseconds < 2000) {}
+        }
+        return 1;
+      });
+      await measureAll(
+        [b],
+        options: const BenchmarkOptions(
+          warmup: Duration(microseconds: 1),
+          duration: Duration(milliseconds: 1),
+          rounds: 1,
+        ),
+      );
+      // At least the four slow calls, and enough quiet windows after them.
+      expect(calls, greaterThan(20));
+    });
+
+    test('a run slower than a window still warms up promptly', () async {
+      // 20 ms per call: a window fits several, and warmup ends well before
+      // seconds, not one call per window for 20 windows.
+      final slow = SyncBenchmark.from('slow', () {
+        final watch = Stopwatch()..start();
+        while (watch.elapsedMicroseconds < 20000) {}
+        return 1;
+      });
+      final watch = Stopwatch()..start();
+      await measureAll(
+        [slow],
+        options: const BenchmarkOptions(
+          warmup: Duration(milliseconds: 1),
+          duration: Duration(milliseconds: 50),
+          rounds: 1,
+        ),
+      );
+      expect(watch.elapsedMilliseconds, lessThan(2500));
+    });
   });
 
   group('closure benchmarks', () {
@@ -319,13 +365,14 @@ void main() {
 
   group('measureDiff', () {
     test('marks differences that are not significant', () async {
+      // The representative time is the low end of the samples, 1 us here.
       final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
       final lines = <String>[];
       await FixedBenchmark('mine', same).measureDiff(
         [FixedBenchmark('other', same)],
         log: lines.add,
       );
-      expect(lines.last, 'other: 2.67 Gbps [best] (≈ same)');
+      expect(lines.last, 'other: 8 Gbps [best] (≈ same)');
     });
 
     test('verify', () async {
