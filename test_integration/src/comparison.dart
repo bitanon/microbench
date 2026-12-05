@@ -129,7 +129,9 @@ Future<void> comparisons() async {
   check('runComparison groups', groups.groups.map((g) => g.name).toList(),
       ['Sum', 'Only small']);
   check('runComparison skipped cell', groups.groups[1].rows[1].cells[0], null);
-  check('runComparison best', groups.cell(groups.groups[0], 0, 0).isBest, true);
+  // Which row wins depends on the platform; one of them must.
+  check('runComparison best',
+      [0, 1].any((r) => groups.cell(groups.groups[0], r, 0).isBest), true);
 
   // A progress callback sees every cell as it finishes.
   final seen = <String>[];
