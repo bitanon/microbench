@@ -171,7 +171,7 @@ void rendererStyles() {
   section('Renderer styles');
   final style = CellStyle.html;
   check('CellStyle.html', [style.bestMark, style.similarMark],
-      ['&#127775;', '&#8776;']);
+      ['&#127775;', '&#128310;']);
   final custom = CellStyle(barWidth: 0, ratios: false);
   check('CellStyle custom', [custom.barWidth, custom.ratios], [0, false]);
   final cell = ComparisonCell(

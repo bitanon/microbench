@@ -56,6 +56,11 @@ const _maxExtraWarmup = 2000000;
 /// unmeasurable; the cap only keeps the loop from spinning forever.
 const _maxBatch = 1 << 30;
 
+/// A zone value of type `Stopwatch Function()` that replaces the clock of
+/// the benchmarks measured in the zone. Tests use it to simulate a clock as
+/// coarse as some browsers' (1 ms), which the VM's never is.
+const engineClockKey = #microbench.engineClock;
+
 /// Never measured: timed once each before any benchmark, they give the
 /// calls to `run` in [_timeSync] and [_timeAsync] more receiver classes than
 /// the JIT inlines for. Otherwise the JIT inlines one benchmark of a
@@ -169,7 +174,11 @@ class _Session {
 
   final Benchmark benchmark;
   final BenchmarkOptions options;
-  final _watch = Stopwatch()..start();
+  final Stopwatch _watch = switch (Zone.current[engineClockKey]) {
+    Stopwatch Function() clock => clock(),
+    _ => Stopwatch(),
+  }
+    ..start();
   late final double _microsPerTick = 1e6 / _watch.frequency;
 
   /// The benchmark that is timed: [benchmark] itself, or the sync or async

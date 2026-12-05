@@ -4,7 +4,10 @@
 // The timing engine's contract. Only these tests measure for real; they
 // assert counts, order and bounds, never speeds.
 
+import 'dart:async';
+
 import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/src/engine.dart' show engineClockKey;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -162,6 +165,21 @@ void main() {
       // be more runs than samples.
       expect(m.samples, 9);
       expect(m.runs, greaterThanOrEqualTo(9));
+    });
+
+    test('a batch a coarse clock times as zero grows instead', () async {
+      final m = await runZoned(
+        () => SyncBenchmark.from('one', () => 1).measure(const BenchmarkOptions(
+            warmup: Duration.zero,
+            batchTarget: Duration.zero,
+            samples: 3,
+            rounds: 1)),
+        zoneValues: {engineClockKey: _CoarseClock.new},
+      );
+      expect(m.samples, 3);
+      // Only batches long enough to read 1 ms became samples.
+      expect(m.runs, greaterThan(3));
+      expect(m.runtimeMicros, greaterThan(0));
     });
 
     test('rounds and samples below 1 count as 1', () {
@@ -372,4 +390,28 @@ void main() {
       expect(r[2]!.samples, 1);
     });
   });
+}
+
+/// A clock that ticks once per millisecond, like some browsers'.
+class _CoarseClock implements Stopwatch {
+  final _real = Stopwatch();
+
+  @override
+  int get frequency => 1000;
+  @override
+  int get elapsedTicks => _real.elapsedMicroseconds ~/ 1000;
+  @override
+  int get elapsedMilliseconds => elapsedTicks;
+  @override
+  int get elapsedMicroseconds => elapsedTicks * 1000;
+  @override
+  Duration get elapsed => Duration(milliseconds: elapsedTicks);
+  @override
+  bool get isRunning => _real.isRunning;
+  @override
+  void start() => _real.start();
+  @override
+  void stop() => _real.stop();
+  @override
+  void reset() => _real.reset();
 }
