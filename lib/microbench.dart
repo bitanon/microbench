@@ -20,7 +20,8 @@ export 'src/core/metric.dart';
 export 'src/core/options.dart';
 export 'src/core/stats.dart';
 export 'src/diff/diff.dart';
-export 'src/main/main.dart' hide effectiveArgs;
+export 'src/main/main.dart'
+    hide effectiveArgs, programOptionValues, settingsFromArgs;
 export 'src/renderer/renderer.dart';
 export 'src/settings.dart';
 export 'src/table/table.dart';

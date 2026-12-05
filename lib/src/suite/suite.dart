@@ -11,10 +11,9 @@ import 'dart:async';
 import '../bench/bench.dart';
 import '../core/metric.dart';
 import '../main/main.dart';
-import '../platform/platform_stub.dart'
-    if (dart.library.io) '../platform/platform_io.dart' as platform;
 import '../renderer/renderer.dart';
 import '../settings.dart';
+import '../settings_ext.dart';
 import '../table/table.dart';
 
 part 'declare.dart';

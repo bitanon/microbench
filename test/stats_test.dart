@@ -28,11 +28,9 @@ void main() {
           closeTo(0.08085559837005228, 1e-6));
     });
 
-    test('identical samples are not significant', () {
+    test('identical and all-tied samples are not significant', () {
+      // Both are all-tied inputs; they reach the same `z <= 0` branch.
       expect(mannWhitneyP([1, 2, 3, 4], [1, 2, 3, 4]), 1);
-    });
-
-    test('all values tied', () {
       expect(mannWhitneyP([2, 2, 2], [2, 2, 2]), 1);
     });
 

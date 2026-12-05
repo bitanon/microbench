@@ -52,10 +52,10 @@ Future<Comparison> runComparison({
       onMeasure,
 }) async {
   final settings = BenchmarkSettings.current;
-  final opts = options ?? settings.options ?? BenchmarkOptions.standard;
+  final opts = settings.optionsOr(options);
   final check = verify ?? settings.verify;
   final sink = out ?? settings.out;
-  final format = renderer ?? settings.renderer ?? const MarkdownTableRenderer();
+  final format = settings.rendererOr(renderer, const MarkdownTableRenderer());
   final table = Comparison(
     columns: columns,
     title: title,

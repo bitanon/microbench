@@ -49,6 +49,8 @@ abstract class Benchmark {
   /// - [options]: timing parameters.
   /// - [metric]: what to compare, throughput by default.
   /// - [verify]: first check that all benchmarks return equal results.
+  /// - [alpha]: the significance level: a difference whose p-value is at or
+  ///   above it is shown as `≈ same`.
   /// - [log]: where the lines go, [print] by default.
   ///
   /// Throws:
@@ -58,6 +60,7 @@ abstract class Benchmark {
     BenchmarkOptions options = BenchmarkOptions.standard,
     Metric metric = Metric.throughput,
     bool verify = false,
+    double alpha = 0.05,
     void Function(String line) log = print,
   }) async {
     final all = [this, ...others];
@@ -78,7 +81,7 @@ abstract class Benchmark {
           results.first.sampleMicros,
           results[i].sampleMicros,
         );
-        line += p != null && p >= 0.05
+        line += p != null && p >= alpha
             ? ' (≈ same)'
             : ratioText(scores[i], scores.first, ' (', ')');
       }

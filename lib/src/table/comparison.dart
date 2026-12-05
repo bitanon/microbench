@@ -126,16 +126,48 @@ class Comparison {
         'groups': [for (final group in groups) group.toJson()],
       };
 
+  /// Ranked cells by group, filled on first use and kept: every renderer
+  /// walks every cell, so rendering a table twice must not rescore it.
+  final _ranked = <ComparisonGroup, List<List<ComparisonCell>>>{};
+
   /// The cell at [row] and [column] of [group], ranked within its column.
   ComparisonCell cell(ComparisonGroup group, int row, int column) {
-    var best = 0.0;
+    final rows = _ranked[group] ?? _rankGroup(group);
+    return rows[row][column];
+  }
+
+  /// Ranks every cell of [group] once and keeps the result.
+  List<List<ComparisonCell>> _rankGroup(ComparisonGroup group) {
+    final rows = [
+      for (final _ in group.rows)
+        List<ComparisonCell>.filled(columns.length, _placeholder,
+            growable: false),
+    ];
+    // Best per column, from one pass over the rows.
+    final best = List<double>.filled(columns.length, 0);
     for (final r in group.rows) {
-      final m = r.cells[column];
-      if (m != null) {
+      for (var c = 0; c < columns.length; c++) {
+        final m = r.cells[c];
+        if (m == null) continue;
         final s = metric.score(m);
-        if (s > best) best = s;
+        if (s > best[c]) best[c] = s;
       }
     }
+    for (var r = 0; r < group.rows.length; r++) {
+      for (var c = 0; c < columns.length; c++) {
+        rows[r][c] = _rank(group, r, c, best[c]);
+      }
+    }
+    return _ranked[group] = rows;
+  }
+
+  /// Ranks one cell, given the best score of its column.
+  ComparisonCell _rank(
+    ComparisonGroup group,
+    int row,
+    int column,
+    double best,
+  ) {
     final m = group.rows[row].cells[column];
     final score = m == null ? 0.0 : metric.score(m);
     final b = group._baseline ?? baseline;
@@ -163,3 +195,12 @@ class Comparison {
     );
   }
 }
+
+/// A cell that never shows, used to fill a group's ranking before ranking.
+const _placeholder = ComparisonCell(
+  measurement: null,
+  score: 0,
+  best: 0,
+  isBaseline: false,
+  ratio: null,
+);

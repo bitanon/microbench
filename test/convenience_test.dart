@@ -2,6 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'package:microbench/microbench.dart';
+import 'package:microbench/src/main/main.dart' show settingsFromArgs;
 import 'package:microbench/suite.dart' as suite;
 import 'package:test/test.dart';
 

@@ -44,6 +44,8 @@ TableRenderer? _rendererNamed(
 ///
 /// Parameters:
 /// - [args]: the command line.
+/// - [values]: [args] already parsed by [programOptionValues], when the
+///   caller has them, so the options are not parsed twice.
 /// - [formats]: extra names for `--format`, tried before the built-in ones
 ///   (see [BenchmarkSettings.formats]).
 ///
@@ -52,9 +54,10 @@ TableRenderer? _rendererNamed(
 ///   `--format` renderer is unknown.
 BenchmarkSettings parseSettings(
   List<String> args, {
+  Map<String, String?>? values,
   Map<String, TableRenderer> formats = const {},
 }) {
-  final values = programOptionValues(args);
+  values ??= programOptionValues(args);
   if (values == null || values.containsKey('-h')) {
     throw FormatException('not a benchmark option', args);
   }

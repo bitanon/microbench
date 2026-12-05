@@ -43,16 +43,16 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     platform.setExitCode(64);
     return;
   }
-  final parsed = parseSettings(effectiveArgs(args), formats: outer.formats);
+  final parsed =
+      parseSettings(effective, values: values, formats: outer.formats);
 
-  final filter = values['--filter'];
   final sink = outPath == null
       ? outer.out ?? console
       : platform.openOutput(outPath, echo: true);
   final tables = <Comparison>[];
   final settings = BenchmarkSettings(
     options: parsed.options ?? outer.options,
-    filter: filter == null ? outer.filter : parsed.filter,
+    filter: outer.filterOr(parsed.filter),
     renderer: values.containsKey('--format') || outPath != null
         ? fileRenderer
         : parsed.renderer ?? outer.renderer ?? fileRenderer,

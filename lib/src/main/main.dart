@@ -16,6 +16,7 @@ import '../platform/platform_stub.dart'
 import 'program_options.dart';
 import '../renderer/renderer.dart';
 import '../settings.dart';
+import '../settings_ext.dart';
 import '../suite/suite.dart';
 import '../table/table.dart';
 

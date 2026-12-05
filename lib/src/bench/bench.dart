@@ -16,8 +16,11 @@ import '../core/options.dart';
 import '../core/stats.dart';
 
 part 'async_benchmark.dart';
+part 'batches.dart';
 part 'benchmark.dart';
+part 'blackhole.dart';
 part 'closure_benchmark.dart';
 part 'measure_all.dart';
 part 'session.dart';
 part 'sync_benchmark.dart';
+part 'warmup.dart';

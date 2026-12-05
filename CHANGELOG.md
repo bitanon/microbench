@@ -20,6 +20,14 @@
   spend the full `duration`.
 - `BenchmarkSettings.formats` names a `TableRenderer`, so `--format=NAME` and
   `--out=FILE.NAME` reach a custom renderer in `runMain`.
+- `measureDiff` takes `alpha`, the level below which a difference counts as
+  significant, matching `compare` and `runComparison`; it was fixed at 0.05.
+- The command-line parsing helpers `programOptionValues` and
+  `settingsFromArgs` are no longer exported. They were reachable by accident
+  through `main.dart` and were never documented.
+- Internal: `bench/session.dart` (368 lines) is split into `blackhole.dart`,
+  `batches.dart`, `warmup.dart` and `session.dart`, and the ranking of a
+  table is computed once per group instead of per rendered cell.
 - `compare`, `matrix` and `runComparison` in a plain `void main()` pick up
   the runner's options (`--quick`, `--filter`, `--format`, `--verify`).
 - `benchmarkColumns(name, {column: run}, sizes: [...])` declares one row

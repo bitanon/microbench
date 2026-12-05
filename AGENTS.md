@@ -87,10 +87,13 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 - **Runs on the web.** Ints are JS doubles on node: no 64-bit literals or
   shifts past 31 bits, in tests too. VM-only tests use `@TestOn('vm')`.
 - **The timing loop is the product.** Any change to `measureSync`/`measure`
-  must keep: warmup, batch sizing from `BenchmarkOptions.batchSize`, the
-  `_blackhole` store on every run, `_keepAlive()` after measuring, and
-  teardown in `finally`. Sessions (`measureAll`) keep the alternating
-  A B B A round order.
+  must keep: warmup (which ends early once the per-call time stops
+  improving), batch sizing from `BenchmarkOptions.batchSize`, the
+  `_blackhole` store on every run, `_keepAlive()` after measuring, the
+  early stop once the low end settles for `BenchmarkOptions.minSamples`
+  batches, the zero-timed-batch growth via `growBatch`, and teardown in
+  `finally`. Sessions (`measureAll`) keep the alternating A B B A round
+  order.
 - **Public API is a contract** once published. Renames and removals need
   the owner's decision and a `**Breaking Changes**:` CHANGELOG entry.
 - **100% dartdoc and line coverage.** Tests use fixed `Measurement`s (see

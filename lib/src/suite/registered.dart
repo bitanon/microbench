@@ -19,8 +19,8 @@ Future<Comparison?> runRegistered() async {
         .add(e);
   }
   final settings = BenchmarkSettings.current;
-  final out = settings.out ?? platform.standardOutput();
-  final renderer = settings.renderer ?? const TextTableRenderer();
+  final out = settings.sink;
+  final renderer = settings.rendererOr(null, const TextTableRenderer());
   final columns = entries.first.columns;
   if (columns == null) {
     var sized = true;

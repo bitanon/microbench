@@ -7,10 +7,9 @@ import 'bench/bench.dart';
 import 'core/format.dart';
 import 'core/metric.dart';
 import 'core/options.dart';
-import 'platform/platform_stub.dart'
-    if (dart.library.io) 'platform/platform_io.dart' as platform;
 import 'renderer/renderer.dart';
 import 'settings.dart';
+import 'settings_ext.dart';
 import 'table/table.dart';
 
 /// Compares closures that do the same work, and prints a table.
@@ -158,7 +157,7 @@ Future<Comparison> _run({
     options: options,
     verify: verify,
     alpha: alpha,
-    out: out ?? settings.out ?? platform.standardOutput(),
-    renderer: renderer ?? settings.renderer ?? const TextTableRenderer(),
+    out: out ?? settings.sink,
+    renderer: settings.rendererOr(renderer, const TextTableRenderer()),
   );
 }

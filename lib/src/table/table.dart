@@ -17,6 +17,7 @@ import '../core/options.dart';
 import '../core/stats.dart';
 import '../renderer/renderer.dart';
 import '../settings.dart';
+import '../settings_ext.dart';
 part 'cell.dart';
 part 'comparison.dart';
 part 'groups.dart';
