@@ -1,4 +1,4 @@
-# _next_
+# 0.7.4
 
 - ✨ [**Improvements**]
   - The progress panel shows, for each benchmark, a bar of its samples,
