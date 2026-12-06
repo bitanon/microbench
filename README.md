@@ -22,9 +22,9 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/demo.gif" alt="microbench measuring four Base-16 encoders: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live" width="1021">
+  <img src=".github/assets/demo.gif" alt="microbench measuring four Base-16 encoders: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live" width="931">
   <br>
-  <sub>A <code>--full</code> run of a real benchmark suite, at 1.25x speed.</sub>
+  <sub>A complete <code>--full</code> run of a real benchmark suite, sped up 2.5x.</sub>
 </p>
 
 Compare Dart implementations on the same inputs, see how their timings vary,
