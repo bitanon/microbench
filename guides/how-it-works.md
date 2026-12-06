@@ -252,6 +252,15 @@ different days, pool the same way with
 `--processes` needs a native runtime: a program on the web measures in one
 process.
 
+The processes run one after another, never at once, and none is pinned to
+a core. On an 8-core machine, cells that allocate a lot (decoding 1 MB into
+a new buffer) measured 30–40% slower with 3 processes at once, and 22%
+slower in a single process pinned to one core, while noise moved them less
+than 3%. The garbage collector works on helper threads that use the spare
+cores; take those away, with other processes or a pin, and a cell measures
+the contention instead of the code. The ratios between libraries moved by
+up to 30% with it.
+
 ## Deciding whether a difference is real
 
 Two benchmarks rarely measure exactly the same. To tell a real difference
