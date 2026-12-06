@@ -1,4 +1,4 @@
-# _next_
+# 0.7.1
 
 - 🐛 [**Fixes**]
   - The progress display redraws as soon as a benchmark changes phase
