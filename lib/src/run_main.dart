@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'comparison.dart';
 import 'diff.dart';
@@ -59,6 +60,7 @@ const _valued = [
   '--batch',
   '--processes',
   '--progress',
+  '--process-share',
 ];
 
 /// Whether [argument] is one of [programOptionsUsage], in its accepted form:
@@ -212,6 +214,36 @@ int _processes(Map<String, String?> values) {
   return n;
 }
 
+/// How many processes [values] split each measurement between: the
+/// `--process-share` a process of `--processes` gets from its parent;
+/// otherwise 1.
+///
+/// Throws:
+/// - [FormatException] if `--process-share` is not a positive whole number.
+int _processShare(Map<String, String?> values) {
+  final text = values['--process-share'];
+  if (text == null) return 1;
+  final n = int.tryParse(text);
+  if (n == null || n < 1) {
+    throw FormatException('invalid --process-share', text);
+  }
+  return n;
+}
+
+/// [options] for one of [processes] processes that measure together: the
+/// samples, rounds and time cap are split between them, so pooling them
+/// takes as many samples as one process would, in about the same time.
+/// Every process gets at least 2 rounds when [options] has 2 or more.
+BenchmarkOptions shareOptions(BenchmarkOptions options, int processes) {
+  if (processes <= 1) return options;
+  final rounds = (options.rounds / processes).ceil();
+  return options.copyWith(
+    samples: (options.samples / processes).ceil(),
+    rounds: math.max(math.min(options.rounds, 2), rounds),
+    duration: options.duration ~/ processes,
+  );
+}
+
 /// The options files and comparing are left out of: the other processes of
 /// `--processes` measure, and this one reports.
 const _reportOnly = [
@@ -222,11 +254,12 @@ const _reportOnly = [
   '--format',
   '--processes',
   '--progress',
+  '--process-share',
 ];
 
-/// [args] for another process of `--processes`: without [_reportOnly]
-/// options before `--`, and measuring in that process only.
-List<String> _otherProcessArgs(List<String> args) {
+/// [args] for another of [processes] processes: without [_reportOnly]
+/// options before `--`, measuring in that process only its share.
+List<String> _otherProcessArgs(List<String> args, int processes) {
   final end = args.indexOf('--');
   final options = end < 0 ? args : args.sublist(0, end);
   return [
@@ -234,6 +267,7 @@ List<String> _otherProcessArgs(List<String> args) {
       if (!_reportOnly.any((o) => a == o || a.startsWith('$o='))) a,
     '--processes=1',
     '--format=json',
+    '--process-share=$processes',
     if (end >= 0) ...args.sublist(end),
   ];
 }
@@ -352,7 +386,7 @@ Future<PooledRuns?> _otherProcesses(
       (args, onProgress) => platform.runAgain(args, onProgress: onProgress);
   // coverage:ignore-end
   final runs = <List<Comparison>>[];
-  final other = _otherProcessArgs(args);
+  final other = _otherProcessArgs(args, processes);
   final stop =
       progress == null ? null : platform.everyQuarterSecond(progress.tick);
   try {
@@ -435,10 +469,12 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final outer = BenchmarkSettings.current;
   BenchmarkSettings parsed;
   int processes;
+  int share;
   ProgressReporter? progress;
   try {
     parsed = _settings(values, outer.formats, base: outer.options);
     processes = _processes(values);
+    share = _processShare(values);
     progress = _progress(
         values,
         parsed.options ?? outer.options ?? BenchmarkOptions.standard,
@@ -459,13 +495,21 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     return;
   }
 
+  // Pooled, each process measures its share; the other processes measure
+  // theirs with `--process-share`.
+  if (pooled != null) share = processes;
+  final options = parsed.options ?? outer.options;
+  final shared = share > 1
+      ? shareOptions(options ?? BenchmarkOptions.standard, share)
+      : options;
+
   final outPath = values['--out'];
   final file =
       outPath == null ? null : platform.openOutput(outPath, echo: true);
   final sink = file ?? outer.out ?? console;
   final tables = <Comparison>[];
   final settings = BenchmarkSettings(
-    options: parsed.options ?? outer.options,
+    options: shared,
     filter: parsed.filter ?? outer.filter,
     renderer: parsed.renderer ?? outer.renderer,
     formats: outer.formats,

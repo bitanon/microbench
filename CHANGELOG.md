@@ -1,5 +1,14 @@
 # _next_
 
+- 💥 [**Breaking Changes**]
+  - `--processes=N` splits each measurement between the N processes
+    instead of repeating it in each: every process takes 1/N of the
+    samples, rounds and time cap (at least 2 rounds), so pooling them
+    takes about as long as one process. `--thorough` measures 40 samples
+    in each of its 3 processes instead of 120, about 3 times sooner. On a
+    codec library's UTF-8 rows, 18 runs showed no change in how much the
+    results drift between runs; most of that drift comes from the process
+    itself, which pooling still averages over.
 - ✨ [**Improvements**]
   - Progress on standard error while benchmarks run: the cell being
     measured, what each of its benchmarks is doing (warming up, which

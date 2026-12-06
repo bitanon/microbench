@@ -19,7 +19,8 @@ import 'package:microbench/src/run_main.dart'
         effectiveArgs,
         environmentSettings,
         progressZoneKey,
-        runAgainZoneKey;
+        runAgainZoneKey,
+        shareOptions;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -198,7 +199,7 @@ Future<void> main(List<String> args) async {
   if (args.contains('--processes=1')) {
     final save = args.firstWhere((a) => a.startsWith('--save='));
     final expected = ['--quick', '--filter=kept', '--processes=1',
-        '--format=json', save, '--', 'own'];
+        '--format=json', '--process-share=2', save, '--', 'own'];
     if (jsonEncode(args) != jsonEncode(expected)) {
       stderr.write('got \$args');
       exitCode = 5;
@@ -250,8 +251,8 @@ Future<void> main(List<String> args) async {
           .single
           .cells
           .single!;
-      // Two processes of 12 samples each.
-      expect(m.samples, 2 * BenchmarkOptions.quick.samples);
+      // Two processes of half the samples each.
+      expect(m.samples, BenchmarkOptions.quick.samples);
       expect(m.marginMicros, greaterThan(0));
       expect(File(out).readAsStringSync(), contains('| kept |'));
     }, timeout: const Timeout(Duration(minutes: 3)));
@@ -266,6 +267,7 @@ Future<void> main(List<String> args) async {
     }, timeout: const Timeout(Duration(minutes: 3)));
 
     test('in process: the other processes get the measuring options', () async {
+      final fixedRow = FixedBenchmark('r', Measurement.fromSamples([1]));
       final calls = <List<String>>[];
       final save = '${dir.path}/in_process.jsonl';
       Future<String> other(
@@ -297,9 +299,7 @@ Future<void> main(List<String> args) async {
             title: 'T',
             columns: ['c'],
             groups: {
-              'g': (_) => [
-                    FixedBenchmark('r', Measurement.fromSamples([1]))
-                  ],
+              'g': (_) => [fixedRow]
             },
             out: StringBuffer(),
           );
@@ -307,8 +307,17 @@ Future<void> main(List<String> args) async {
         zoneValues: {runAgainZoneKey: other},
       );
       expect(calls, hasLength(2));
-      expect(calls.first,
-          ['--quick', '--processes=1', '--format=json', '--', 'own']);
+      expect(calls.first, [
+        '--quick',
+        '--processes=1',
+        '--format=json',
+        '--process-share=3',
+        '--',
+        'own',
+      ]);
+      // This process measures its third too.
+      expect(fixedRow.lastOptions!.samples, 4);
+      expect(fixedRow.lastOptions!.rounds, 2);
       final m = parseComparisons(File(save).readAsStringSync())
           .single
           .groups
@@ -407,7 +416,7 @@ void main() => benchmark('plain', () => 1);
           .single
           .cells
           .single!;
-      expect(m.samples, 3 * BenchmarkOptions.quick.samples);
+      expect(m.samples, BenchmarkOptions.quick.samples); // a third in each
     }, timeout: const Timeout(Duration(minutes: 3)));
   });
 
@@ -434,6 +443,8 @@ void main() => benchmark('plain', () => 1);
         ['--processes=two'],
         ['--batch=0'],
         ['--progress=loud'],
+        ['--process-share=0'],
+        ['--process-share=x'],
       ]) {
         var ran = false;
         exitCode = 0;
@@ -580,6 +591,38 @@ void main() => benchmark('plain', () => 1);
         expect(exitCode, 1);
         expect(progress.toString(), endsWith('\x1b[J'));
       });
+    });
+
+    test('--process-share measures a share of the samples', () async {
+      BenchmarkOptions? seen;
+      await runMain(['--quick', '--process-share=2', '--progress=off'],
+          () => seen = BenchmarkSettings.current.options);
+      expect(seen!.samples, 6);
+      // Without a preset, a share of the standard options.
+      await runMain(['--process-share=4', '--progress=off'],
+          () => seen = BenchmarkSettings.current.options);
+      expect(seen!.samples, 10);
+      await runMain(
+          ['--progress=off'], () => seen = BenchmarkSettings.current.options);
+      expect(seen, isNull);
+    });
+
+    test('shareOptions splits samples, rounds and the time cap', () {
+      const full = BenchmarkOptions.thorough;
+      expect(shareOptions(full, 1), same(full));
+      final third = shareOptions(full, 3);
+      expect(third.samples, 40);
+      expect(third.rounds, 3);
+      expect(third.duration, const Duration(microseconds: 3333333));
+      expect(third.warmup, full.warmup);
+      expect(third.batchTarget, full.batchTarget);
+      expect(third.statistic, full.statistic);
+      // At least one sample, and 2 rounds when there were 2 or more.
+      final tiny =
+          shareOptions(const BenchmarkOptions(samples: 2, rounds: 4), 5);
+      expect(tiny.samples, 1);
+      expect(tiny.rounds, 2);
+      expect(shareOptions(const BenchmarkOptions(rounds: 1), 5).rounds, 1);
     });
 
     test('--out picks the format from the extension', () async {

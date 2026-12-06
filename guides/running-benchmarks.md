@@ -16,12 +16,13 @@ files to run just those, or folders to search them.
 | ------------ | -------------------------------- | --------------------------------------------- |
 | `--quick`    | about 0.1 s                      | trying things out while you write a benchmark |
 | _(none)_     | about 2 s                        | everyday comparisons                          |
-| `--thorough` | about 6 s in each of 3 processes | close calls and numbers you will publish      |
+| `--thorough` | about 2 s in each of 3 processes | close calls and numbers you will publish      |
 
 The times are for measuring after warmup; warmup adds at least 20 ms, 100
 ms or 500 ms, and lasts longer while the code is still getting faster.
-`--thorough` runs the program in 3 processes, one after another, and pools
-their samples; `--processes=N` picks another number. A
+`--thorough` runs the program in 3 processes, one after another, each
+taking a third of its 120 samples, and pools them; `--processes=N` picks
+another number, and splits the samples between N processes. A
 benchmark whose single run takes longer than its batch is cut off by a time
 budget instead, so slow benchmarks do not take forever.
 

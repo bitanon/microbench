@@ -47,8 +47,9 @@ final class BenchmarkOptions {
   );
 
   /// For close calls and published numbers: 120 samples of 50 ms batches in
-  /// 8 rounds, after at least 500 ms of warmup. `runMain` also measures it
-  /// in 3 processes by default (`--processes`).
+  /// 8 rounds, after at least 500 ms of warmup. `runMain` measures it in 3
+  /// processes by default (`--processes`), each taking a third of the
+  /// samples, rounds and time cap: about 40 samples in 3 rounds each.
   static const thorough = BenchmarkOptions(
     warmup: Duration(milliseconds: 500),
     batchTarget: Duration(milliseconds: 50),

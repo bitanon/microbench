@@ -131,6 +131,9 @@ default) caps the time per benchmark, with at least one sample per round.
 | default      |            100 ms | 50 ms |      40 |      4 |               2 s |
 | `--thorough` |            500 ms | 50 ms |     120 |      8 |              10 s |
 
+Measured in several processes (`--processes`), each process takes its
+share: with `--thorough`, 40 samples in 3 rounds, with a cap of 3.3 s.
+
 ## Summarizing: the trimmed mean
 
 Each sample is the per-run time of one batch, and two things make a batch
@@ -236,9 +239,14 @@ process's samples to each cell before summarizing it. Only this last
 process writes tables and files, so text a program writes between its
 tables stays where it was.
 
-With `--thorough`, the default is 3 processes; otherwise 1. A pooled cell
-reports all samples (120 per process with `--thorough`) and a confidence
-margin, which widens when the processes disagree. Runs saved separately, perhaps on
+With `--thorough`, the default is 3 processes; otherwise 1. The processes
+split the samples, rounds and time cap between them, so a pooled cell has
+as many samples as one process would have taken (120 with `--thorough`),
+in about the same time. Most of the difference between runs comes from the
+process itself, not from too few samples in one: on a codec library's
+UTF-8 rows, 3 processes of 40 samples drifted between runs as little as 3
+of 120. A pooled cell reports a confidence margin, which widens when the
+processes disagree. Runs saved separately, perhaps on
 different days, pool the same way with
 `dart run microbench pool run1.jsonl run2.jsonl --out=BENCHMARK.md`.
 `--processes` needs a native runtime: a program on the web measures in one
