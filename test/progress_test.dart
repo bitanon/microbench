@@ -114,6 +114,61 @@ void main() {
         ..cells = 12;
       expect(remainingMicros(state, 1e6), 0);
     });
+
+    test('counts down through a slow cell, by the first process', () {
+      // 4 cells; the third took 70 of the first process's 100 s.
+      final state = ProgressState('', 3)
+        ..totalCells = 4
+        ..processMicros.add(100e6)
+        ..firstCellEnds.addAll([10e6, 20e6, 90e6, 100e6])
+        ..process = 2
+        ..cells = 2
+        ..cellEnd = 20e6;
+      // In the slow cell: it goes down as time passes, where the pace of
+      // the cells so far had it go up (from 130 s to 160 s).
+      expect(remainingMicros(state, 30e6), 70e6 + 100e6);
+      expect(remainingMicros(state, 60e6), 40e6 + 100e6);
+      // Overrun, it still counts the last cell.
+      expect(remainingMicros(state, 95e6), 10e6 + 100e6);
+      // Twice as slow as the first process so far: twice as long.
+      state.cellEnd = 40e6;
+      expect(remainingMicros(state, 50e6), 150e6 + 100e6);
+      // Before its first cell, at the pace of the finished processes.
+      state
+        ..cells = 0
+        ..cellEnd = 0;
+      expect(remainingMicros(state, 5e6), 95e6 + 100e6);
+      // Every cell done: what the scaled process has left.
+      state
+        ..process = 3
+        ..cells = 4
+        ..cellEnd = 100e6;
+      expect(remainingMicros(state, 99e6), 1e6);
+      expect(remainingMicros(state, 101e6), 0);
+    });
+
+    test('the first process tells when each cell ended', () {
+      final r = reporter(ProgressMode.off, StringBuffer(), processes: 2)
+        ..startProcess(1)
+        ..cellDone('a')
+        ..cellDone('b');
+      final ends = r.state.firstCellEnds;
+      expect(ends, hasLength(2));
+      expect(ends[1], greaterThan(ends[0]));
+      expect(r.state.cellEnd, ends[1]);
+      r
+        ..endProcess(2)
+        ..startProcess(2);
+      expect(r.state.cellEnd, 0);
+      const cell = '{"b":[],"r":0,"R":0,"q":0,"v":false,"n":1}';
+      r.childLine(cell);
+      final end = r.state.cellEnd;
+      expect(end, greaterThan(0));
+      // No new cell, nothing noted; a later process adds no profile.
+      r.childLine(cell);
+      expect(r.state.cellEnd, end);
+      expect(ends, hasLength(2));
+    });
   });
 
   test('BenchProgress and ProgressState round-trip through JSON', () {
@@ -221,7 +276,7 @@ void main() {
       expect(panels[0], contains('UTF-8 / decode / 1 KB'));
       expect(panels[0], contains('warming up'));
       expect(panels[0], contains('· lib           waiting'));
-      expect(panels[1], contains('◌ lib           setting up'));
+      expect(panels[1], contains('○ lib           setting up'));
       expect(
           panels[2], contains('◐ lib           warming up 2.48 us → 2.41 us'));
       expect(panels[3], contains('round 5/8  ▶ B A'));
@@ -241,8 +296,8 @@ void main() {
         ..cellDone('a');
       final panel = r.richPanel(0);
       // 3 of 4 cells.
-      expect(panel[2], ' process 2/2  ███████████████░░░░░  cell 2 of 2');
-      expect(panel[3], contains('left'));
+      expect(panel[3], ' process 2/2  ███████████████░░░░░  cell 2 of 2');
+      expect(panel[4], contains('left'));
     });
 
     /// A rich reporter in process 2 of 2, where process 1 took 10 minutes
@@ -280,7 +335,7 @@ void main() {
     test('the spread, the ratio to the first, and when the run ends', () {
       final panel = measured(80).richPanel(600000000);
       final text = panel.map(plain).toList();
-      expect(text[3], ' 10:00 elapsed · about 10 min left · done at 00:00');
+      expect(text[4], ' 10:00 elapsed · about 10 min left · done at 00:00');
       expect(text, contains('   ○ a  ██████████      8/8  2 us/run     ±0%'));
       expect(
           text,
@@ -337,7 +392,7 @@ void main() {
         ..startProcess(1)
         ..measuring(['a' * 40]);
       final panel = r.richPanel(0);
-      expect(panel.first, contains('\x1b[1;36mmicrobench\x1b[0m'));
+      expect(panel[1], contains('\x1b[1;36mmicrobench\x1b[0m'));
       for (final line in panel) {
         expect(
             line.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '').length, lessThan(40),
@@ -359,7 +414,7 @@ void main() {
       final out = StringBuffer();
       final r = reporter(ProgressMode.rich, out)..startProcess(1);
       final first = out.toString();
-      expect(first, startsWith(' microbench'));
+      expect(first, startsWith(' ─'));
       final height = '\n'.allMatches(first).length;
       r.measuring(['a']);
       expect(out.toString().substring(first.length),
@@ -392,7 +447,7 @@ void main() {
         ..opening(1);
       final last = out.toString().split('\x1b[J').last;
       expect(last, contains('○ a  waiting'));
-      expect(last, contains('◌ b  setting up'));
+      expect(last, contains('○ b  setting up'));
     });
 
     test('console text goes between clearing and drawing again', () {

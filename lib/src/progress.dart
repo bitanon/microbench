@@ -195,6 +195,15 @@ final class ProgressState {
   /// How long each finished process took, in microseconds.
   final processMicros = <double>[];
 
+  /// When each cell of the first process ended, in microseconds from its
+  /// start. Every process measures the same cells in the same order, so
+  /// this tells how long the rest of a later one should take.
+  final firstCellEnds = <double>[];
+
+  /// When the last cell of the current process ended, in microseconds
+  /// from its start; 0 before the first.
+  double cellEnd = 0;
+
   /// The cell being measured: `title / group / column`.
   String get where => [
         if (title != null) title!,
@@ -234,19 +243,34 @@ final class ProgressState {
   }
 }
 
-/// Microseconds left in the run: the cells left in this process at its own
-/// pace, plus the processes left at the average pace of the finished ones;
-/// `null` until a process has finished.
+/// Microseconds left in the run, [processMicros] into the current process:
+/// what is left of it, plus the processes left at the average time of the
+/// finished ones; `null` until a process has finished.
+///
+/// What is left of this process follows how long each cell took in the
+/// first ([ProgressState.firstCellEnds]), scaled by how this process
+/// compares so far. So a slow cell counts down like any other, instead of
+/// slowing the pace of every cell left; and the estimate never drops below
+/// the cells after the current one.
 double? remainingMicros(ProgressState state, double processMicros) {
   final total = state.totalCells;
   final finished = state.processMicros;
   if (total == null || finished.isEmpty) return null;
   final perProcess = finished.reduce((a, b) => a + b) / finished.length;
-  final pace = state.cells > 0
-      ? processMicros / state.cells
-      : perProcess / math.max(total, 1);
-  final here = math.max(0, total - state.cells) * pace;
-  return here + (state.processes - state.process) * perProcess;
+  final later = (state.processes - state.process) * perProcess;
+  final cells = math.min(state.cells, total);
+  final ends = state.firstCellEnds;
+  if (ends.length != total || ends.last <= 0) {
+    // No profile: the cells left at this process's pace so far.
+    final pace = cells > 0 ? processMicros / cells : perProcess / total;
+    return (total - cells) * pace + later;
+  }
+  final scale = cells > 0 && ends[cells - 1] > 0
+      ? state.cellEnd / ends[cells - 1]
+      : perProcess / ends.last;
+  final afterThis = cells < total ? ends.last - ends[cells] : 0.0;
+  final here = math.max(ends.last * scale - processMicros, afterThis * scale);
+  return math.max(0.0, here) + later;
 }
 
 /// [micros] as `m:ss`, or `h:mm:ss` from an hour.
@@ -396,6 +420,7 @@ final class ProgressReporter implements Progress {
       ..rounds = 0;
     _printedCells = 0;
     _processStart = _now;
+    state.cellEnd = 0;
     _update(force: true);
   }
 
@@ -414,7 +439,9 @@ final class ProgressReporter implements Progress {
 
   @override
   void childLine(String json) {
+    final before = state.cells;
     state.apply(jsonDecode(json) as Map<String, Object?>);
+    _cellsEnded(state.cells - before);
     _update();
   }
 
@@ -529,7 +556,20 @@ final class ProgressReporter implements Progress {
     state
       ..cells += 1
       ..lastCell = [state.where, row].where((s) => s.isNotEmpty).join(' / ');
+    _cellsEnded(1);
     _update(force: true);
+  }
+
+  /// Notes when the last [count] cells ended, for [remainingMicros].
+  void _cellsEnded(int count) {
+    if (count <= 0) return;
+    final at = _now - _processStart;
+    state.cellEnd = at;
+    if (state.processMicros.isEmpty) {
+      for (var i = 0; i < count; i++) {
+        state.firstCellEnds.add(at);
+      }
+    }
   }
 
   // ---- Showing it.
@@ -643,10 +683,12 @@ final class ProgressReporter implements Progress {
     final cell =
         total == null ? state.cells + 1 : math.min(state.cells + 1, total);
     final dot = _grey(' · ');
+    final rule = _grey(' ${'─' * math.max(0, width - 2)}');
     final rows = <String>[
+      rule,
       ' ${_paint('1;36', 'microbench')}$dot'
           '${state.label.split(' · ').join(dot)}',
-      _grey(' ${'─' * math.max(0, width - 2)}'),
+      rule,
     ];
     final process = state.processes > 1
         ? '${_grey('process')} ${_paint('1', '${state.process}')}'
@@ -717,7 +759,7 @@ final class ProgressReporter implements Progress {
     final sampled = b.taken > 0 && state.rounds > 0;
     final (glyph, code) = switch (b.phase) {
       Phase.waiting => ('·', '90'),
-      Phase.opening => ('◌', '0'),
+      Phase.opening => ('○', '90'),
       Phase.warming => ('◐', '33'),
       Phase.paused => ('○', '0'),
       Phase.measuring => ('●', '1;36'),
@@ -754,7 +796,10 @@ final class ProgressReporter implements Progress {
     } else {
       text = _paint('36', b.phase == Phase.done ? 'done' : 'measuring');
     }
-    final mark = b.phase == Phase.paused ? _grey(glyph) : _paint(code, glyph);
+    // Paused part-way through its samples, it is on its way: cyan.
+    final mark = b.phase == Phase.paused
+        ? _paint(sampled ? '36' : '90', glyph)
+        : _paint(code, glyph);
     final label = switch (b.phase) {
       Phase.waiting => _grey(name),
       Phase.measuring || Phase.warming || Phase.done => _paint(code, name),

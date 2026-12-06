@@ -1,3 +1,17 @@
+# _next_
+
+- 🐛 [**Fixes**]
+  - The time left no longer grows while a slow cell is measured. It used
+    the pace of the cells so far, which a cell of several minutes slowed
+    for every cell left; it now follows how long each cell took in the
+    first process, so it counts down through a slow cell too.
+- ✨ [**Improvements**]
+  - The progress panel has a rule above its header too, so it stands
+    apart from the tables written above it.
+  - A benchmark setting up shows a grey `○`, drawn the same size as the
+    other icons, in place of `◌`; one paused part-way through its samples
+    shows a cyan `○`.
+
 # 0.7.4
 
 - ✨ [**Improvements**]

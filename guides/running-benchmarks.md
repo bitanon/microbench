@@ -71,6 +71,7 @@ from the tables: the cell being measured, what each of its benchmarks is
 doing, and how long is left:
 
 ```
+ ──────────────────────────────────────────────────────────────────────
  microbench · full · 3 processes · trimmed mean
  ──────────────────────────────────────────────────────────────────────
  process 2/3  █████████░░░░░░░░░░░  cell 37 of 112
