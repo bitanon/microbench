@@ -21,9 +21,28 @@
   </small>
 </p>
 
+<p align="center">
+  <img src=".github/assets/demo.gif" alt="microbench measuring four Base-16 encoders: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live" width="1021">
+  <br>
+  <sub>A <code>--full</code> run of a real benchmark suite, at 1.25x speed.</sub>
+</p>
+
 Compare Dart implementations on the same inputs, see how their timings vary,
 and check for regressions across revisions. Run benchmarks as native
 executables, on the Dart VM, or as JavaScript and WebAssembly on Node.js.
+
+- **Fair comparisons.** Variants warm up in turns and are timed in
+  alternating rounds through one shared timing loop.
+- **Honest numbers.** `--full` gives each time a 95% confidence margin,
+  `≈ same` marks a difference that is not significant, and a table warns
+  when the machine was too busy to trust.
+- **Regression checks.** Save a run, compare the next one with it, and fail
+  CI on a significant slowdown.
+- **Every runtime.** The same file runs AOT, JIT, as JavaScript, or as
+  WebAssembly.
+- **Any output.** Text, Markdown, HTML, JSON, or a renderer of your own.
+- **Zero dependencies.** Add it as a dev dependency; it pulls in nothing
+  else.
 
 ## 📦 Install
 
@@ -90,7 +109,7 @@ groups join their names.
 For a walkthrough of setup, timing, and the output, see
 [Your first benchmark](guides/getting-started.md).
 
-## Choosing a benchmark API
+## 🧭 Choosing a benchmark API
 
 | Use case                                                         | API                                 | Runnable example                                           |
 | ---------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
@@ -141,24 +160,34 @@ benchmarks or calls `compare` and `runComparison` directly. When invoking
 a file directly with `dart run <file>`, wrap the body in
 `runMain(args, body)` to read its command-line arguments. The runner also
 accepts custom program arguments after `--`. `dart run microbench help`
-lists everything. [Running benchmarks](guides/running-benchmarks.md)
+lists everything.
+
+In a terminal, a live panel on standard error shows each variant warming
+up, its time per run, spread and ratio as samples arrive, and the time
+left. Logs and CI get a plain line per finished cell instead (`--progress=`).
+[Running benchmarks](guides/running-benchmarks.md)
 
 ## 🎯 Trusting the numbers
 
-The variants of a group are measured together. They warm up in turns until
-each one stops getting faster, then are timed in batches of about 50 ms,
-over rounds that alternate their order so gradual changes in machine load
-affect them all alike. Every variant goes through the same timing loop, and
-its results are kept where the compiler cannot discard them. Each cell
-reports the mean of its batch times without the slowest 10%: close to what
-a program pays over many calls, with the garbage collection the code causes
-counted and the worst spikes from the rest of the machine left out
-(`--statistic=` picks another summary), and a table warns when its
-samples varied too much to trust. Use `--quick` while building a benchmark
-and `--full` for close calls and published numbers: it repeats the
-measurement in 3 processes and pools them, so one lucky or unlucky process
-cannot decide the result, and shows each time with its 95% confidence
-margin, such as `±0.5%`.
+The variants of a group are measured together:
+
+- **Warmup in turns.** Each variant warms up until it stops getting faster.
+- **Alternating rounds.** Batches of about 50 ms are timed over rounds that
+  alternate the variants' order, so gradual changes in machine load affect
+  them all alike.
+- **One timing loop.** Every variant goes through the same loop, and its
+  results are kept where the compiler cannot discard them.
+- **A robust summary.** Each cell reports the mean of its batch times
+  without the slowest 10%: close to what a program pays over many calls,
+  with the garbage collection the code causes counted and the worst spikes
+  from the rest of the machine left out. `--statistic=` picks another
+  summary.
+- **Warnings.** A table warns when its samples varied too much to trust.
+
+Use `--quick` while building a benchmark and `--full` for close calls and
+published numbers: it repeats the measurement in 3 processes and pools
+them, so one lucky or unlucky process cannot decide the result, and shows
+each time with its 95% confidence margin, such as `±0.5%`.
 
 `[best]` marks the best measured score in a column. A row can also show
 `≈ same` when its samples do not differ significantly from the baseline
