@@ -1,4 +1,4 @@
-# _next_
+# 0.7.2
 
 - ✨ [**Improvements**]
   - A benchmark whose first run takes longer than warmup could last
