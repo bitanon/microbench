@@ -1,4 +1,4 @@
-# _next_
+# 0.5.1
 
 - A noise cell shows only 〰️ (`&#12336;&#65039;` in HTML) instead of its
   ratio followed by 🔶.
