@@ -219,14 +219,14 @@ other examples by task.
 
 ## 📚 Guides
 
-Follow the [guide index](guides/README.md) in order, or start with the task at hand.
+Start with the first two, then pick the task at hand. The
+[guide index](guides/README.md) says what each one covers.
 
-| Level        | Guides                                                                                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Beginner     | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                                                           |
-| Intermediate | [Writing good benchmarks](guides/writing-benchmarks.md) · [Running benchmarks](guides/running-benchmarks.md)                                                   |
-| Advanced     | [Regressions and CI](guides/regressions-and-ci.md) · [Custom tables and reports](guides/custom-reports.md) · [How microbench measures](guides/how-it-works.md) |
-| Migration    | [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md)                                                                                 |
+| Section     | Guides                                                                                                                                                                                                                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get started | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                                                                                                                                                                                                       |
+| How-to      | [Writing good benchmarks](guides/writing-benchmarks.md) · [Running benchmarks](guides/running-benchmarks.md) · [Regressions and CI](guides/regressions-and-ci.md) · [Custom tables and reports](guides/custom-reports.md) · [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md) |
+| Concepts    | [How microbench measures](guides/how-it-works.md)                                                                                                                                                                                                                                                          |
 
 ## 📄 License
 
