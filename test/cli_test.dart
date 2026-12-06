@@ -518,8 +518,8 @@ void main() => benchmark('plain', () => 1);
         final text = progress.toString();
         expect(text, contains('microbench · quick · 2 processes'));
         expect(text, contains('process 1/2'));
-        expect(text, contains('round 2 of 2  ▶ B A'));
-        expect(text, contains('measuring')); // the child's benchmark
+        expect(text, contains('round 2/2  ▶ B A'));
+        expect(text, contains('● r')); // the child's benchmark
         expect(text, contains('process 2/2'));
         expect(text, contains('cell 1 of 1'));
         expect(text, contains('\x1b[')); // drawn over in place
@@ -559,7 +559,7 @@ void main() => benchmark('plain', () => 1);
           await run([], progress);
           final text = progress.toString();
           expect(text, contains('process 1/2'));
-          expect(text, contains('measuring')); // the child's benchmark
+          expect(text, contains('● r')); // the child's benchmark
           expect(text, contains('| g | r |'));
           expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
           // Cleared before the table, drawn again after it.

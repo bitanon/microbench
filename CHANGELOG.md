@@ -1,3 +1,12 @@
+# _next_
+
+- ✨ [**Improvements**]
+  - The progress panel shows, for each benchmark, a bar of its samples,
+    how much they vary (`±`, yellow above 2%), and how it compares with
+    the cell's first benchmark so far (`1.41× faster`), with colors that
+    set the numbers apart from their labels. It also says at what time
+    the run should end.
+
 # 0.7.3
 
 - 🐛 [**Fixes**]

@@ -72,18 +72,25 @@ doing, and how long is left:
 
 ```
  microbench · full · 3 processes · trimmed mean
- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- process 2/3  ██████████░░░░░░░░░░  cell 37 of 112
- 12:04 elapsed · about 21 min left
+ ──────────────────────────────────────────────────────────────────────
+ process 2/3  █████████░░░░░░░░░░░  cell 37 of 112
+ 12:04 elapsed · about 19 min left · done at 23:41
 
- UTF-8 / decode / 1 KB                    round 5 of 8  ▶ B A
-   ○ convertlib    warmed up 0.31 s           60/120  1.92 us/run
-   ● dart:convert  measuring                  47/120  2.4 us/run
-   · utf_codec     waiting
+ UTF-8 / decode / 1 KB                                  round 5/8  ▶ B A
+   ✓ base_codecs   ██████████  120/120  2.71 us/run  ±0.2%
+   ○ convertlib    █████░░░░░   60/120  1.92 us/run  ±0.4%  1.41× faster
+   ● dart:convert  ████░░░░░░   47/120  2.38 us/run  ±2.4%  1.14× faster
+   ◐ utf_codec     warming up 3.1 us → 2.6 us
+   · hex           waiting
 ```
 
-The time left is known once the first process has finished, since only
-then is the number of cells known. On a terminal, the display is drawn
+Each benchmark shows its samples so far, its time per run, how much its
+samples vary (`±`: half their middle 50%, relative to their median;
+yellow above 2%) and how it compares with the cell's first benchmark so
+far. That `±` tells a noisy run early; it is not the table's margin,
+which needs every process. The time left, and when the run should end,
+are known once the first process has finished, since only then is the
+number of cells known. On a terminal, the display is drawn
 by a separate isolate, so its clock keeps moving even while one call of a
 synchronous benchmark takes many seconds. `--progress=MODE` picks how
 progress shows:

@@ -224,10 +224,10 @@ void main() {
       expect(panels[1], contains('◌ lib           setting up'));
       expect(
           panels[2], contains('◐ lib           warming up 2.48 us → 2.41 us'));
-      expect(panels[3], contains('round 5 of 8  ▶ B A'));
+      expect(panels[3], contains('round 5/8  ▶ B A'));
       expect(panels[3], contains('○ lib           warmed up 0.31 s'));
-      expect(panels[3], contains('● dart:convert  measuring'));
-      expect(panels[3], contains('1/120  2.4 us/run'));
+      expect(panels[3],
+          contains('● dart:convert  ░░░░░░░░░░    1/120  2.4 us/run'));
       expect(panels[4], contains('✓ lib           done'));
     });
 
@@ -245,13 +245,99 @@ void main() {
       expect(panel[3], contains('left'));
     });
 
+    /// A rich reporter in process 2 of 2, where process 1 took 10 minutes
+    /// for one cell, now measuring [samples] of four benchmarks a to d.
+    ProgressReporter measured(int columns) {
+      var now = 0;
+      final r = ProgressReporter(
+        mode: ProgressMode.rich,
+        out: StringBuffer(),
+        state: ProgressState('full', 2),
+        statistic: Statistic.median,
+        clock: () => now,
+        columns: columns,
+        wallClock: () => DateTime(2026, 12, 6, 23, 50),
+      )..startProcess(1);
+      now = 600000000;
+      r
+        ..endProcess(1)
+        ..startProcess(2)
+        ..cellsStarting('T', 'g', 'c', ['a', 'b', 'c', 'd'])
+        ..measuring(['a', 'b', 'c', 'd'])
+        ..round(0, 1, 8, false);
+      for (var i = 0; i < 8; i++) {
+        r
+          ..sample(0, 2)
+          ..sample(1, 1)
+          ..sample(2, i.isEven ? 3.9 : 4.1)
+          ..sample(3, 2.01);
+      }
+      return r;
+    }
+
+    String plain(String line) => line.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '');
+
+    test('the spread, the ratio to the first, and when the run ends', () {
+      final panel = measured(80).richPanel(600000000);
+      final text = panel.map(plain).toList();
+      expect(text[3], ' 10:00 elapsed · about 10 min left · done at 00:00');
+      expect(text, contains('   ○ a  ██████████      8/8  2 us/run     ±0%'));
+      expect(
+          text,
+          contains(
+              '   ○ b  ██████████      8/8  1 us/run     ±0%    2× faster'));
+      expect(
+          text,
+          contains(
+              '   ○ c  ██████████      8/8  4 us/run     ±2.4%  2× slower'));
+      expect(text,
+          contains('   ● d  ██████████      8/8  2.01 us/run  ±0%    ≈ same'));
+      final colored = panel.join('\n');
+      // Yellow when the samples vary by more than 2%; the ratio colored by
+      // which way it goes.
+      expect(colored, contains('\x1b[33m±2.4%\x1b[0m'));
+      expect(colored, contains('\x1b[90m±0%\x1b[0m'));
+      expect(colored, contains('\x1b[32m2× faster\x1b[0m'));
+      expect(colored, contains('\x1b[31m2× slower\x1b[0m'));
+      expect(colored, contains('\x1b[90m≈ same\x1b[0m'));
+    });
+
+    test('on a narrow terminal, the ratio goes first, then the spread', () {
+      final b = [
+        for (final columns in [80, 51, 44])
+          measured(columns).richPanel(0).map(plain).firstWhere(
+                (l) => l.startsWith('   ○ b'),
+              ),
+      ];
+      expect(b[0], endsWith('±0%    2× faster'));
+      expect(b[1], endsWith('1 us/run     ±0%'));
+      expect(b[2], endsWith('1 us/run'));
+    });
+
+    test('the spread needs four samples, and a child sends it', () {
+      final b = BenchProgress('x');
+      expect(b.spread(), isNull);
+      b.samples.addAll([1, 1, 1]);
+      expect(b.spread(), isNull);
+      b.samples.addAll([1.1, 1.2, 1.3, 1.4, 1.5]);
+      // Quartiles 1 and 1.3 about a median of 1.2.
+      expect(b.spread(), closeTo(0.125, 1e-9));
+      final json = b.toJson(Statistic.median);
+      expect(json['s'], b.spread());
+      expect(BenchProgress.fromJson(json).spread(), b.spread());
+      expect(
+          BenchProgress.fromJson(BenchProgress('y').toJson(Statistic.median))
+              .spread(),
+          isNull);
+    });
+
     test('colors, and long lines cut to the width', () {
       final out = StringBuffer();
       final r = reporter(ProgressMode.rich, out, color: true, columns: 40)
         ..startProcess(1)
         ..measuring(['a' * 40]);
       final panel = r.richPanel(0);
-      expect(panel.first, contains('\x1b[1mmicrobench\x1b[0m'));
+      expect(panel.first, contains('\x1b[1;36mmicrobench\x1b[0m'));
       for (final line in panel) {
         expect(
             line.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '').length, lessThan(40),

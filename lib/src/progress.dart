@@ -109,6 +109,9 @@ final class BenchProgress {
   /// The time per run so far, when known only from a child process.
   double? _estimate;
 
+  /// The spread of the samples, when known only from a child process.
+  double? _spread;
+
   /// Samples recorded so far.
   int get taken => _taken ?? samples.length;
 
@@ -117,6 +120,16 @@ final class BenchProgress {
   double? estimate(Statistic statistic) {
     if (samples.isEmpty) return _estimate;
     return statistic.of(List.of(samples)..sort());
+  }
+
+  /// How much the samples so far vary: half their interquartile range,
+  /// as a fraction of their median; `null` before the fourth.
+  double? spread() {
+    if (samples.isEmpty) return _spread;
+    if (samples.length < 4) return null;
+    final sorted = List.of(samples)..sort();
+    double at(double q) => sorted[((sorted.length - 1) * q).round()];
+    return (at(0.75) - at(0.25)) / 2 / at(0.5);
   }
 
   /// This state as JSON, for the parent process.
@@ -128,6 +141,7 @@ final class BenchProgress {
         'w': warmMicros,
         'k': taken,
         if (estimate(statistic) case final e?) 'e': e,
+        if (spread() case final s?) 's': s,
       };
 
   /// The state [json] describes, from a child process.
@@ -138,7 +152,8 @@ final class BenchProgress {
         ..bestWarm = (json['b'] as num?)?.toDouble()
         ..warmMicros = (json['w']! as num).toDouble()
         .._taken = (json['k']! as num).toInt()
-        .._estimate = (json['e'] as num?)?.toDouble();
+        .._estimate = (json['e'] as num?)?.toDouble()
+        .._spread = (json['s'] as num?)?.toDouble();
 }
 
 /// Everything the progress display shows.
@@ -309,6 +324,8 @@ final class ProgressReporter implements Progress {
   /// - [color]: whether [ProgressMode.rich] may use colors.
   /// - [console]: where [console] text goes, standard output in a real
   ///   run.
+  /// - [wallClock]: the time of day, for when the run should end;
+  ///   [DateTime.now] by default.
   ProgressReporter({
     required this.mode,
     required this.out,
@@ -319,8 +336,10 @@ final class ProgressReporter implements Progress {
     this.lines = 24,
     this.color = true,
     StringSink? console,
+    DateTime Function()? wallClock,
   })  : _clock = clock,
-        _console = console {
+        _console = console,
+        _wallClock = wallClock ?? DateTime.now {
     _start = _processStart = _now;
     if (mode == ProgressMode.plain) _writeLine('microbench: ${state.label}');
   }
@@ -345,6 +364,7 @@ final class ProgressReporter implements Progress {
 
   final int Function() _clock;
   final StringSink? _console;
+  final DateTime Function() _wallClock;
   late final double _start;
   late double _processStart;
   double _lastDraw = double.negativeInfinity;
@@ -622,37 +642,41 @@ final class ProgressReporter implements Progress {
     final total = state.totalCells;
     final cell =
         total == null ? state.cells + 1 : math.min(state.cells + 1, total);
+    final dot = _grey(' · ');
     final rows = <String>[
-      ' ${_paint('1', 'microbench')} · ${state.label}',
-      ' ${'━' * math.max(0, width - 2)}',
+      ' ${_paint('1;36', 'microbench')}$dot'
+          '${state.label.split(' · ').join(dot)}',
+      _grey(' ${'─' * math.max(0, width - 2)}'),
     ];
     final process = state.processes > 1
-        ? 'process ${state.process}/${state.processes}  '
+        ? '${_grey('process')} ${_paint('1', '${state.process}')}'
+            '${_grey('/${state.processes}')}  '
         : '';
     if (total == null) {
-      rows.add(' ${process}cell $cell');
+      rows.add(' $process${_grey('cell')} ${_paint('1', '$cell')}');
     } else {
       final done =
           (state.processMicros.length.clamp(0, state.processes) * total +
                   state.cells) /
               (state.processes * math.max(total, 1));
-      const barWidth = 20;
-      final filled = (done.clamp(0.0, 1.0) * barWidth).round();
-      rows.add(
-          ' $process${_paint('36', '█' * filled)}${'░' * (barWidth - filled)}'
-          '  cell $cell of $total');
+      rows.add(' $process${_bar(done, 20, '36')}  ${_grey('cell')} '
+          '${_paint('1', '$cell')}${_grey(' of $total')}');
     }
-    rows.add(' ${_times(now, ' · ')}');
+    final left = remainingMicros(state, now - _processStart);
+    rows.add(' ${_paint('1', formatElapsed(now - _start))} ${_grey('elapsed')}'
+        '${left == null ? '' : '$dot${_paint('1;33', formatRemaining(left))}'
+            ' ${_grey('left')}$dot${_grey('done at')} '
+            '${_paint('1', _timeOfDay(left))}'}');
     if (state.benches.isNotEmpty) {
       final round = state.rounds == 0
-          ? 'warming up'
-          : 'round ${state.round + 1} of ${state.rounds}  '
-              '▶ ${state.reversed ? 'B A' : 'A B'}';
-      final where = state.where;
-      final pad = math.max(1, width - 2 - where.length - round.length);
+          ? _paint('33', 'warming up')
+          : '${_grey('round')} ${state.round + 1}${_grey('/${state.rounds}')}'
+              '  ${_paint('35', '▶ ${state.reversed ? 'B A' : 'A B'}')}';
+      final where = _paint('1', state.where);
+      final pad = math.max(1, width - 1 - _visible(where) - _visible(round));
       rows
         ..add('')
-        ..add(' ${_paint('1', where)}${' ' * pad}$round');
+        ..add(' $where${' ' * pad}$round');
       final nameWidth = math.min(
           24, state.benches.map((b) => b.name.length).reduce(math.max));
       const shown = 8;
@@ -660,7 +684,7 @@ final class ProgressReporter implements Progress {
         rows.add(_benchLine(b, nameWidth));
       }
       if (state.benches.length > shown) {
-        rows.add('   +${state.benches.length - shown} more');
+        rows.add(_grey('   +${state.benches.length - shown} more'));
       }
     }
     return [
@@ -668,36 +692,116 @@ final class ProgressReporter implements Progress {
     ];
   }
 
+  String _grey(String text) => _paint('90', text);
+
+  /// A bar of [width] cells, [fraction] of them filled in color [code].
+  String _bar(double fraction, int width, String code) {
+    final filled = (fraction.clamp(0.0, 1.0) * width).round();
+    return '${_paint(code, '█' * filled)}${_grey('░' * (width - filled))}';
+  }
+
+  /// A duration with its number bold and its unit grey: `2.4 us/run`.
+  String _perRun(double micros) {
+    final text = formatDuration(micros);
+    final space = text.lastIndexOf(' ');
+    final unit = '${text.substring(space)}/run';
+    return '${_paint('1', text.substring(0, space))}'
+        '${_grey(unit)}${' ' * math.max(0, 11 - text.length - 4)}';
+  }
+
   String _benchLine(BenchProgress b, int nameWidth) {
     final name = b.name.length > nameWidth
         ? '${b.name.substring(0, nameWidth - 1)}…'
         : b.name.padRight(nameWidth);
-    final (glyph, text, code) = switch (b.phase) {
-      Phase.waiting => ('·', 'waiting', '2'),
-      Phase.opening => ('◌', 'setting up', '0'),
-      Phase.warming => (
-          '◐',
-          'warming up ${formatDuration(b.firstWarm!)} → '
-              '${formatDuration(b.bestWarm!)}',
-          '33'
-        ),
-      Phase.paused => (
-          '○',
-          b.warmMicros > 0
-              ? 'warmed up ${formatElapsedShort(b.warmMicros)}'
-              : 'waiting',
-          '0'
-        ),
-      Phase.measuring => ('●', 'measuring', '36'),
-      Phase.done => ('✓', 'done', '32'),
+    final of = state.rounds * state.perRound;
+    final sampled = b.taken > 0 && state.rounds > 0;
+    final (glyph, code) = switch (b.phase) {
+      Phase.waiting => ('·', '90'),
+      Phase.opening => ('◌', '0'),
+      Phase.warming => ('◐', '33'),
+      Phase.paused => ('○', '0'),
+      Phase.measuring => ('●', '1;36'),
+      Phase.done => ('✓', '32'),
     };
-    final estimate = b.estimate(statistic);
-    final samples = b.taken == 0 || state.rounds == 0
-        ? ''
-        : '${'${b.taken}/${state.rounds * state.perRound}'.padLeft(8)}'
-            '${estimate == null ? '' : '  ${formatDuration(estimate)}/run'}';
-    return '   ${_paint(code, '$glyph $name')}  ${text.padRight(30)}$samples';
+    final String text;
+    var extras = const <String>[];
+    if (b.phase == Phase.waiting) {
+      text = _grey('waiting');
+    } else if (b.phase == Phase.opening) {
+      text = 'setting up';
+    } else if (b.phase == Phase.warming) {
+      text = '${_paint('33', 'warming up')} '
+          '${_grey('${formatDuration(b.firstWarm!)} →')} '
+          '${formatDuration(b.bestWarm!)}';
+    } else if (sampled) {
+      final estimate = b.estimate(statistic);
+      final barCode = switch (b.phase) {
+        Phase.done => '32',
+        Phase.measuring => '36',
+        _ => '37',
+      };
+      text = '${_bar(b.taken / math.max(of, 1), 10, barCode)}  '
+          '${_grey('${b.taken}/$of'.padLeft(7))}'
+          '${estimate == null ? '' : '  ${_perRun(estimate)}'}';
+      extras = [
+        if (b.spread() case final spread?) _spread(spread),
+        if (_ratio(b) case final ratio?) ratio,
+      ];
+    } else if (b.phase == Phase.paused) {
+      text = b.warmMicros > 0
+          ? _grey('warmed up ${formatElapsedShort(b.warmMicros)}')
+          : _grey('waiting');
+    } else {
+      text = _paint('36', b.phase == Phase.done ? 'done' : 'measuring');
+    }
+    final mark = b.phase == Phase.paused ? _grey(glyph) : _paint(code, glyph);
+    final label = switch (b.phase) {
+      Phase.waiting => _grey(name),
+      Phase.measuring || Phase.warming || Phase.done => _paint(code, name),
+      _ => name,
+    };
+    var line = '   $mark $label  $text';
+    // What does not fit is left out, the ratio first.
+    for (final extra in extras) {
+      final longer = '$line  $extra';
+      if (_visible(longer) >= columns) break;
+      line = longer;
+    }
+    return line;
   }
+
+  /// How [b] compares with the cell's first benchmark so far:
+  /// `1.41× faster`; `null` for the first, or before both have samples.
+  String? _ratio(BenchProgress b) {
+    final first = state.benches.first;
+    if (identical(b, first)) return null;
+    final base = first.estimate(statistic);
+    final mine = b.estimate(statistic);
+    if (base == null || mine == null) return null;
+    final ratio = base / mine;
+    if ((ratio - 1).abs() < 0.01) return _grey('≈ same');
+    return ratio > 1
+        ? _paint('32', '${formatDecimal(ratio)}× faster')
+        : _paint('31', '${formatDecimal(1 / ratio)}× slower');
+  }
+
+  /// [spread] as `±0.4%`, yellow above 2%, padded so ratios line up.
+  String _spread(double spread) {
+    final text = '±${formatDecimal(spread * 100, 1)}%';
+    return '${_paint(spread > 0.02 ? '33' : '90', text)}'
+        '${' ' * math.max(0, 5 - text.length)}';
+  }
+
+  /// The time of day [micros] from now, such as `23:41`.
+  String _timeOfDay(double micros) {
+    final at = _wallClock().add(Duration(microseconds: micros.round()));
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(at.hour)}:${two(at.minute)}';
+  }
+
+  /// The length of [text] on screen, without its color escapes.
+  static int _visible(String text) =>
+      text.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '').runes.length;
 
   /// [line] cut to [width] characters, ignoring color escapes.
   static String _cut(String line, int width) {
