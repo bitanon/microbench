@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  Guides and API reference: <a href="https://bitanon.dev/microbench/"><b>bitanon.dev/microbench</b></a>
+</p>
+
+<p align="center">
   <b>A zero-dependency microbenchmark harness for Dart.</b>
   <br>
   <small>
