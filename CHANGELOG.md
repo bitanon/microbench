@@ -1,4 +1,4 @@
-# _next_
+# 0.7.5
 
 - 🐛 [**Fixes**]
   - The time left no longer grows while a slow cell is measured. It used
