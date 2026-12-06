@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:microbench/microbench.dart' hide group;
 import 'package:microbench/src/engine.dart' show engineClockKey;
+import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/observer.dart';
 import 'package:test/test.dart';
 
@@ -334,6 +335,57 @@ void main() {
       expect(calls, lessThan(12));
     });
 
+    test('a first run longer than the longest warmup is the warmup', () async {
+      // Every batch times as 3 s, past the 2 s the warmup may take: no
+      // warmup batch and no settling batch, only the first run and a
+      // sample per round.
+      final events = <String>[];
+      var calls = 0;
+      int count() => ++calls;
+      const options =
+          BenchmarkOptions(warmup: Duration.zero, samples: 3, rounds: 3);
+      final m = await runZoned(
+        () => measureAll([
+          SyncBenchmark.from('sync', count),
+          AsyncBenchmark.from('async', () async => count()),
+          ClosureBenchmark('closure', count),
+          ClosureBenchmark('closure async', () async => count()),
+        ], options: options),
+        zoneValues: {
+          engineClockKey: _SecondsClock.new,
+          runObserverKey: _Recorder(events),
+        },
+      );
+      expect(calls, 4 * (1 + 3));
+      for (final r in m) {
+        expect(r!.samples, 3);
+        expect(r.runtimeMicros, 3e6);
+      }
+      expect(events.where((e) => e.startsWith('warming')), isEmpty);
+      expect(events.where((e) => e.startsWith('warmed')), hasLength(4));
+
+      calls = 0;
+      final one = runZoned(
+        () => SyncBenchmark.from('sync', count).measureSync(options),
+        zoneValues: {engineClockKey: _SecondsClock.new},
+      );
+      expect(calls, 1 + 3);
+      expect(one.samples, 3);
+    });
+
+    test('a first run shorter than that still warms up', () async {
+      // Each batch times as 1 s: under the 2 s limit, so warmup runs.
+      var calls = 0;
+      await runZoned(
+        () => measureAll([SyncBenchmark.from('sync', () => ++calls)],
+            options: const BenchmarkOptions(
+                warmup: Duration.zero, samples: 1, rounds: 1)),
+        zoneValues: {engineClockKey: () => _SecondsClock(1)},
+      );
+      // The first run, warmup until past 2 s, a settling batch, a sample.
+      expect(calls, greaterThan(1 + 1));
+    });
+
     test('gives up after two seconds past the minimum', () {
       // Every call is slower than the last, so the time never settles...
       // but improving is what extends warmup, so make it keep improving.
@@ -456,6 +508,32 @@ void main() {
       expect(r[2]!.samples, 1);
     });
   });
+}
+
+/// A clock on which every timed batch takes [seconds] seconds.
+class _SecondsClock implements Stopwatch {
+  _SecondsClock([this.seconds = 3]);
+
+  final int seconds;
+
+  @override
+  int get frequency => 1;
+  @override
+  int get elapsedTicks => seconds;
+  @override
+  int get elapsedMilliseconds => seconds * 1000;
+  @override
+  int get elapsedMicroseconds => seconds * 1000000;
+  @override
+  Duration get elapsed => Duration(seconds: seconds);
+  @override
+  bool get isRunning => true;
+  @override
+  void start() {}
+  @override
+  void stop() {}
+  @override
+  void reset() {}
 }
 
 /// A clock that ticks once per millisecond, like some browsers'.

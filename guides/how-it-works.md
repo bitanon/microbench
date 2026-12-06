@@ -82,6 +82,12 @@ Warmup has two parts:
 
 The fastest per-run time seen sizes the measured batches.
 
+A run that takes longer than warmup could ever last (`warmup` plus 2 s)
+skips it: its first run, the one `verify` checks, is its warmup, and none
+of its batches is thrown away (see below). One call of a slow competitor,
+40 s on a 1 MB input, is warm after the first, and warming up and
+settling had cost it two more calls before its first sample.
+
 ## Treating every benchmark alike
 
 On the JIT, the code that times a benchmark is compiled with knowledge of

@@ -1,3 +1,13 @@
+# _next_
+
+- ✨ [**Improvements**]
+  - A benchmark whose first run takes longer than warmup could last
+    (`warmup` plus 2 s) counts that run as its warmup and keeps its first
+    measured batch, instead of two more runs before its first sample. A
+    competitor that took 40 s per call on a 1 MB input now costs 4 calls
+    per process instead of 6 with `--full`. Faster benchmarks are measured
+    as before.
+
 # 0.7.1
 
 - 🐛 [**Fixes**]

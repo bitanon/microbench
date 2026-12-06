@@ -225,13 +225,17 @@ class _Session {
         await b.setup();
         _opened = true;
         _async = b;
+        _watch.reset();
         result = await b.run();
+        _firstRun(_watch.elapsedTicks);
       case ClosureBenchmark(:final name, :final run, :final setup):
         await setup?.call();
         _opened = true;
+        _watch.reset();
         switch (run()) {
           case Future<Object?> first:
             result = await first;
+            _firstRun(_watch.elapsedTicks);
             // Not `async`, which would add a future to every timed run.
             _async = AsyncBenchmark.from(
               name,
@@ -241,6 +245,7 @@ class _Session {
               },
             );
           case final first:
+            _firstRun(_watch.elapsedTicks);
             result = first;
             _sync = SyncBenchmark.from(name, run);
         }
@@ -254,8 +259,24 @@ class _Session {
     b.setup();
     _opened = true;
     _sync = b;
+    _watch.reset();
     result = b.run();
+    _firstRun(_watch.elapsedTicks);
     _blackhole = result;
+  }
+
+  /// After the first run, which took [ticks]: a run longer than the longest
+  /// warmup is warm after one, and recompiling is a negligible part of it,
+  /// so that run is its warmup and no batch after it is discarded. A run of
+  /// 40 s otherwise took two more runs before the first sample.
+  void _firstRun(int ticks) {
+    final micros = ticks * _microsPerTick;
+    if (micros < options.warmup.inMicroseconds + _maxExtraWarmup) return;
+    _best = micros;
+    _warmMicros = micros;
+    _warming = false;
+    _discard = false;
+    observer?.warmed(index, micros);
   }
 
   /// Runs teardown, if [open] got past setup.
