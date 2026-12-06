@@ -163,4 +163,4 @@ dart run microbench --thorough --format=html --out=BENCHMARK.md benchmark/report
 The [report example](../example/report_example.dart) writes a report with
 its own heading and footer from code.
 
-[All guides](README.md) · Next: [How microbench measures](how-it-works.md)
+[All guides](README.md) · Next: [Migrating from benchmark_harness](migrating-from-benchmark-harness.md)

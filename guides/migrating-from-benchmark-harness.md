@@ -115,4 +115,4 @@ Measure the old and new code again with microbench, side by side, instead.
   rather than `dart run file.dart` (the JIT), unless the JIT is where your
   code runs.
 
-[All guides](README.md) · [Writing good benchmarks](writing-benchmarks.md)
+[All guides](README.md) · Next: [How microbench measures](how-it-works.md)

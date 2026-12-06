@@ -141,4 +141,4 @@ You ran with `--verify` and two benchmarks in a group returned different
 results. Fix the one that is wrong, or leave out `--verify` if the results are
 meant to differ.
 
-[All guides](README.md) · [Regressions and CI](regressions-and-ci.md)
+[All guides](README.md) · Next: [Writing good benchmarks](writing-benchmarks.md)
