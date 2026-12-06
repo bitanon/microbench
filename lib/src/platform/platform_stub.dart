@@ -32,6 +32,15 @@ void writeText(String path, String text) => _noFiles();
 /// Does nothing: there is no exit code without `dart:io`.
 void setExitCode(int code) {}
 
+/// Whether [runAgain] can start this program again: not on the web.
+bool canRunAgain() => false;
+
+/// Unsupported without `dart:io`.
+Future<String> runAgain(List<String> args) => _noFiles();
+
+/// Prints [line] with [print]: there is no standard error on the web.
+void progress(String line) => print(line);
+
 /// Prints each complete line with [print].
 class _PrintSink implements StringSink {
   final _buffer = StringBuffer();

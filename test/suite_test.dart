@@ -252,7 +252,7 @@ void main() {
       expect(s.filter!.pattern, 'x');
       expect(s.renderer, isA<MarkdownTableRenderer>());
 
-      s = await settingsFor(['--thorough', '--format=html']);
+      s = await settingsFor(['--thorough', '--processes=1', '--format=html']);
       expect(s.options, same(BenchmarkOptions.thorough));
       expect(s.renderer, isA<HtmlTableRenderer>());
 
@@ -270,7 +270,8 @@ void main() {
 
     test('--statistic applies to the preset, else the enclosing options',
         () async {
-      var s = await settingsFor(['--thorough', '--statistic=p10']);
+      var s =
+          await settingsFor(['--thorough', '--processes=1', '--statistic=p10']);
       expect(s.options!.statistic, Statistic.p10);
       expect(s.options!.samples, BenchmarkOptions.thorough.samples);
 
@@ -282,6 +283,18 @@ void main() {
           ['--statistic=median'], const BenchmarkSettings(options: single));
       expect(s.options!.statistic, Statistic.median);
       expect(s.options!.samples, single.samples);
+    });
+
+    test('--batch sets the batch target in milliseconds', () async {
+      var s = await settingsFor(['--thorough', '--processes=1', '--batch=200']);
+      expect(s.options!.batchTarget, const Duration(milliseconds: 200));
+      expect(s.options!.samples, BenchmarkOptions.thorough.samples);
+      expect(s.options!.statistic, BenchmarkOptions.thorough.statistic);
+
+      s = await settingsFor(['--batch=0.5', '--statistic=p10']);
+      expect(s.options!.batchTarget, const Duration(microseconds: 500));
+      expect(s.options!.statistic, Statistic.p10);
+      expect(s.options!.samples, BenchmarkOptions.standard.samples);
     });
 
     test('falls back to enclosing settings', () async {

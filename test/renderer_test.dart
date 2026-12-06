@@ -197,4 +197,50 @@ void main() {
       expect(const CellStyle().marks(best), '〰️');
     });
   });
+
+  group('confidence margins', () {
+    // 2 us per run over 1000 bytes is 4 Gbps; a margin of 0.03 us is 1.5%.
+    final table = Comparison(
+        columns: ['c'],
+        title: 'T',
+        baseline: null,
+        groups: [
+          ComparisonGroup('g', [
+            ComparisonRow('r', [
+              const Measurement(
+                runtimeMicros: 2,
+                bestMicros: 2,
+                worstMicros: 2,
+                deviationMicros: 0,
+                runs: 1,
+                samples: 1,
+                size: 1000,
+                marginMicros: 0.03,
+              ),
+            ]),
+          ]),
+        ]);
+
+    test('follow the time in every format', () {
+      expect(const MarkdownTableRenderer().render(table),
+          contains('<br> **4 Gbps** ±1.5% 🌟 |'));
+      expect(const HtmlTableRenderer().render(table),
+          contains('<small><b>4 Gbps</b> ±1.5% &#127775;</small>'));
+      expect(const TextTableRenderer().render(table),
+          contains('  r  4 Gbps ±1.5% [best]'));
+    });
+
+    test('can be turned off', () {
+      expect(
+          const MarkdownTableRenderer(style: CellStyle(margins: false))
+              .render(table),
+          isNot(contains('±')));
+      expect(
+          const HtmlTableRenderer(style: CellStyle(margins: false))
+              .render(table),
+          isNot(contains('±')));
+      expect(const TextTableRenderer(margins: false).render(table),
+          isNot(contains('±')));
+    });
+  });
 }

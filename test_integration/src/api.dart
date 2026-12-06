@@ -105,6 +105,46 @@ void measurementsAndStats() {
   ]);
   check('Statistic.byLabel', Statistic.byLabel('trimmed-mean'),
       Statistic.trimmedMean);
+  // From an independent Python copy of the seeded bootstrap.
+  check('marginMicros (95% bootstrap)', m.marginMicros, 2.4);
+  check('relativeMargin', m.relativeMargin, 2.4 / 3.8);
+  final pooled = Measurement.pooled([
+    Measurement.fromSamples(const [1.0, 2], runs: 20),
+    Measurement.fromSamples(const [3.0, 4], runs: 20),
+  ]);
+  check('Measurement.pooled', [
+    pooled.sampleMicros,
+    pooled.runs
+  ], [
+    [1.0, 2.0, 3.0, 4.0],
+    40
+  ]);
+  Comparison oneCell(List<double> samples) => Comparison(
+        columns: ['c'],
+        title: 'T',
+        groups: [
+          ComparisonGroup('g', [
+            ComparisonRow('r', [Measurement.fromSamples(samples)]),
+          ]),
+        ],
+      );
+  check(
+      'poolComparisons',
+      poolComparisons([
+        [
+          oneCell(const [1.0, 2])
+        ],
+        [
+          oneCell(const [3.0])
+        ],
+      ]).single.groups.single.rows.single.cells.single!.sampleMicros,
+      [1.0, 2.0, 3.0]);
+  check(
+      'BenchmarkOptions.copyWith(batchTarget:)',
+      BenchmarkOptions.standard
+          .copyWith(batchTarget: const Duration(milliseconds: 200))
+          .batchTarget,
+      const Duration(milliseconds: 200));
   check(
       'BenchmarkOptions.copyWith(statistic:)',
       BenchmarkOptions.standard.copyWith(statistic: Statistic.median).statistic,
@@ -202,8 +242,9 @@ void rendererStyles() {
   final style = CellStyle.html;
   check('CellStyle.html', [style.bestMark, style.similarMark],
       ['&#127775;', '&#12336;&#65039;']);
-  final custom = CellStyle(barWidth: 0, ratios: false);
-  check('CellStyle custom', [custom.barWidth, custom.ratios], [0, false]);
+  final custom = CellStyle(barWidth: 0, ratios: false, margins: false);
+  check('CellStyle custom', [custom.barWidth, custom.ratios, custom.margins],
+      [0, false, false]);
   final cell = ComparisonCell(
     measurement: Measurement.fromSamples(const [1, 1, 1]),
     score: 1,

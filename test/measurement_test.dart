@@ -130,11 +130,73 @@ void main() {
     expect(fixed(0).relativeDeviation, 0);
   });
 
-  test('toString', () {
+  test('toString shows the confidence margin', () {
+    // The trimmed mean of [1, 2, 3] is 2, with a margin of 1 (see below).
     expect(
       Measurement.fromSamples([2, 1, 3]).toString(),
       '2 us/run ±50% (3 runs, 3 samples)',
     );
+  });
+
+  group('marginMicros', () {
+    // Expected values from an independent Python copy of the bootstrap:
+    // xorshift32 seeded with 0x9E3779B9, 1000 resamples, and half the gap
+    // between the 26th and the 975th smallest resampled statistic.
+    final ramp = [for (var i = 1; i <= 20; i++) i.toDouble()];
+
+    test('is half the middle 95% of resampled statistics', () {
+      expect(Measurement.fromSamples(ramp).marginMicros,
+          closeTo(2.666666666666667, 1e-12));
+      expect(
+          Measurement.fromSamples(ramp, statistic: Statistic.p10).marginMicros,
+          3);
+      expect(Measurement.fromSamples([1, 2]).marginMicros, 0.5);
+    });
+
+    test('is the same for the same samples in any order', () {
+      expect(Measurement.fromSamples(ramp.reversed.toList()).marginMicros,
+          Measurement.fromSamples(ramp).marginMicros);
+    });
+
+    test('is 0 without spread or with one sample', () {
+      expect(Measurement.fromSamples([5, 5, 5]).marginMicros, 0);
+      expect(Measurement.fromSamples([5]).marginMicros, 0);
+      expect(fixed(5).marginMicros, 0);
+    });
+
+    test('relativeMargin', () {
+      final m = Measurement.fromSamples([1, 2]); // 1.5 +- 0.5
+      expect(m.relativeMargin, closeTo(1 / 3, 1e-12));
+      expect(fixed(0).relativeMargin, 0);
+    });
+
+    test('fromJson reads it, and a file without it means unknown', () {
+      final m = Measurement.fromSamples(ramp);
+      expect(Measurement.fromJson(m.toJson()).marginMicros, m.marginMicros);
+      final old = m.toJson()..remove('marginMicros');
+      expect(Measurement.fromJson(old).marginMicros, 0);
+    });
+  });
+
+  group('pooled', () {
+    test('summarizes the samples of all, by the first one\'s statistic', () {
+      final a = Measurement.fromSamples([1, 2],
+          runs: 20, size: 3, statistic: Statistic.median);
+      final b = Measurement.fromSamples([4, 3, 5], runs: 30, size: 3);
+      final m = Measurement.pooled([a, b]);
+      expect(m.sampleMicros, [1, 2, 3, 4, 5]);
+      expect(m.samples, 5);
+      expect(m.runs, 50);
+      expect(m.size, 3);
+      expect(m.statistic, Statistic.median);
+      expect(m.runtimeMicros, 3);
+      expect(m.marginMicros, greaterThan(0));
+    });
+
+    test('needs measurements with samples', () {
+      expect(() => Measurement.pooled([]), throwsArgumentError);
+      expect(() => Measurement.pooled([fixed(1)]), throwsArgumentError);
+    });
   });
 
   test('JSON round trip', () {

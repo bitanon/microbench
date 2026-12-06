@@ -9,6 +9,7 @@ import 'diff.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
+import 'pool.dart';
 import 'renderers.dart';
 import 'settings.dart';
 import 'statistic.dart';
@@ -21,6 +22,9 @@ const programOptionsUsage = '''
   --statistic=NAME    how samples become the reported time: trimmed-mean
                       (default), p10, median, fenced-mean, iq-mean,
                       hodges-lehmann or mean
+  --batch=MS          the time one timed batch should take, in milliseconds
+  --processes=N       measure in N processes, one after another, and pool
+                      their samples (default: 3 with --thorough, else 1)
   --filter=REGEX      only rows whose "title / group / row" matches
   --format=FORMAT     text, markdown, html, json, or a name registered in
                       BenchmarkSettings.formats (default: from --out, else text)
@@ -48,6 +52,8 @@ const _valued = [
   '--baseline',
   '--threshold',
   '--statistic',
+  '--batch',
+  '--processes',
 ];
 
 /// Whether [argument] is one of [programOptionsUsage], in its accepted form:
@@ -124,14 +130,25 @@ String _formatOfPath(String path, Map<String, TableRenderer> formats) {
   };
 }
 
-/// The settings that [values] ask for. The renderer is the one `--format`
-/// names, or, with `--out` only, the one the file's extension names.
-/// `--statistic` applies to the preset that `--quick` or `--thorough` names,
-/// else to [base], else to the standard options.
+/// The renderer a report written by a command (not a program) uses: the
+/// one `--format` [format] names, else the one the extension of [out]
+/// names, else text. Only the built-in formats are known.
 ///
 /// Throws:
-/// - [FormatException] if `--format`, `--filter`, `--threshold` or
-///   `--statistic` is invalid.
+/// - [FormatException] if [format] is unknown.
+TableRenderer commandRenderer(String? format, String? out) {
+  final name = format ?? (out == null ? 'text' : _formatOfPath(out, const {}));
+  return _renderers[name] ?? (throw FormatException('unknown --format', name));
+}
+
+/// The settings that [values] ask for. The renderer is the one `--format`
+/// names, or, with `--out` only, the one the file's extension names.
+/// `--statistic` and `--batch` apply to the preset that `--quick` or
+/// `--thorough` names, else to [base], else to the standard options.
+///
+/// Throws:
+/// - [FormatException] if `--format`, `--filter`, `--threshold`,
+///   `--statistic` or `--batch` is invalid.
 BenchmarkSettings _settings(
   Map<String, String?> values,
   Map<String, TableRenderer> formats, {
@@ -158,16 +175,99 @@ BenchmarkSettings _settings(
   if (label != null && statistic == null) {
     throw FormatException('unknown --statistic', label);
   }
+  final batchText = values['--batch'];
+  final batchMs = batchText == null ? null : double.tryParse(batchText);
+  if (batchText != null && (batchMs == null || !(batchMs > 0))) {
+    throw FormatException('invalid --batch', batchText);
+  }
+  final batch =
+      batchMs == null ? null : Duration(microseconds: (batchMs * 1000).round());
   return BenchmarkSettings(
-    options: statistic == null
+    options: statistic == null && batch == null
         ? preset
         : (preset ?? base ?? BenchmarkOptions.standard)
-            .copyWith(statistic: statistic),
+            .copyWith(statistic: statistic, batchTarget: batch),
     filter: switch (values['--filter']) { final f? => RegExp(f), _ => null },
     renderer: renderer,
     formats: formats,
     verify: values.containsKey('--verify'),
   );
+}
+
+/// The number of processes [values] ask for: `--processes`, by default 3
+/// with `--thorough` and 1 otherwise.
+///
+/// Throws:
+/// - [FormatException] if `--processes` is not a positive whole number.
+int _processes(Map<String, String?> values) {
+  final text = values['--processes'];
+  if (text == null) return values.containsKey('--thorough') ? 3 : 1;
+  final n = int.tryParse(text);
+  if (n == null || n < 1) throw FormatException('invalid --processes', text);
+  return n;
+}
+
+/// The options files and comparing are left out of: the other processes of
+/// `--processes` measure, and this one reports.
+const _reportOnly = [
+  '--out',
+  '--save',
+  '--baseline',
+  '--threshold',
+  '--format',
+  '--processes',
+];
+
+/// [args] for another process of `--processes`: without [_reportOnly]
+/// options before `--`, and measuring in that process only.
+List<String> _otherProcessArgs(List<String> args) {
+  final end = args.indexOf('--');
+  final options = end < 0 ? args : args.sublist(0, end);
+  return [
+    for (final a in options)
+      if (!_reportOnly.any((o) => a == o || a.startsWith('$o='))) a,
+    '--processes=1',
+    '--format=json',
+    if (end >= 0) ...args.sublist(end),
+  ];
+}
+
+/// The zone key of a function that replaces starting this program again
+/// for `--processes` (see `runAgain` in `platform_io.dart`), for tests.
+const runAgainZoneKey = #microbench.runAgain;
+
+/// The cells of the other processes of `--processes`, measured one after
+/// another before this one; `null` with one process, or on the web, where
+/// a program cannot start itself (said on [console] when `--processes` was
+/// given).
+Future<PooledRuns?> _otherProcesses(
+  List<String> args,
+  Map<String, String?> values,
+  int processes,
+  StringSink console,
+) async {
+  if (processes < 2) return null;
+  if (!platform.canRunAgain()) {
+    // coverage:ignore-start
+    // Only on the web, which the node and wasm tests cover.
+    if (values.containsKey('--processes')) {
+      console.write('--processes needs a native runtime; measuring in one '
+          'process.\n');
+    }
+    return null;
+    // coverage:ignore-end
+  }
+  final runAgain = Zone.current[runAgainZoneKey] as Future<String> Function(
+          List<String> args)? ??
+      platform.runAgain;
+  final runs = <List<Comparison>>[];
+  final other = _otherProcessArgs(args);
+  for (var i = 1; i < processes; i++) {
+    platform.progress('microbench: process $i of $processes');
+    runs.add(parseComparisons(await runAgain(other)));
+  }
+  platform.progress('microbench: process $processes of $processes');
+  return PooledRuns(runs);
 }
 
 /// The settings of [args], by default the options the program was started
@@ -200,8 +300,9 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 ///
 /// Every `compare`, `matrix`, `runComparison` and `benchmark` inside [body]
 /// picks up the options unless its own arguments say otherwise:
-/// `--quick`, `--thorough`, `--statistic`, `--filter`, `--format`, `--out`,
-/// `--save`, `--baseline`, `--threshold` and `--verify`. Settings that [args] leave
+/// `--quick`, `--thorough`, `--statistic`, `--batch`, `--processes`,
+/// `--filter`, `--format`, `--out`, `--save`, `--baseline`, `--threshold`
+/// and `--verify`. Settings that [args] leave
 /// out come from an enclosing [BenchmarkSettings.apply].
 ///
 /// A plain `void main()` needs no `runMain` when started by
@@ -209,8 +310,13 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// `MICROBENCH_ARGS` environment variable. `runMain` is what makes
 /// `dart run my_benchmark.dart --quick` work too, and what writes files.
 ///
-/// Files (`--out`, `--save`, `--baseline`) need `dart:io`; on the web,
-/// redirect the output instead. An invalid option prints the usage and sets
+/// With `--processes=N` (by default 3 with `--thorough`), the program first
+/// runs itself N-1 more times, one after another, and every cell pools the
+/// samples of all N processes (see `Measurement.pooled`); only this process
+/// writes tables and files.
+///
+/// Files (`--out`, `--save`, `--baseline`) and `--processes` need
+/// `dart:io`; on the web, redirect the output instead. An invalid option prints the usage and sets
 /// exit code 64; a regression against `--baseline` sets exit code 1.
 Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
@@ -229,11 +335,21 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final values = command.values;
   final outer = BenchmarkSettings.current;
   BenchmarkSettings parsed;
+  int processes;
   try {
     parsed = _settings(values, outer.formats, base: outer.options);
+    processes = _processes(values);
   } on FormatException catch (e) {
     console.write('Invalid option: ${e.message}: ${e.source}\n\n$_usage');
     platform.setExitCode(64);
+    return;
+  }
+  PooledRuns? pooled;
+  try {
+    pooled = await _otherProcesses(effective, values, processes, console);
+  } on StateError catch (e) {
+    console.write('${e.message}\n');
+    platform.setExitCode(1);
     return;
   }
 
@@ -260,7 +376,10 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
         await body();
         await runDeclared();
       }),
-      zoneValues: {runMainZoneKey: true},
+      zoneValues: {
+        runMainZoneKey: true,
+        if (pooled != null) pooledRunsZoneKey: pooled,
+      },
     );
     final save = values['--save'];
     if (save != null) {

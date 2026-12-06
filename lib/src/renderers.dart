@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'comparison.dart';
 import 'format.dart';
+import 'measurement.dart';
 
 /// Turns a [Comparison] into text, in three parts so a table can be written
 /// while it is still being measured: [header], one [group] per group, then
@@ -56,6 +57,11 @@ String _escapeHtml(String text) => text
 String _escapeMarkdown(String text) =>
     text.replaceAll('|', r'\|').replaceAll('\n', ' ');
 
+/// ` ±0.4%`: [Measurement.relativeMargin] after a space, or empty when the
+/// margin is unknown.
+String _margin(Measurement m) =>
+    m.marginMicros > 0 ? ' ±${formatDecimal(m.relativeMargin * 100, 1)}%' : '';
+
 /// How a Markdown or HTML cell shows its ranking.
 final class CellStyle {
   /// Creates a style. Pass `barWidth: 0` to hide the bars.
@@ -68,6 +74,7 @@ final class CellStyle {
     this.slowerMark = '🔻',
     this.similarMark = '〰️',
     this.ratios = true,
+    this.margins = true,
   });
 
   /// The default style with emoji as HTML entities, for HTML output.
@@ -103,6 +110,10 @@ final class CellStyle {
 
   /// Whether non-baseline cells show their ratio to the baseline.
   final bool ratios;
+
+  /// Whether cells show the 95% confidence margin of their time, such as
+  /// `±0.4%` (see [Measurement.relativeMargin]).
+  final bool margins;
 
   /// A bar of [barWidth] characters, filled in proportion to the cell's
   /// score against the best. A measured cell always fills at least one.
@@ -178,6 +189,7 @@ class MarkdownTableRenderer extends TableRenderer {
     if (m == null) return '';
     var label = _escapeMarkdown(table.metric.format(m));
     if (cell.isBest) label = '**$label**';
+    if (style.margins) label += _margin(m);
     final marks = style.marks(cell);
     if (marks.isNotEmpty) label = '$label $marks';
     if (style.barWidth <= 0) return label;
@@ -250,6 +262,7 @@ class HtmlTableRenderer extends TableRenderer {
     if (m == null) return '';
     var label = _escapeHtml(table.metric.format(m));
     if (cell.isBest) label = '<b>$label</b>';
+    if (style.margins) label += _margin(m);
     final marks = style.marks(cell);
     if (marks.isNotEmpty) label = '$label $marks';
     if (style.barWidth <= 0) return '<small>$label</small>';
@@ -265,10 +278,18 @@ class HtmlTableRenderer extends TableRenderer {
 /// of its own, headed by the group name and the column headers.
 class TextTableRenderer extends TableRenderer {
   /// Creates a renderer.
-  const TextTableRenderer({this.separator = '  ', this.showWarnings = true});
+  const TextTableRenderer({
+    this.separator = '  ',
+    this.showWarnings = true,
+    this.margins = true,
+  });
 
   /// The text between columns.
   final String separator;
+
+  /// Whether cells show the 95% confidence margin of their time, such as
+  /// `±0.4%` (see [Measurement.relativeMargin]).
+  final bool margins;
 
   /// Whether to list [Comparison.warnings] after the table.
   final bool showWarnings;
@@ -312,6 +333,7 @@ class TextTableRenderer extends TableRenderer {
     final m = cell.measurement;
     if (m == null) return '-';
     var text = table.metric.format(m);
+    if (margins) text += _margin(m);
     if (cell.isBest) text += ' [best]';
     final ratio = cell.ratio;
     if (ratio != null) {

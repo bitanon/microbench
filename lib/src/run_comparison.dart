@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:async';
+
 import 'benchmark.dart';
 import 'comparison.dart';
 import 'engine.dart';
@@ -8,6 +10,7 @@ import 'environment.dart';
 import 'measurement.dart';
 import 'metric.dart';
 import 'options.dart';
+import 'pool.dart';
 import 'renderers.dart';
 import 'settings.dart';
 
@@ -77,6 +80,9 @@ Future<Comparison> runComparison({
     alpha: alpha,
     environment: currentEnvironment(),
   );
+  // Under `runMain --processes`, the other processes' cells to pool with.
+  final pool = Zone.current[pooledRunsZoneKey] as PooledRuns?;
+  final occurrence = pool?.table(title) ?? 0;
   sink?.write(format.header(table));
   for (final entry in groups.entries) {
     var keep = <int>[];
@@ -103,8 +109,12 @@ Future<Comparison> runComparison({
       final picked = [for (final r in keep) benchmarks[r]];
       final results = await measureAll(picked, options: opts, verify: check);
       for (var i = 0; i < picked.length; i++) {
-        cells[i][c] = results[i];
-        onMeasure?.call(entry.key, picked[i], c, results[i]);
+        final m = pool == null
+            ? results[i]
+            : pool.cell(title, occurrence, entry.key, names[keep[i]],
+                columns[c], results[i]);
+        cells[i][c] = m;
+        onMeasure?.call(entry.key, picked[i], c, m);
       }
     }
     if (keep.isEmpty && names.isNotEmpty) continue;

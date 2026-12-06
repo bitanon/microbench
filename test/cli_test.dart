@@ -4,14 +4,17 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/cli/command.dart';
 import 'package:microbench/src/cli/runner.dart';
+import 'package:microbench/src/platform/platform_io.dart' as io;
 import 'package:microbench/src/run_main.dart'
-    show effectiveArgs, environmentSettings;
+    show effectiveArgs, environmentSettings, runAgainZoneKey;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -66,6 +69,9 @@ void main() {
       '--format=nope',
       '--filter=(',
       '--statistic=mode',
+      '--batch=0',
+      '--batch=-5',
+      '--batch=fast',
       '--help',
     ]) {
       final s = environmentSettings([bad]);
@@ -164,6 +170,227 @@ Future<void> main() async {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  group('--processes', () {
+    late Directory dir;
+    setUp(() =>
+        dir = (Directory('build')..createSync()).createTempSync('processes_'));
+    tearDown(() {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // build/ is ignored by git; a locked file can stay.
+      }
+    });
+
+    // The other process checks the arguments it gets: report options left
+    // out, measuring in one process, --save before the program's own ones.
+    const program = '''
+import 'dart:convert';
+import 'dart:io';
+import 'package:microbench/microbench.dart';
+
+Future<void> main(List<String> args) async {
+  if (args.contains('--processes=1')) {
+    final save = args.firstWhere((a) => a.startsWith('--save='));
+    final expected = ['--quick', '--filter=kept', '--processes=1',
+        '--format=json', save, '--', 'own'];
+    if (jsonEncode(args) != jsonEncode(expected)) {
+      stderr.write('got \$args');
+      exitCode = 5;
+      return;
+    }
+    if (Platform.environment['FAIL_OTHER'] == '1') {
+      exitCode = 3;
+      return;
+    }
+  }
+  await runMain(args, () {
+    benchmark('kept', () => 1);
+    benchmark('dropped', () => 2);
+  });
+}
+''';
+
+    Future<ProcessResult> run(List<String> args, {bool fail = false}) {
+      final script = File('${dir.path}/program.dart')
+        ..writeAsStringSync(program);
+      return Process.run(Platform.resolvedExecutable, [script.path, ...args],
+          environment: {'FAIL_OTHER': fail ? '1' : '0'});
+    }
+
+    test('pools the samples of every process', () async {
+      final save = '${dir.path}/pooled.jsonl';
+      final out = '${dir.path}/pooled.md';
+      final result = await run([
+        '--quick',
+        '--processes=2',
+        '--save=$save',
+        '--out=$out',
+        '--filter=kept',
+        '--',
+        'own',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stderr, contains('microbench: process 1 of 2'));
+      expect(result.stderr, contains('microbench: process 2 of 2'));
+      final m = parseComparisons(File(save).readAsStringSync())
+          .single
+          .groups
+          .single
+          .rows
+          .single
+          .cells
+          .single!;
+      // Two processes of 12 samples each.
+      expect(m.samples, 2 * BenchmarkOptions.quick.samples);
+      expect(m.marginMicros, greaterThan(0));
+      expect(File(out).readAsStringSync(), contains('| kept |'));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('a failing process sets exit code 1', () async {
+      final result = await run(
+          ['--quick', '--processes=2', '--filter=kept', '--', 'own'],
+          fail: true);
+      expect(result.exitCode, 1);
+      expect(result.stdout,
+          contains('a process of --processes failed with exit code 3'));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('in process: the other processes get the measuring options', () async {
+      final calls = <List<String>>[];
+      final save = '${dir.path}/in_process.jsonl';
+      Future<String> other(List<String> args) async {
+        calls.add(args);
+        final m = Measurement.fromSamples([100, 200], runs: 2);
+        final table = Comparison(
+            columns: ['c'],
+            title: 'T',
+            groups: [
+              ComparisonGroup('g', [
+                ComparisonRow('r', [m])
+              ]),
+            ]);
+        return '${jsonEncode(table.toJson())}\n';
+      }
+
+      await runZoned(
+        () => runMain([
+          '--quick',
+          '--processes=3',
+          '--save=$save',
+          '--format=md',
+          '--threshold=9',
+          '--',
+          'own',
+        ], () async {
+          await runComparison(
+            title: 'T',
+            columns: ['c'],
+            groups: {
+              'g': (_) => [
+                    FixedBenchmark('r', Measurement.fromSamples([1]))
+                  ],
+            },
+            out: StringBuffer(),
+          );
+        }),
+        zoneValues: {runAgainZoneKey: other},
+      );
+      expect(calls, hasLength(2));
+      expect(calls.first,
+          ['--quick', '--processes=1', '--format=json', '--', 'own']);
+      final m = parseComparisons(File(save).readAsStringSync())
+          .single
+          .groups
+          .single
+          .rows
+          .single
+          .cells
+          .single!;
+      expect(m.sampleMicros, [1, 100, 100, 200, 200]);
+      expect(m.runs, 5);
+    });
+
+    test('in process: a failing process stops before measuring', () async {
+      var ran = false;
+      await runZoned(
+        () => runMain(['--processes=2'], () => ran = true),
+        zoneValues: {
+          runAgainZoneKey: (List<String> args) async =>
+              throw StateError('boom'),
+        },
+      );
+      expect(ran, isFalse);
+      expect(exitCode, 1);
+    });
+
+    test('runAgain starts a program and returns what it saved', () async {
+      final self = io.selfCommand();
+      expect(self.executable, Platform.resolvedExecutable);
+      expect(self.prefix, isNotEmpty); // tests run on the JIT
+
+      final script = File('${dir.path}/saver.dart')..writeAsStringSync('''
+import 'dart:convert';
+import 'dart:io';
+
+void main(List<String> args) {
+  if (args.contains('fail')) {
+    stderr.write('failed on purpose');
+    exitCode = 4;
+    return;
+  }
+  final env = jsonDecode(Platform.environment['MICROBENCH_ARGS']!) as List;
+  final save = args.firstWhere((a) => a.startsWith('--save='));
+  File(save.substring(7)).writeAsStringSync(jsonEncode([args, env]));
+}
+''');
+      final command =
+          (executable: Platform.resolvedExecutable, prefix: [script.path]);
+      final text =
+          await io.runAgain(['--quick', '--', 'own'], command: command);
+      final [args as List, env as List] = jsonDecode(text) as List;
+      // --save goes before --, after which the program's own arguments are.
+      expect(args, hasLength(4));
+      expect(args[0], '--quick');
+      expect(args[1], startsWith('--save='));
+      expect(args.sublist(2), ['--', 'own']);
+      expect(env, args);
+
+      expect(
+        () => io.runAgain(['fail'], command: command),
+        throwsA(isA<StateError>().having(
+            (e) => e.message, 'message', contains('failed on purpose'))),
+      );
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('a plain main pools through MICROBENCH_ARGS', () async {
+      final script = File('${dir.path}/plain.dart')..writeAsStringSync('''
+import 'package:microbench/microbench.dart';
+
+void main() => benchmark('plain', () => 1);
+''');
+      final save = '${dir.path}/plain.jsonl';
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        [script.path],
+        environment: {
+          'MICROBENCH_ARGS':
+              jsonEncode(['--quick', '--processes=3', '--save=$save']),
+        },
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final m = parseComparisons(File(save).readAsStringSync())
+          .single
+          .groups
+          .single
+          .rows
+          .single
+          .cells
+          .single!;
+      expect(m.samples, 3 * BenchmarkOptions.quick.samples);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+
   test('a closure benchmark measures alone', () async {
     final m = await ClosureBenchmark('c', () => 1, size: 2).measure(single);
     expect(m.size, 2);
@@ -183,6 +410,9 @@ Future<void> main() async {
         ['--format=pdf'],
         ['--threshold=abc'],
         ['--filter=('],
+        ['--processes=0'],
+        ['--processes=two'],
+        ['--batch=0'],
       ]) {
         var ran = false;
         exitCode = 0;
@@ -383,6 +613,44 @@ void main() {
       expect((await command(['diff', 'a'])).code, 64);
       expect((await command(['diff', '--bogus', 'a', 'b'])).code, 64);
       expect((await command(['diff', '--threshold=x', 'a', 'b'])).code, 64);
+      expect((await command(['pool', 'a'])).code, 64);
+      expect((await command(['pool', '--bogus', 'a', 'b'])).code, 64);
+      expect((await command(['pool', '--format=pdf', 'a', 'b'])).code, 64);
+      expect((await command(['pool', 'missing_a', 'missing_b'])).code, 1);
+    });
+
+    test('pool pools saved runs and writes them', () async {
+      Comparison run(List<double> samples) => Comparison(
+            columns: ['c'],
+            title: 'T',
+            groups: [
+              ComparisonGroup('g', [
+                ComparisonRow('r', [Measurement.fromSamples(samples, size: 4)]),
+              ]),
+            ],
+          );
+      final a = write('a.jsonl', '${jsonEncode(run([1, 2]).toJson())}\n');
+      final b = write('b.jsonl', '${jsonEncode(run([3, 4]).toJson())}\n');
+      final out = path('pooled.md');
+      final save = path('pooled.jsonl');
+      final result =
+          await command(['pool', '--out=$out', '--save=$save', a, b]);
+      expect(result.code, 0);
+      expect(result.output, startsWith('### T'));
+      expect(File(out).readAsStringSync(), startsWith('### T'));
+      final m = parseComparisons(File(save).readAsStringSync())
+          .single
+          .groups
+          .single
+          .rows
+          .single
+          .cells
+          .single!;
+      expect(m.sampleMicros, [1, 2, 3, 4]);
+      expect(m.size, 4);
+
+      final text = await command(['pool', a, b]);
+      expect(text.output, startsWith('T\n='));
     });
 
     void expectStarter(({int code, String output}) result, String message) {

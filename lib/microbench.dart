@@ -53,6 +53,7 @@ export 'src/format.dart'
 export 'src/measurement.dart' show Measurement;
 export 'src/metric.dart' show Metric;
 export 'src/options.dart' show BenchmarkOptions;
+export 'src/pool.dart' show poolComparisons;
 export 'src/renderers.dart'
     show
         CellStyle,

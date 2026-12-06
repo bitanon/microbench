@@ -25,15 +25,15 @@ final class BenchmarkOptions {
   /// Creates options.
   const BenchmarkOptions({
     this.warmup = const Duration(milliseconds: 100),
-    this.batchTarget = const Duration(milliseconds: 10),
+    this.batchTarget = const Duration(milliseconds: 50),
     this.samples = 40,
     this.rounds = 4,
     this.duration = const Duration(seconds: 2),
     this.statistic = Statistic.trimmedMean,
   });
 
-  /// The default: 40 samples of 10 ms batches in 4 rounds, about half a
-  /// second per benchmark after a warmup of at least 100 ms.
+  /// The default: 40 samples of 50 ms batches in 4 rounds, about 2 seconds
+  /// per benchmark after a warmup of at least 100 ms.
   static const standard = BenchmarkOptions();
 
   /// For a quick look while writing a benchmark: 12 samples of 5 ms batches
@@ -46,11 +46,12 @@ final class BenchmarkOptions {
     duration: Duration(milliseconds: 500),
   );
 
-  /// For close calls and published numbers: 120 samples of 25 ms batches in
-  /// 8 rounds, after at least 500 ms of warmup.
+  /// For close calls and published numbers: 120 samples of 50 ms batches in
+  /// 8 rounds, after at least 500 ms of warmup. `runMain` also measures it
+  /// in 3 processes by default (`--processes`).
   static const thorough = BenchmarkOptions(
     warmup: Duration(milliseconds: 500),
-    batchTarget: Duration(milliseconds: 25),
+    batchTarget: Duration(milliseconds: 50),
     samples: 120,
     rounds: 8,
     duration: Duration(seconds: 10),

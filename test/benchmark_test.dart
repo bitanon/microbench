@@ -11,7 +11,7 @@ void main() {
     test('presets', () {
       const o = BenchmarkOptions.standard;
       expect(o.warmup, const Duration(milliseconds: 100));
-      expect(o.batchTarget, const Duration(milliseconds: 10));
+      expect(o.batchTarget, const Duration(milliseconds: 50));
       expect([o.samples, o.rounds], [40, 4]);
       expect(o.duration, const Duration(seconds: 2));
       expect(BenchmarkOptions.quick.samples, lessThan(o.samples));

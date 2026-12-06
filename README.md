@@ -123,6 +123,8 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | ------------------------ | ------------------------------------------------------------- |
 | `--quick` / `--thorough` | short trial runs / long runs for close calls                  |
 | `--statistic=NAME`       | `trimmed-mean` (default) or another summary, see the guide    |
+| `--batch=MS`             | the time one timed batch should take (default 50)             |
+| `--processes=N`          | pool N processes (default 3 with `--thorough`, else 1)        |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                 |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered        |
 | `--out=FILE`             | also write the tables to FILE; the extension picks the format |
@@ -142,15 +144,19 @@ lists everything. [Running benchmarks](guides/running-benchmarks.md)
 ## 🎯 Trusting the numbers
 
 The variants of a group are measured together. They warm up in turns until
-each one stops getting faster, then are timed in batches of about 10 ms,
+each one stops getting faster, then are timed in batches of about 50 ms,
 over rounds that alternate their order so gradual changes in machine load
 affect them all alike. Every variant goes through the same timing loop, and
 its results are kept where the compiler cannot discard them. Each cell
 reports the mean of its batch times without the slowest 10%: close to what
 a program pays over many calls, with the garbage collection the code causes
 counted and the worst spikes from the rest of the machine left out
-(`--statistic=` picks another summary). A table warns when its samples varied too much to trust. Use `--quick` while
-building a benchmark and `--thorough` to investigate a close result.
+(`--statistic=` picks another summary). Each time comes with its 95%
+confidence margin, such as `±0.4%`, and a table warns when its samples
+varied too much to trust. Use `--quick` while building a benchmark and
+`--thorough` for close calls and published numbers: it also repeats the
+measurement in 3 processes and pools them, so one lucky or unlucky process
+cannot decide the result.
 
 `[best]` marks the best measured score in a column. A row can also show
 `≈ same` when its samples do not differ significantly from the baseline

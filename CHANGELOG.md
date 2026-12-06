@@ -1,20 +1,40 @@
 # _next_
 
-- **Breaking Changes**: `Measurement.runtimeMicros` is the trimmed mean of
-  the samples (all but the slowest 10%), not their 10th percentile. The
-  10th percentile measured code at its best and left out garbage collection
-  that slows only some batches, which flattered code that allocates; the
-  trimmed mean is close to what a program pays over many calls. Results
-  with spread-out samples change; steady ones move by a fraction of a
-  percent. `--statistic=p10` gives the old numbers.
-- New `Statistic` picks the summary: `trimmedMean` (the default), `p10`,
-  `median`, `fencedMean`, `interquartileMean`, `hodgesLehmann` or `mean`.
-  Set it with `--statistic=`, `BenchmarkOptions.statistic` or
-  `Measurement.fromSamples(statistic:)`. `guides/how-it-works.md` compares
-  how steady each one is and how much of the slow end it counts.
-- Saved results record their statistic (`Measurement.statistic`). A
-  `--baseline` or `diff` against results summarized another way, including
-  ones saved by earlier versions, summarizes their samples again first.
+Numbers closer to what a program pays, with their precision, following
+the practice of JMH and BenchmarkDotNet. See `guides/how-it-works.md`.
+
+- 💥 [**Breaking Changes**]
+  - `Measurement.runtimeMicros` is the trimmed mean of the samples (all but
+    the slowest 10%), not their 10th percentile. The 10th percentile
+    measured code at its best and left out garbage collection that slows
+    only some batches, which flattered code that allocates; the trimmed
+    mean is close to what a program pays over many calls.
+    `--statistic=p10` gives the old summary.
+  - Batches take 50 ms, not 10 ms (25 ms with `--thorough`), so each one
+    includes its share of garbage collection; on a codec library they
+    drifted least between runs. A default run takes about 2 s per
+    benchmark instead of 0.5 s. `--batch=MS` sets another length.
+  - `--thorough` measures in 3 processes and pools their samples (see
+    `--processes` below).
+  - Table cells show a 95% confidence margin after the value, such as
+    `4 Gbps ±0.4%`; `CellStyle(margins: false)` and
+    `TextTableRenderer(margins: false)` hide it. `Measurement.toString`
+    shows the margin instead of the spread between batches.
+- ✨ [**Improvements**]
+  - New `Statistic` picks the summary: `trimmedMean` (the default), `p10`,
+    `median`, `fencedMean`, `interquartileMean`, `hodgesLehmann` or
+    `mean`, with `--statistic=`, `BenchmarkOptions.statistic` or
+    `Measurement.fromSamples(statistic:)`. Saved results record it
+    (`Measurement.statistic`), and a `--baseline` or `diff` against results
+    summarized another way, including ones saved by earlier versions,
+    summarizes their samples again first.
+  - `Measurement.marginMicros` and `relativeMargin`: half the width of a
+    95% bootstrap confidence interval of the time, saved in JSON.
+  - `--processes=N` measures a program in N processes, one after another,
+    and pools their samples into each cell (`Measurement.pooled`).
+  - `dart run microbench pool` and `poolComparisons` pool runs saved
+    separately with `--save`.
+  - `--batch=MS` sets `BenchmarkOptions.batchTarget` from the command line.
 
 # 0.5.1
 

@@ -48,13 +48,19 @@ timed by itself.
 So microbench times **batches**: it reads the clock, calls `run` _n_ times
 in a plain loop, reads the clock again, and divides. The loop adds about
 one call's overhead per run, the same for every benchmark. Batches are
-sized to fill `batchTarget` (10 ms by default), which makes the clock's
+sized to fill `batchTarget` (50 ms by default), which makes the clock's
 error negligible. If a batch still times as zero on a coarse clock, it
 grows instead of being recorded.
 
 A batch is also long enough to include its share of garbage collection: a
 benchmark that allocates pays for collecting what it allocates, as it
-would in a real program.
+would in a real program. The longer the batch, the more evenly that cost
+spreads over the samples, and the less the choice of statistic matters:
+on a codec library's UTF-8 rows, the trimmed mean sat 0.49% from the mean
+in a typical cell with 10 ms batches, 0.27% with 50 ms and 0.08% with
+200 ms. 50 ms batches also drifted least between runs (0.96% typical, 3.3%
+for 90% of cells, against 1.39% and 7.4% with 10 ms), so they are the
+default. `--batch=MS` sets another length.
 
 ## Warming up until the code stops getting faster
 
@@ -122,8 +128,8 @@ default) caps the time per benchmark, with at least one sample per round.
 | Preset       | Warmup (at least) | Batch | Samples | Rounds | Cap for slow runs |
 | ------------ | ----------------: | ----: | ------: | -----: | ----------------: |
 | `--quick`    |             20 ms |  5 ms |      12 |      2 |             0.5 s |
-| default      |            100 ms | 10 ms |      40 |      4 |               2 s |
-| `--thorough` |            500 ms | 25 ms |     120 |      8 |              10 s |
+| default      |            100 ms | 50 ms |      40 |      4 |               2 s |
+| `--thorough` |            500 ms | 50 ms |     120 |      8 |              10 s |
 
 ## Summarizing: the trimmed mean
 
@@ -191,10 +197,43 @@ differ significantly does not depend on it (see the next section). Saved
 results record their statistic, so a `--baseline` summarized another way
 is summarized again from its samples before comparing.
 
-The spread is reported too: `relativeDeviation` (the median absolute
-deviation from the median sample, shown as `±` in Markdown and HTML) says
-how far a typical batch strayed. When it exceeds 10%, the table warns that
-the machine was busy: run again before relying on the result.
+## How precise: the confidence margin
+
+Every cell shows its time with a margin, such as `4 Gbps ±0.4%`: a 95%
+confidence interval of the time per run (`Measurement.marginMicros`). It
+comes from a bootstrap, which assumes nothing about how the samples are
+distributed: the samples are drawn again with replacement 1000 times, the
+statistic is computed on each draw, and the middle 95% of those results is
+the interval. The draws use a fixed seed, so the same samples always give
+the same margin, on every platform.
+
+The margin covers the noise between batches of one process. It cannot see
+what stays the same for a whole process but changes between processes: how
+the code and data happened to be laid out in memory, which core ran it, how
+the JIT compiled it. That is what the next section is for.
+
+The spread between batches is kept too: `relativeDeviation`, the median
+absolute deviation from the median sample, says how far a typical batch
+strayed. When it exceeds 10%, the table warns that the machine was busy:
+run again before relying on the result.
+
+## Repeating in other processes
+
+`--processes=N` measures the program in N processes, one after another,
+and pools their samples into one result per cell, as JMH does with its
+forks. The program runs itself again N-1 times with the same options, each
+saving its results, then measures in its own process and adds every other
+process's samples to each cell before summarizing it. Only this last
+process writes tables and files, so text a program writes between its
+tables stays where it was.
+
+With `--thorough`, the default is 3 processes; otherwise 1. A pooled cell
+reports all samples (120 per process with `--thorough`), and its margin
+widens when the processes disagree. Runs saved separately, perhaps on
+different days, pool the same way with
+`dart run microbench pool run1.jsonl run2.jsonl --out=BENCHMARK.md`.
+`--processes` needs a native runtime: a program on the web measures in one
+process.
 
 ## Deciding whether a difference is real
 
@@ -278,8 +317,8 @@ changing it, and why microbench measures native code by default.
   the right question is up to you; see
   [Writing good benchmarks](writing-benchmarks.md).
 - **Quiet the machine.** Close what you can, and plug in a laptop. The
-  trimmed mean drops the slowest batches, but cannot remove all
-  interference.
+  trimmed mean drops the slowest batches and `--processes` averages over
+  separate processes, but neither can remove all interference.
 - **Speak for other targets.** JIT, AOT, JavaScript and WebAssembly
   results are measured separately and never comparable with each other.
 - **Speak for other inputs.** A ranking on one input size can reverse on

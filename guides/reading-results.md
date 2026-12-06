@@ -102,8 +102,10 @@ optimized away. Return the result from run().
 - `117.55 us/run`: the representative time of one run, by default the mean
   of the batch samples without the slowest 10% (see
   [How microbench measures](how-it-works.md)).
-- `±0.4%`: how far a typical batch strayed from the median one. Under about
-  2% is steady; above 5%, close other programs and run again.
+- `±0.4%`: the 95% confidence margin of the time: the true time per run
+  is within about 0.4% of it, as far as the noise between batches can
+  tell. Tables show the same margin after each cell's value. Above a few
+  percent, close other programs and run again, or measure longer.
 - `3440 runs, 40 samples`: runs are grouped into batches, and each batch is
   timed as a whole and gives one sample.
 

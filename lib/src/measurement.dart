@@ -10,10 +10,10 @@ import 'statistic.dart';
 ///
 /// Times are per run of the benchmark. The representative time,
 /// [runtimeMicros], is a [statistic] of the per-batch samples: by default
-/// their mean inside a fence 5 median absolute deviations above the median,
-/// which charges the code for the garbage collection it causes while
-/// dropping rare, far-off spikes from interference.
-/// [bestMicros] is the single best batch.
+/// their mean without the slowest 10%, which charges the code for the
+/// garbage collection it causes while dropping the worst interference.
+/// [marginMicros] says how precise it is, and [bestMicros] is the single
+/// best batch.
 final class Measurement {
   /// Creates a measurement from already-summarized values.
   const Measurement({
@@ -26,6 +26,7 @@ final class Measurement {
     this.size = 0,
     this.sampleMicros = const [],
     this.statistic = Statistic.trimmedMean,
+    this.marginMicros = 0,
   });
 
   /// Summarizes per-run times in microseconds, one per measured batch.
@@ -35,6 +36,8 @@ final class Measurement {
   /// - [runs]: total runs measured; defaults to the number of samples.
   /// - [size]: units processed per run (see [size]).
   /// - [statistic]: how the samples are reduced to [runtimeMicros].
+  ///
+  /// [marginMicros] comes from resampling the samples (see [marginMicros]).
   ///
   /// Throws:
   /// - [ArgumentError] if [perRunMicros] is empty.
@@ -60,7 +63,33 @@ final class Measurement {
       size: size,
       sampleMicros: List.unmodifiable(sorted),
       statistic: statistic,
+      marginMicros: _margin(sorted, statistic),
     );
+  }
+
+  /// Pools [measurements] of the same benchmark, such as one per process,
+  /// into one: their samples together, summarized by the first one's
+  /// statistic.
+  ///
+  /// Throws:
+  /// - [ArgumentError] if [measurements] is empty, or one of them has no
+  ///   samples.
+  factory Measurement.pooled(List<Measurement> measurements) {
+    if (measurements.isEmpty) {
+      throw ArgumentError.value(measurements, 'measurements', 'is empty');
+    }
+    var runs = 0;
+    final samples = <double>[];
+    for (final m in measurements) {
+      if (m.sampleMicros.isEmpty) {
+        throw ArgumentError.value(m, 'measurements', 'has no samples');
+      }
+      runs += m.runs;
+      samples.addAll(m.sampleMicros);
+    }
+    final first = measurements.first;
+    return Measurement.fromSamples(samples,
+        runs: runs, size: first.size, statistic: first.statistic);
   }
 
   /// Restores a measurement written by [toJson]. A measurement saved before
@@ -96,6 +125,7 @@ final class Measurement {
               (throw FormatException('Unknown statistic', label)),
           _ => Statistic.p10,
         },
+        marginMicros: (json['marginMicros'] as num?)?.toDouble() ?? 0,
       );
     }
     throw FormatException('Not a measurement', json);
@@ -108,6 +138,18 @@ final class Measurement {
   /// How the samples were reduced to [runtimeMicros]. Measurements compare
   /// fairly only when they share it.
   final Statistic statistic;
+
+  /// Half the width of a 95% confidence interval of [runtimeMicros], in
+  /// microseconds: the true time per run lies within this much of it, as
+  /// far as the batch-to-batch noise of this measurement can tell. 0 when
+  /// unknown, such as for a measurement saved before it was recorded.
+  ///
+  /// It comes from a bootstrap: the samples are resampled with replacement
+  /// 1000 times, with a fixed seed so the result is the same on every
+  /// platform, and the middle 95% of the resampled [statistic]s is the
+  /// interval. Slow drift between processes is not in it; pool several
+  /// processes (`--processes`) to include that.
+  final double marginMicros;
 
   /// Fastest per-run sample, in microseconds.
   final double bestMicros;
@@ -147,10 +189,15 @@ final class Measurement {
   double get speed => size * rate;
 
   /// [deviationMicros] as a fraction of [runtimeMicros]: 0.02 means a
-  /// typical batch strayed about 2% from the median. It is not a confidence
-  /// interval.
+  /// typical batch strayed about 2% from the median. For the precision of
+  /// [runtimeMicros] itself, see [relativeMargin].
   double get relativeDeviation =>
       runtimeMicros > 0 ? deviationMicros / runtimeMicros : 0;
+
+  /// [marginMicros] as a fraction of [runtimeMicros]: 0.004 means the true
+  /// time is within about 0.4% of it, with 95% confidence.
+  double get relativeMargin =>
+      runtimeMicros > 0 ? marginMicros / runtimeMicros : 0;
 
   /// Mean of [sampleMicros]; [runtimeMicros] when there are no samples.
   double get meanMicros {
@@ -189,14 +236,43 @@ final class Measurement {
         'size': size,
         'sampleMicros': sampleMicros,
         'statistic': statistic.label,
+        'marginMicros': marginMicros,
       };
 
   @override
   String toString() {
-    final spread = formatDecimal(relativeDeviation * 100, 1);
-    return '${formatDuration(runtimeMicros)}/run ±$spread% '
+    final margin = formatDecimal(relativeMargin * 100, 1);
+    return '${formatDuration(runtimeMicros)}/run ±$margin% '
         '($runs runs, $samples samples)';
   }
+}
+
+/// Resamples drawn to find [Measurement.marginMicros].
+const _resamples = 1000;
+
+/// Half the width of the middle 95% of [statistic] over [_resamples]
+/// bootstrap resamples of [sorted].
+double _margin(List<double> sorted, Statistic statistic) {
+  final n = sorted.length;
+  if (n < 2) return 0;
+  // xorshift32 with a fixed seed: the same sequence on the VM and the web.
+  var x = 0x9E3779B9;
+  final values = List<double>.filled(_resamples, 0);
+  final resample = List<double>.filled(n, 0);
+  for (var b = 0; b < _resamples; b++) {
+    for (var i = 0; i < n; i++) {
+      x = (x ^ (x << 13)) & 0xFFFFFFFF;
+      x ^= x >>> 17;
+      x = (x ^ (x << 5)) & 0xFFFFFFFF;
+      resample[i] = sorted[x % n];
+    }
+    resample.sort();
+    values[b] = statistic.of(resample);
+  }
+  values.sort();
+  final low = values[(_resamples * 0.025).floor()];
+  final high = values[(_resamples * 0.975).floor() - 1];
+  return (high - low) / 2;
 }
 
 double _median(List<double> sorted) {

@@ -12,14 +12,16 @@ files to run just those, or folders to search them.
 
 ## How long to measure
 
-| Option       | Per benchmark | Use it for                                    |
-| ------------ | ------------- | --------------------------------------------- |
-| `--quick`    | about 0.1 s   | trying things out while you write a benchmark |
-| _(none)_     | about 0.5 s   | everyday comparisons                          |
-| `--thorough` | a few seconds | close calls and numbers you will publish      |
+| Option       | Per benchmark                    | Use it for                                    |
+| ------------ | -------------------------------- | --------------------------------------------- |
+| `--quick`    | about 0.1 s                      | trying things out while you write a benchmark |
+| _(none)_     | about 2 s                        | everyday comparisons                          |
+| `--thorough` | about 6 s in each of 3 processes | close calls and numbers you will publish      |
 
 The times are for measuring after warmup; warmup adds at least 20 ms, 100
-ms or 500 ms, and lasts longer while the code is still getting faster. A
+ms or 500 ms, and lasts longer while the code is still getting faster.
+`--thorough` runs the program in 3 processes, one after another, and pools
+their samples; `--processes=N` picks another number. A
 benchmark whose single run takes longer than its batch is cut off by a time
 budget instead, so slow benchmarks do not take forever.
 
@@ -108,6 +110,8 @@ void main(List<String> args) => runMain(args, () {
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--quick` / `--thorough` | shorter or longer runs (see above)                                                                                                                                                            |
 | `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median`, `fenced-mean`, `iq-mean`, `hodges-lehmann` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean)) |
+| `--batch=MS`             | the time one timed batch should take (default 50, 5 with `--quick`)                                                                                                                           |
+| `--processes=N`          | measure in N processes and pool their samples (default 3 with `--thorough`, else 1)                                                                                                           |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                                                                                                                                                 |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
 | `--out=FILE`             | also write the tables to FILE                                                                                                                                                                 |
@@ -121,6 +125,21 @@ void main(List<String> args) => runMain(args, () {
 `dart run microbench help` prints the same list, and
 `dart run microbench diff` is covered in
 [Regressions and CI](regressions-and-ci.md).
+
+## Pooling separate runs
+
+`--processes` pools processes of one run. To pool runs made separately,
+save each and pool the files; every cell gets the samples of every run:
+
+```sh
+dart run microbench --save=run1.jsonl benchmark/string_benchmark.dart
+dart run microbench --save=run2.jsonl benchmark/string_benchmark.dart
+dart run microbench pool --out=BENCHMARK.md run1.jsonl run2.jsonl
+```
+
+Pool runs of the same program on the same machine, SDK and target, and
+report the pooled result rather than the best run: picking the best of
+several runs favors whichever side got lucky.
 
 ## For stable numbers
 
