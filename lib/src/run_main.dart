@@ -283,6 +283,11 @@ const runAgainZoneKey = #microbench.runAgain;
 /// `platform_io.dart` returns, and gets the sink and clock to use.
 const progressZoneKey = #microbench.progress;
 
+/// The zone key that, set to `true` with [progressZoneKey], has a rich or
+/// line display drawn as in a real run, through [ProgressMessages], but by
+/// a reporter in this isolate, for tests.
+const progressElsewhereZoneKey = #microbench.progressElsewhere;
+
 /// The function behind [progressZoneKey].
 typedef ProgressPlatform = ({
   ({
@@ -306,24 +311,29 @@ int _cellCount(List<Comparison> tables) => [
         for (final g in t.groups) g.rows.length * t.columns.length,
     ].fold(0, (a, b) => a + b);
 
-/// The reporter `--progress` asks for, or `null` for none.
+/// The display `--progress` asks for, or `null` for none. A rich or line
+/// display on a real terminal is drawn by another isolate, whose clock
+/// keeps moving while a synchronous benchmark holds this one.
 ///
 /// Throws:
 /// - [FormatException] if `--progress` is invalid.
-ProgressReporter? _progress(
+Future<Progress?> _progress(
   Map<String, String?> values,
   BenchmarkOptions options,
   int processes,
-) {
+) async {
   final flag = values['--progress'] ?? 'auto';
-  final ProgressPlatform io =
-      Zone.current[progressZoneKey] as ProgressPlatform? ??
-          (
-            terminal: platform.progressTerminal(),
-            sink: platform.progressSink(),
-            clock: platform.progressClock(),
-            child: platform.isProgressChild(),
-          );
+  final test = Zone.current[progressZoneKey] as ProgressPlatform?;
+  final ProgressPlatform io = test ??
+      // coverage:ignore-start
+      // Only in a real run; tests set progressZoneKey.
+      (
+        terminal: platform.progressTerminal(),
+        sink: platform.progressSink(),
+        clock: platform.progressClock(),
+        child: platform.isProgressChild(),
+      );
+  // coverage:ignore-end
   final t = io.terminal;
   final mode = io.child
       ? ProgressMode.child
@@ -344,7 +354,22 @@ ProgressReporter? _progress(
     if (processes > 1) '$processes processes',
     options.statistic.label.replaceAll('-', ' '),
   ].join(mode == ProgressMode.rich ? ' · ' : ', ');
-  return ProgressReporter(
+  final drawn = mode == ProgressMode.rich || mode == ProgressMode.line;
+  if (drawn && test == null) {
+    // coverage:ignore-start
+    // Only on a real terminal; platform_io's tests spawn the isolate.
+    return platform.progressElsewhere(
+      mode: mode,
+      label: label,
+      processes: processes,
+      statistic: options.statistic,
+      columns: t.columns,
+      lines: t.lines,
+      color: t.color,
+    );
+    // coverage:ignore-end
+  }
+  final reporter = ProgressReporter(
     mode: mode,
     out: io.sink,
     state: ProgressState(label, processes),
@@ -353,7 +378,15 @@ ProgressReporter? _progress(
     columns: t.columns,
     lines: t.lines,
     color: t.color,
+    // Only drawn as in another isolate does it write console text; tests
+    // see it among the progress.
+    console: io.sink,
   );
+  if (drawn && Zone.current[progressElsewhereZoneKey] == true) {
+    return ProgressMessages((m) => applyProgressMessage(reporter, m),
+        (summary) => reporter.finish(summary: summary));
+  }
+  return reporter;
 }
 
 /// The cells of the other processes of `--processes`, measured one after
@@ -365,7 +398,7 @@ Future<PooledRuns?> _otherProcesses(
   Map<String, String?> values,
   int processes,
   StringSink console,
-  ProgressReporter? progress,
+  Progress? progress,
 ) async {
   if (processes < 2) return null;
   if (!platform.canRunAgain()) {
@@ -470,12 +503,12 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   BenchmarkSettings parsed;
   int processes;
   int share;
-  ProgressReporter? progress;
+  Progress? progress;
   try {
     parsed = _settings(values, outer.formats, base: outer.options);
     processes = _processes(values);
     share = _processShare(values);
-    progress = _progress(
+    progress = await _progress(
         values,
         parsed.options ?? outer.options ?? BenchmarkOptions.standard,
         processes);
@@ -489,7 +522,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     pooled =
         await _otherProcesses(effective, values, processes, console, progress);
   } on StateError catch (e) {
-    progress?.clear();
+    await progress?.finish(summary: false);
     console.write('${e.message}\n');
     platform.setExitCode(1);
     return;
@@ -504,18 +537,28 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       : options;
 
   final outPath = values['--out'];
+  // Drawn in another isolate, the display writes the console text too, so
+  // the two take turns: this isolate cannot wait for it to step aside.
+  final elsewhere = progress != null && progress.drawsElsewhere;
   final file =
-      outPath == null ? null : platform.openOutput(outPath, echo: true);
+      outPath == null ? null : platform.openOutput(outPath, echo: !elsewhere);
   final sink = file ?? outer.out ?? console;
+  final StringSink out;
+  if (elsewhere) {
+    final through = _ThroughProgress(progress);
+    out = file != null ? _Both(file, through) : outer.out ?? through;
+  } else if (progress != null && progress.redraws) {
+    out = _AroundProgress(sink, progress);
+  } else {
+    out = sink;
+  }
   final tables = <Comparison>[];
   final settings = BenchmarkSettings(
     options: shared,
     filter: parsed.filter ?? outer.filter,
     renderer: parsed.renderer ?? outer.renderer,
     formats: outer.formats,
-    out: progress != null && progress.redraws
-        ? _AroundProgress(sink, progress)
-        : sink,
+    out: out,
     verify: parsed.verify || outer.verify,
     onComparison: (table) {
       tables.add(table);
@@ -548,11 +591,11 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
         tables,
         threshold: double.parse(values['--threshold'] ?? '5') / 100,
       );
-      sink.write('\nCompared with $baseline:\n\n${diff.render()}');
+      out.write('\nCompared with $baseline:\n\n${diff.render()}');
       if (diff.regressions.isNotEmpty) platform.setExitCode(1);
     }
   } finally {
-    progress?.finish();
+    await progress?.finish();
     if (file != null) platform.closeOutput(file);
   }
 }
@@ -563,13 +606,56 @@ final class _AroundProgress implements StringSink {
   _AroundProgress(this._sink, this._progress);
 
   final StringSink _sink;
-  final ProgressReporter _progress;
+  final Progress _progress;
 
   @override
   void write(Object? object) {
     _progress.clear();
     _sink.write(object);
     _progress.redraw();
+  }
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      write(objects.join(separator));
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => write('$object\n');
+}
+
+/// Writes to the console through [_progress], drawn in another isolate.
+final class _ThroughProgress implements StringSink {
+  _ThroughProgress(this._progress);
+
+  final Progress _progress;
+
+  @override
+  void write(Object? object) => _progress.console('$object');
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      write(objects.join(separator));
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => write('$object\n');
+}
+
+/// Writes to [_first], then to [_second].
+final class _Both implements StringSink {
+  _Both(this._first, this._second);
+
+  final StringSink _first, _second;
+
+  @override
+  void write(Object? object) {
+    _first.write(object);
+    _second.write(object);
   }
 
   @override

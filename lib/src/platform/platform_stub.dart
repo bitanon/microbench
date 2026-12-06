@@ -3,6 +3,9 @@
 
 import 'dart:async';
 
+import '../progress.dart';
+import '../statistic.dart';
+
 /// `js` under dart2js, where every number is a JavaScript double; `wasm`
 /// otherwise.
 String runtimeName() => identical(0, 0.0) ? 'js' : 'wasm';
@@ -76,6 +79,18 @@ int Function() progressClock() {
   final watch = Stopwatch()..start();
   return () => watch.elapsedMicroseconds;
 }
+
+/// Unsupported: on the web, progress is off.
+Future<Progress> progressElsewhere({
+  required ProgressMode mode,
+  required String label,
+  required int processes,
+  required Statistic statistic,
+  required int columns,
+  required int lines,
+  required bool color,
+}) =>
+    throw UnsupportedError('progress in another isolate');
 
 /// Calls [tick] every 250 ms until the returned function is called.
 void Function() everyQuarterSecond(void Function() tick) =>

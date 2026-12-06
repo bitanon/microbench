@@ -83,8 +83,10 @@ doing, and how long is left:
 ```
 
 The time left is known once the first process has finished, since only
-then is the number of cells known. `--progress=MODE` picks how progress
-shows:
+then is the number of cells known. On a terminal, the display is drawn
+by a separate isolate, so its clock keeps moving even while one call of a
+synchronous benchmark takes many seconds. `--progress=MODE` picks how
+progress shows:
 
 | Mode    | Shows                                                                                                                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

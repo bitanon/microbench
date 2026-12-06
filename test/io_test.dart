@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
 import 'package:microbench/src/platform/platform_io.dart' as io;
+import 'package:microbench/src/progress.dart' show ProgressMode;
 import 'package:test/test.dart';
 
 void main() {
@@ -60,6 +61,29 @@ void main() {
     expect(seen, greaterThanOrEqualTo(1));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(ticks, seen);
+  });
+
+  test('progress drawn in another isolate starts and finishes', () async {
+    final p = await io.progressElsewhere(
+      mode: ProgressMode.line,
+      label: 'test',
+      processes: 1,
+      statistic: Statistic.median,
+      columns: 80,
+      lines: 24,
+      color: false,
+    );
+    expect(p.drawsElsewhere, isTrue);
+    p
+      ..startProcess(1)
+      ..cellsStarting('T', 'g', 'c', ['a'])
+      ..measuring(['a'])
+      ..opening(0);
+    // Hold this isolate, as a long synchronous run does; the other one
+    // keeps drawing meanwhile.
+    final watch = Stopwatch()..start();
+    while (watch.elapsedMilliseconds < 300) {}
+    await p.finish(summary: false);
   });
 
   test('environmentSummary', () {

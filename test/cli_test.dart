@@ -18,6 +18,7 @@ import 'package:microbench/src/run_main.dart'
         ProgressPlatform,
         effectiveArgs,
         environmentSettings,
+        progressElsewhereZoneKey,
         progressZoneKey,
         runAgainZoneKey,
         shareOptions;
@@ -526,6 +527,65 @@ void main() => benchmark('plain', () => 1);
         expect(out.toString(), isNot(contains('\x1b')));
         expect(out.toString(), contains('| g | r |'));
         expect(out.toString(), endsWith('note\n1,2!'));
+      });
+
+      group('drawn as in another isolate', () {
+        Future<void> run(List<String> args, StringBuffer progress,
+                {StringSink? out}) =>
+            runZoned(
+              () => (out == null
+                      ? BenchmarkSettings.current
+                      : BenchmarkSettings(out: out))
+                  .apply(() => runMain(
+                        ['--quick', '--processes=2', '--format=md', ...args],
+                        () => runComparison(columns: [
+                          'x'
+                        ], groups: {
+                          'g': (_) => [ClosureBenchmark('r', () => 1)],
+                        }).then((_) => BenchmarkSettings.current.out!
+                          ..writeln('note')
+                          ..writeAll([1, 2], ',')
+                          ..writeCharCode(0x21)),
+                      )),
+              zoneValues: {
+                progressZoneKey: platform(progress),
+                progressElsewhereZoneKey: true,
+                runAgainZoneKey: child,
+              },
+            );
+
+        test('console tables go through the display', () async {
+          final progress = StringBuffer();
+          await run([], progress);
+          final text = progress.toString();
+          expect(text, contains('process 1/2'));
+          expect(text, contains('measuring')); // the child's benchmark
+          expect(text, contains('| g | r |'));
+          expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
+          // Cleared before the table, drawn again after it.
+          expect(text.indexOf('\x1b[J| g | r |'), isNot(-1));
+        });
+
+        test('--out writes the file, and the display echoes it', () async {
+          final dir = Directory.systemTemp.createTempSync('microbench');
+          addTearDown(() => dir.deleteSync(recursive: true));
+          final path = '${dir.path}/out.md';
+          final progress = StringBuffer();
+          await run(['--out=$path'], progress);
+          expect(File(path).readAsStringSync(), contains('| g | r |'));
+          expect(File(path).readAsStringSync(), endsWith('note\n1,2!'));
+          expect(progress.toString(), contains('| g | r |'));
+          expect(progress.toString(), contains('note\n'));
+        });
+
+        test('a sink of its own is written directly', () async {
+          final progress = StringBuffer();
+          final out = StringBuffer();
+          await run([], progress, out: out);
+          expect(out.toString(), contains('| g | r |'));
+          expect(out.toString(), isNot(contains('\x1b')));
+          expect(progress.toString(), isNot(contains('| g | r |')));
+        });
       });
 
       test('line: one line rewritten in place', () async {

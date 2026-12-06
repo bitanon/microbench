@@ -4,8 +4,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
-import '../progress.dart' show childLinePrefix;
+import '../progress.dart';
+import '../statistic.dart';
 
 import '../cli/report_file.dart';
 
@@ -168,3 +170,75 @@ int Function() progressClock() {
 /// Calls [tick] every 250 ms until the returned function is called.
 void Function() everyQuarterSecond(void Function() tick) =>
     Timer.periodic(const Duration(milliseconds: 250), (_) => tick()).cancel;
+
+/// A [Progress] drawn by a [ProgressReporter] in another isolate, on
+/// standard error, which also writes the console text to standard output.
+/// A synchronous benchmark holds this isolate while one call runs; the
+/// other keeps redrawing, so the elapsed time keeps moving.
+///
+/// Parameters:
+/// - [mode]: [ProgressMode.rich] or [ProgressMode.line].
+/// - [label], [processes]: the run, for [ProgressState].
+/// - [statistic]: how samples become the time per run shown.
+/// - [columns], [lines], [color]: the terminal.
+Future<Progress> progressElsewhere({
+  required ProgressMode mode,
+  required String label,
+  required int processes,
+  required Statistic statistic,
+  required int columns,
+  required int lines,
+  required bool color,
+}) async {
+  final ready = ReceivePort();
+  await Isolate.spawn(_drawProgress, (
+    ready.sendPort,
+    mode.index,
+    label,
+    processes,
+    statistic.index,
+    columns,
+    lines,
+    color,
+  ));
+  final port = await ready.first as SendPort;
+  return ProgressMessages(port.send, (summary) async {
+    final done = ReceivePort();
+    port.send(['finish', summary, done.sendPort]);
+    await done.first;
+  });
+}
+
+/// The other isolate of [progressElsewhere]: draws until told to finish.
+void _drawProgress(
+  (SendPort, int, String, int, int, int, int, bool) setup,
+) {
+  final (ready, mode, label, processes, statistic, columns, lines, color) =
+      setup;
+  final reporter = ProgressReporter(
+    mode: ProgressMode.values[mode],
+    out: stderr,
+    console: stdout,
+    state: ProgressState(label, processes),
+    statistic: Statistic.values[statistic],
+    clock: progressClock(),
+    columns: columns,
+    lines: lines,
+    color: color,
+  );
+  final port = ReceivePort();
+  final ticker =
+      Timer.periodic(const Duration(milliseconds: 250), (_) => reporter.tick());
+  port.listen((message) async {
+    if (message case ['finish', final bool summary, final SendPort done]) {
+      ticker.cancel();
+      port.close();
+      await reporter.finish(summary: summary);
+      await stdout.flush();
+      done.send(null);
+      return;
+    }
+    applyProgressMessage(reporter, message as List<Object?>);
+  });
+  ready.send(port.sendPort);
+}

@@ -1,3 +1,14 @@
+# _next_
+
+- 🐛 [**Fixes**]
+  - On a terminal, the progress display is drawn by a separate isolate,
+    so its elapsed time keeps moving while one call of a synchronous
+    benchmark takes many seconds; before, it stopped until the call
+    returned. The tables written to the console go through that isolate
+    too, so the two never overlap.
+  - A benchmark that has finished setting up no longer shows `setting up`
+    while the next one does.
+
 # 0.7.2
 
 - ✨ [**Improvements**]

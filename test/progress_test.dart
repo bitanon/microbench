@@ -288,6 +288,109 @@ void main() {
       expect(out.toString(), startsWith('cell 1  - 0:00 elapsed'));
       expect(out.toString(), isNot(contains('\n')));
     });
+
+    test('an opened benchmark waits while the next one sets up', () {
+      final out = StringBuffer();
+      ProgressReporter(
+        mode: ProgressMode.rich,
+        out: out,
+        state: ProgressState('standard', 1),
+        statistic: Statistic.median,
+        clock: () => 0,
+        color: false,
+      )
+        ..startProcess(1)
+        ..cellsStarting('T', 'g', 'c', ['a', 'b'])
+        ..measuring(['a', 'b'])
+        ..opening(0)
+        ..opening(1);
+      final last = out.toString().split('\x1b[J').last;
+      expect(last, contains('○ a  waiting'));
+      expect(last, contains('◌ b  setting up'));
+    });
+
+    test('console text goes between clearing and drawing again', () {
+      final out = StringBuffer();
+      final console = StringBuffer();
+      final r = ProgressReporter(
+        mode: ProgressMode.rich,
+        out: out,
+        console: console,
+        state: ProgressState('standard', 1),
+        statistic: Statistic.median,
+        clock: () => 0,
+        color: false,
+      )..startProcess(1);
+      final before = out.length;
+      r.console('table\n');
+      expect(console.toString(), 'table\n');
+      expect(out.toString().substring(before), startsWith('\x1b['));
+      expect(out.toString().substring(before), contains(' microbench'));
+    });
+  });
+
+  group('in another isolate', () {
+    test('ProgressMessages tells a reporter everything, in order', () async {
+      final direct = StringBuffer();
+      final relayed = StringBuffer();
+      final console = StringBuffer();
+      ProgressReporter make(StringBuffer out) => ProgressReporter(
+            mode: ProgressMode.rich,
+            out: out,
+            console: console,
+            state: ProgressState('standard', 1),
+            statistic: Statistic.median,
+            clock: () => 0,
+            color: false,
+          );
+      final reporter = make(relayed);
+      final sent = <List<Object?>>[];
+      var finished = false;
+      final p = ProgressMessages((m) {
+        sent.add(m);
+        applyProgressMessage(reporter, m);
+      }, (summary) async {
+        finished = summary;
+        await reporter.finish(summary: summary);
+      });
+      expect(p.redraws, isTrue);
+      expect(p.drawsElsewhere, isTrue);
+      void tell(Progress r) {
+        r
+          ..startProcess(1)
+          ..cellsStarting('T', 'g', 'c', ['a'])
+          ..measuring(['a'])
+          ..opening(0)
+          ..warming(0, 2, 1)
+          ..warmed(0, 5)
+          ..round(0, 1, 1, false)
+          ..sample(0, 1)
+          ..finished(0)
+          ..cellDone('a')
+          ..childLine('{"b":[],"r":0,"R":0,"q":0,"v":false,"n":1}')
+          ..tick()
+          ..clear()
+          ..redraw()
+          ..console('text\n')
+          ..endProcess(1);
+      }
+
+      tell(p);
+      await p.finish();
+      final mirror = make(direct);
+      tell(mirror);
+      await mirror.finish();
+      // Drawn the same either way; a tick sends nothing.
+      expect(relayed.toString(), direct.toString());
+      expect(sent.map((m) => m.first), isNot(contains('tick')));
+      expect(finished, isTrue);
+      expect(console.toString(), 'text\ntext\n');
+    });
+
+    test('an unknown message is an error', () {
+      final r = reporter(ProgressMode.rich, StringBuffer());
+      expect(() => applyProgressMessage(r, ['nonsense']), throwsArgumentError);
+    });
   });
 
   group('line', () {

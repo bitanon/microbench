@@ -253,12 +253,49 @@ String formatRemaining(double micros) {
 /// The prefix of a state line from a child process.
 const childLinePrefix = '\u0001microbench-progress ';
 
+/// What `runMain` tells a progress display: a [ProgressReporter] drawing
+/// in this isolate, or [ProgressMessages] for one drawing in another.
+abstract interface class Progress implements RunObserver {
+  /// Whether the display draws over what it drew before.
+  bool get redraws;
+
+  /// Whether the display is drawn in another isolate, which then also
+  /// writes the console text ([console]), so the two take turns.
+  bool get drawsElsewhere;
+
+  /// Process [process] (from 1) starts.
+  void startProcess(int process);
+
+  /// The current process ended after measuring [cells] cells.
+  void endProcess(int cells);
+
+  /// A state line from a child process, without [childLinePrefix].
+  void childLine(String json);
+
+  /// Redraws, if due.
+  void tick();
+
+  /// Removes the display.
+  void clear();
+
+  /// Draws the display again, now.
+  void redraw();
+
+  /// Writes [text] to the console, with the display out of its way.
+  void console(String text);
+
+  /// The run ended: removes the display and, with [summary] and except in
+  /// a child, says how long the run took.
+  Future<void> finish({bool summary = true});
+}
+
 /// Shows progress on [out] in [mode], and as a [RunObserver] learns what
 /// is happening. Redraws at once when a benchmark changes phase, and a
 /// cell, a process or the run ends; for warmup batches and samples at most
 /// every 250 ms. A synchronous benchmark blocks every redraw while it
-/// runs, so the display always shows what it is about to do.
-final class ProgressReporter implements RunObserver {
+/// runs, so the display shows what it is about to do; drawn in another
+/// isolate (see [ProgressMessages]), its clock keeps moving meanwhile.
+final class ProgressReporter implements Progress {
   /// Creates a reporter.
   ///
   /// Parameters:
@@ -270,6 +307,8 @@ final class ProgressReporter implements RunObserver {
   /// - [columns], [lines]: the terminal's size, for [ProgressMode.rich] and
   ///   [ProgressMode.line].
   /// - [color]: whether [ProgressMode.rich] may use colors.
+  /// - [console]: where [console] text goes, standard output in a real
+  ///   run.
   ProgressReporter({
     required this.mode,
     required this.out,
@@ -279,7 +318,9 @@ final class ProgressReporter implements RunObserver {
     this.columns = 80,
     this.lines = 24,
     this.color = true,
-  }) : _clock = clock {
+    StringSink? console,
+  })  : _clock = clock,
+        _console = console {
     _start = _processStart = _now;
     if (mode == ProgressMode.plain) _writeLine('microbench: ${state.label}');
   }
@@ -303,6 +344,7 @@ final class ProgressReporter implements RunObserver {
   final bool color;
 
   final int Function() _clock;
+  final StringSink? _console;
   late final double _start;
   late double _processStart;
   double _lastDraw = double.negativeInfinity;
@@ -314,12 +356,15 @@ final class ProgressReporter implements RunObserver {
 
   double get _now => _clock().toDouble();
 
-  /// Whether this reporter draws over what it drew before.
+  @override
   bool get redraws => mode == ProgressMode.rich || mode == ProgressMode.line;
+
+  @override
+  bool get drawsElsewhere => false;
 
   // ---- What `runMain` tells it.
 
-  /// Process [process] (from 1) starts.
+  @override
   void startProcess(int process) {
     state
       ..process = process
@@ -334,7 +379,7 @@ final class ProgressReporter implements RunObserver {
     _update(force: true);
   }
 
-  /// The current process ended after measuring [cells] cells.
+  @override
   void endProcess(int cells) {
     final took = _now - _processStart;
     state
@@ -347,24 +392,32 @@ final class ProgressReporter implements RunObserver {
     _update(force: true);
   }
 
-  /// A state line from a child process, without [childLinePrefix].
+  @override
   void childLine(String json) {
     state.apply(jsonDecode(json) as Map<String, Object?>);
     _update();
   }
 
-  /// Redraws, if due: while children run, the clock moves on its own.
+  /// Redraws, if due: while children run, or in another isolate, the clock
+  /// moves on its own.
+  @override
   void tick() => _update();
 
-  /// The run ended: clears the display and, except in a child, says how
-  /// long it took.
-  void finish() {
+  @override
+  void console(String text) {
+    clear();
+    _console?.write(text);
+    redraw();
+  }
+
+  @override
+  Future<void> finish({bool summary = true}) async {
     if (mode == ProgressMode.child) {
       _emit();
       return;
     }
     clear();
-    if (mode == ProgressMode.off) return;
+    if (mode == ProgressMode.off || !summary) return;
     final cells = state.totalCells ?? state.cells;
     final processes =
         state.processes > 1 ? ' x ${state.processes} processes' : '';
@@ -397,6 +450,9 @@ final class ProgressReporter implements RunObserver {
 
   @override
   void opening(int index) {
+    for (final b in state.benches) {
+      if (b.phase == Phase.opening) b.phase = Phase.paused;
+    }
     state.benches[index].phase = Phase.opening;
     _update(force: true);
   }
@@ -496,6 +552,7 @@ final class ProgressReporter implements RunObserver {
   }
 
   /// Removes what [redraw] drew.
+  @override
   void clear() {
     if (_shown == 0) return;
     if (mode == ProgressMode.rich) {
@@ -507,6 +564,7 @@ final class ProgressReporter implements RunObserver {
   }
 
   /// Draws the display again, now.
+  @override
   void redraw() {
     if (!redraws) return;
     final now = _now;
@@ -652,3 +710,136 @@ final class ProgressReporter implements RunObserver {
 
 /// [micros] as seconds with two decimals: `0.31 s`.
 String formatElapsedShort(double micros) => '${formatDecimal(micros / 1e6)} s';
+
+/// A [Progress] that sends what it is told to a [ProgressReporter] in
+/// another isolate, which [applyProgressMessage] hands it to. A synchronous
+/// benchmark holds this isolate for as long as one call takes; the other
+/// keeps drawing, so its clock keeps moving.
+final class ProgressMessages implements Progress {
+  /// Creates a [Progress] that passes every message to `send`, and asks
+  /// `finish` to end the display.
+  ProgressMessages(this._send, this._finish);
+
+  final void Function(List<Object?> message) _send;
+  final Future<void> Function(bool summary) _finish;
+
+  @override
+  bool get redraws => true;
+
+  @override
+  bool get drawsElsewhere => true;
+
+  @override
+  void startProcess(int process) => _send(['startProcess', process]);
+
+  @override
+  void endProcess(int cells) => _send(['endProcess', cells]);
+
+  @override
+  void childLine(String json) => _send(['childLine', json]);
+
+  /// Nothing: the other isolate keeps its own time.
+  @override
+  void tick() {}
+
+  @override
+  void clear() => _send(const ['clear']);
+
+  @override
+  void redraw() => _send(const ['redraw']);
+
+  @override
+  void console(String text) => _send(['console', text]);
+
+  @override
+  Future<void> finish({bool summary = true}) => _finish(summary);
+
+  @override
+  void cellsStarting(
+    String? title,
+    String group,
+    String column,
+    List<String> names,
+  ) =>
+      _send(['cellsStarting', title, group, column, names]);
+
+  @override
+  void measuring(List<String> names) => _send(['measuring', names]);
+
+  @override
+  void opening(int index) => _send(['opening', index]);
+
+  @override
+  void warming(int index, double perRunMicros, double bestMicros) =>
+      _send(['warming', index, perRunMicros, bestMicros]);
+
+  @override
+  void warmed(int index, double micros) => _send(['warmed', index, micros]);
+
+  @override
+  void round(int round, int rounds, int perRound, bool reversed) =>
+      _send(['round', round, rounds, perRound, reversed]);
+
+  @override
+  void sample(int index, double perRunMicros) =>
+      _send(['sample', index, perRunMicros]);
+
+  @override
+  void finished(int index) => _send(['finished', index]);
+
+  @override
+  void cellDone(String row) => _send(['cellDone', row]);
+}
+
+/// Tells [reporter] what a [ProgressMessages] [message] says.
+///
+/// Throws:
+/// - [ArgumentError] if [message] is not one [ProgressMessages] sends.
+void applyProgressMessage(ProgressReporter reporter, List<Object?> message) {
+  switch (message) {
+    case ['startProcess', final int process]:
+      reporter.startProcess(process);
+    case ['endProcess', final int cells]:
+      reporter.endProcess(cells);
+    case ['childLine', final String json]:
+      reporter.childLine(json);
+    case ['clear']:
+      reporter.clear();
+    case ['redraw']:
+      reporter.redraw();
+    case ['console', final String text]:
+      reporter.console(text);
+    case [
+        'cellsStarting',
+        final String? title,
+        final String group,
+        final String column,
+        final List<Object?> names
+      ]:
+      reporter.cellsStarting(title, group, column, names.cast<String>());
+    case ['measuring', final List<Object?> names]:
+      reporter.measuring(names.cast<String>());
+    case ['opening', final int index]:
+      reporter.opening(index);
+    case ['warming', final int index, final double perRun, final double best]:
+      reporter.warming(index, perRun, best);
+    case ['warmed', final int index, final double micros]:
+      reporter.warmed(index, micros);
+    case [
+        'round',
+        final int round,
+        final int rounds,
+        final int perRound,
+        final bool reversed
+      ]:
+      reporter.round(round, rounds, perRound, reversed);
+    case ['sample', final int index, final double perRun]:
+      reporter.sample(index, perRun);
+    case ['finished', final int index]:
+      reporter.finished(index);
+    case ['cellDone', final String row]:
+      reporter.cellDone(row);
+    default:
+      throw ArgumentError.value(message, 'message', 'not a progress message');
+  }
+}
