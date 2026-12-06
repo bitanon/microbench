@@ -1,4 +1,4 @@
-# _next_
+# 0.7.3
 
 - 🐛 [**Fixes**]
   - On a terminal, the progress display is drawn by a separate isolate,
