@@ -334,7 +334,7 @@ void main() {
       expect(r.redraws, isFalse);
     });
 
-    test('at most every 250 ms, but at once when a cell ends', () {
+    test('samples at most every 250 ms, phase changes at once', () {
       final out = StringBuffer();
       var now = 0;
       final r = ProgressReporter(
@@ -344,16 +344,28 @@ void main() {
         statistic: Statistic.median,
         clock: () => now,
       )..startProcess(1);
-      expect('\n'.allMatches(out.toString()), hasLength(1));
-      r.measuring(['a']);
+      int count() => '\n'.allMatches(out.toString()).length;
+      expect(count(), 1);
+      // Each of these may come right before a long call (a slow setup or
+      // run) that blocks any later redraw, so none waits its turn.
+      r
+        ..measuring(['a'])
+        ..opening(0)
+        ..warmed(0, 1)
+        ..round(1, 2, 1, false);
+      expect(count(), 5);
       now = 100000;
-      r.sample(0, 1);
-      expect('\n'.allMatches(out.toString()), hasLength(1));
+      r
+        ..warming(0, 1, 1)
+        ..sample(0, 1);
+      expect(count(), 5);
       now = 300000;
       r.sample(0, 1);
-      expect('\n'.allMatches(out.toString()), hasLength(2));
-      r.cellDone('a');
-      expect('\n'.allMatches(out.toString()), hasLength(3));
+      expect(count(), 6);
+      r
+        ..finished(0)
+        ..cellDone('a');
+      expect(count(), 8);
     });
   });
 }

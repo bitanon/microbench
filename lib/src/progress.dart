@@ -254,8 +254,10 @@ String formatRemaining(double micros) {
 const childLinePrefix = '\u0001microbench-progress ';
 
 /// Shows progress on [out] in [mode], and as a [RunObserver] learns what
-/// is happening. Redraws at most every 250 ms, except when a cell, a
-/// process or the run ends.
+/// is happening. Redraws at once when a benchmark changes phase, and a
+/// cell, a process or the run ends; for warmup batches and samples at most
+/// every 250 ms. A synchronous benchmark blocks every redraw while it
+/// runs, so the display always shows what it is about to do.
 final class ProgressReporter implements RunObserver {
   /// Creates a reporter.
   ///
@@ -390,13 +392,13 @@ final class ProgressReporter implements RunObserver {
     state
       ..benches = [for (final n in names) BenchProgress(n)]
       ..rounds = 0;
-    _update();
+    _update(force: true);
   }
 
   @override
   void opening(int index) {
     state.benches[index].phase = Phase.opening;
-    _update();
+    _update(force: true);
   }
 
   @override
@@ -413,7 +415,7 @@ final class ProgressReporter implements RunObserver {
     state.benches[index]
       ..phase = Phase.paused
       ..warmMicros = micros;
-    _update();
+    _update(force: true);
   }
 
   @override
@@ -426,7 +428,7 @@ final class ProgressReporter implements RunObserver {
     for (final b in state.benches) {
       if (b.phase == Phase.measuring) b.phase = Phase.paused;
     }
-    _update();
+    _update(force: true);
   }
 
   @override
@@ -443,7 +445,7 @@ final class ProgressReporter implements RunObserver {
   @override
   void finished(int index) {
     state.benches[index].phase = Phase.done;
-    _update();
+    _update(force: true);
   }
 
   @override

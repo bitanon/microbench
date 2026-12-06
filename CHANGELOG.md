@@ -1,3 +1,11 @@
+# _next_
+
+- 🐛 [**Fixes**]
+  - The progress display redraws as soon as a benchmark changes phase
+    (setting up, warmed up, a new round, done), not only every 250 ms. A
+    benchmark whose single run takes many seconds left it showing the
+    previous cell, or nothing, until that run ended.
+
 # 0.7.0
 
 - 💥 [**Breaking Changes**]
