@@ -40,7 +40,7 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 - `lib/io.dart`: the core plus native helpers (`ReportFile`,
   `environmentSummary`).
 - `lib/src/`, one file per concern:
-  - values: `format.dart`, `metric.dart`, `options.dart`,
+  - values: `format.dart`, `metric.dart`, `options.dart`, `statistic.dart`,
     `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,
     `environment.dart`;
   - measuring: `benchmark.dart` (the classes), `engine.dart` (the timing

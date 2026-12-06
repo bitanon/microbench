@@ -93,8 +93,9 @@ Do not compare old and new numbers directly:
 
 - benchmark_harness times `exercise()`, which by default calls `run()` ten
   times. microbench reports the time of **one** `run()`.
-- microbench reports the **low end** of many samples, not a mean over the
-  whole timing window, so a few slow outliers move it less.
+- microbench reports the mean of many samples **without the slowest
+  10%**, not a mean over the whole timing window, so a few slow outliers
+  move it less.
 - benchmark_harness measures each benchmark alone after a fixed warmup; on
   the JIT, the order benchmarks run in can then shift results by tens of
   percent. microbench warms every benchmark of a comparison through one

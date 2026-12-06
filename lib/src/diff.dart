@@ -15,6 +15,10 @@ final class BenchmarkDiff {
   /// A cell is a regression when it got slower by more than [threshold] (a
   /// fraction: 0.05 is 5%) and the difference is significant at [alpha], or
   /// cannot be tested for lack of samples. Improvements likewise.
+  ///
+  /// An old result summarized by another [Measurement.statistic], such as
+  /// one saved by an earlier version, is summarized again from its samples
+  /// the way the new result is; without samples, [warnings] says so.
   factory BenchmarkDiff(
     List<Comparison> before,
     List<Comparison> after, {
@@ -24,8 +28,9 @@ final class BenchmarkDiff {
     final old = _cells(before);
     final changes = <BenchmarkChange>[];
     final now = _cells(after);
+    final mismatched = <String>{};
     for (final MapEntry(key: cell, value: a) in now.entries) {
-      final b = old[cell];
+      var b = old[cell];
       if (b == null) {
         changes.add(BenchmarkChange(
             label: _label(cell),
@@ -33,6 +38,14 @@ final class BenchmarkDiff {
             after: a,
             kind: ChangeKind.added));
         continue;
+      }
+      if (b.statistic != a.statistic) {
+        if (b.sampleMicros.isEmpty) {
+          mismatched.add('${b.statistic.label} -> ${a.statistic.label}');
+        } else {
+          b = Measurement.fromSamples(b.sampleMicros,
+              runs: b.runs, size: b.size, statistic: a.statistic);
+        }
       }
       final p = mannWhitneyP(b.sampleMicros, a.sampleMicros);
       final significant = p == null || p < alpha;
@@ -59,8 +72,12 @@ final class BenchmarkDiff {
             kind: ChangeKind.removed));
       }
     }
-    return BenchmarkDiff._(
-        changes, threshold, _environmentNotes(before, after));
+    return BenchmarkDiff._(changes, threshold, [
+      ..._environmentNotes(before, after),
+      for (final m in mismatched)
+        'some cells were summarized by different statistics ($m) and have '
+            'no samples to redo it, so their times are not comparable.',
+    ]);
   }
 
   BenchmarkDiff._(this.changes, this.threshold, this.warnings);
@@ -72,8 +89,9 @@ final class BenchmarkDiff {
   /// The smallest change that counts, as a fraction.
   final double threshold;
 
-  /// Reasons the two runs may not be comparable: a different runtime or
-  /// Dart version between them.
+  /// Reasons the two runs may not be comparable: a different runtime, Dart
+  /// version or operating system between them, or cells summarized by
+  /// different statistics without the samples to redo it.
   final List<String> warnings;
 
   /// The cells that got significantly slower.

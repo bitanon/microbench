@@ -268,6 +268,22 @@ void main() {
       expect(s.verify, isFalse);
     });
 
+    test('--statistic applies to the preset, else the enclosing options',
+        () async {
+      var s = await settingsFor(['--thorough', '--statistic=p10']);
+      expect(s.options!.statistic, Statistic.p10);
+      expect(s.options!.samples, BenchmarkOptions.thorough.samples);
+
+      s = await settingsFor(['--statistic=mean']);
+      expect(s.options!.statistic, Statistic.mean);
+      expect(s.options!.samples, BenchmarkOptions.standard.samples);
+
+      s = await settingsFor(
+          ['--statistic=median'], const BenchmarkSettings(options: single));
+      expect(s.options!.statistic, Statistic.median);
+      expect(s.options!.samples, single.samples);
+    });
+
     test('falls back to enclosing settings', () async {
       final out = StringBuffer();
       final seen = <Comparison>[];

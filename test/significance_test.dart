@@ -8,8 +8,10 @@ import 'package:test/test.dart';
 
 import 'utils.dart';
 
+/// Summarized by the 10th percentile, so the rendered times below are the
+/// lowest sample of each row.
 Measurement sampled(List<double> micros, {int size = 1000}) =>
-    Measurement.fromSamples(micros, size: size);
+    Measurement.fromSamples(micros, size: size, statistic: Statistic.p10);
 
 /// A: base; B: same distribution as A; C: clearly faster than A.
 Comparison sampleTable({double? alpha = 0.05}) => Comparison(

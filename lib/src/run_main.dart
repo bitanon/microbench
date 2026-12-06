@@ -11,12 +11,16 @@ import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
 import 'renderers.dart';
 import 'settings.dart';
+import 'statistic.dart';
 import 'suite.dart';
 
 /// The options every benchmark program accepts, for the usage texts.
 const programOptionsUsage = '''
   --quick             short runs, for trying things out
   --thorough          long runs, for close calls and published numbers
+  --statistic=NAME    how samples become the reported time: trimmed-mean
+                      (default), p10, median, fenced-mean, iq-mean,
+                      hodges-lehmann or mean
   --filter=REGEX      only rows whose "title / group / row" matches
   --format=FORMAT     text, markdown, html, json, or a name registered in
                       BenchmarkSettings.formats (default: from --out, else text)
@@ -43,6 +47,7 @@ const _valued = [
   '--save',
   '--baseline',
   '--threshold',
+  '--statistic',
 ];
 
 /// Whether [argument] is one of [programOptionsUsage], in its accepted form:
@@ -121,13 +126,17 @@ String _formatOfPath(String path, Map<String, TableRenderer> formats) {
 
 /// The settings that [values] ask for. The renderer is the one `--format`
 /// names, or, with `--out` only, the one the file's extension names.
+/// `--statistic` applies to the preset that `--quick` or `--thorough` names,
+/// else to [base], else to the standard options.
 ///
 /// Throws:
-/// - [FormatException] if `--format`, `--filter` or `--threshold` is invalid.
+/// - [FormatException] if `--format`, `--filter`, `--threshold` or
+///   `--statistic` is invalid.
 BenchmarkSettings _settings(
   Map<String, String?> values,
-  Map<String, TableRenderer> formats,
-) {
+  Map<String, TableRenderer> formats, {
+  BenchmarkOptions? base,
+}) {
   final out = values['--out'];
   final format =
       values['--format'] ?? (out == null ? null : _formatOfPath(out, formats));
@@ -139,12 +148,21 @@ BenchmarkSettings _settings(
   if (double.tryParse(values['--threshold'] ?? '5') == null) {
     throw FormatException('invalid --threshold', values['--threshold']);
   }
+  final preset = values.containsKey('--thorough')
+      ? BenchmarkOptions.thorough
+      : values.containsKey('--quick')
+          ? BenchmarkOptions.quick
+          : null;
+  final label = values['--statistic'];
+  final statistic = label == null ? null : Statistic.byLabel(label);
+  if (label != null && statistic == null) {
+    throw FormatException('unknown --statistic', label);
+  }
   return BenchmarkSettings(
-    options: values.containsKey('--thorough')
-        ? BenchmarkOptions.thorough
-        : values.containsKey('--quick')
-            ? BenchmarkOptions.quick
-            : null,
+    options: statistic == null
+        ? preset
+        : (preset ?? base ?? BenchmarkOptions.standard)
+            .copyWith(statistic: statistic),
     filter: switch (values['--filter']) { final f? => RegExp(f), _ => null },
     renderer: renderer,
     formats: formats,
@@ -182,8 +200,8 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 ///
 /// Every `compare`, `matrix`, `runComparison` and `benchmark` inside [body]
 /// picks up the options unless its own arguments say otherwise:
-/// `--quick`, `--thorough`, `--filter`, `--format`, `--out`, `--save`,
-/// `--baseline`, `--threshold` and `--verify`. Settings that [args] leave
+/// `--quick`, `--thorough`, `--statistic`, `--filter`, `--format`, `--out`,
+/// `--save`, `--baseline`, `--threshold` and `--verify`. Settings that [args] leave
 /// out come from an enclosing [BenchmarkSettings.apply].
 ///
 /// A plain `void main()` needs no `runMain` when started by
@@ -212,7 +230,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final outer = BenchmarkSettings.current;
   BenchmarkSettings parsed;
   try {
-    parsed = _settings(values, outer.formats);
+    parsed = _settings(values, outer.formats, base: outer.options);
   } on FormatException catch (e) {
     console.write('Invalid option: ${e.message}: ${e.source}\n\n$_usage');
     platform.setExitCode(64);

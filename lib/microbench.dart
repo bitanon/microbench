@@ -64,5 +64,6 @@ export 'src/renderers.dart'
 export 'src/run_comparison.dart' show runComparison;
 export 'src/run_main.dart' show runMain;
 export 'src/settings.dart' show BenchmarkSettings;
+export 'src/statistic.dart' show Statistic;
 export 'src/stats.dart' show mannWhitneyP;
 export 'src/suite.dart' show benchmark, group;

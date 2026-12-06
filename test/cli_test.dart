@@ -57,7 +57,17 @@ void main() {
     // The program's own arguments follow --, and are not options.
     expect(environmentSettings(const ['--quick', '--', 'x', '--nope']).options,
         same(BenchmarkOptions.quick));
-    for (final bad in ['', '--nope', '--format=nope', '--filter=(', '--help']) {
+    final median = environmentSettings(const ['--statistic=median']).options!;
+    expect(median.statistic, Statistic.median);
+    expect(median.samples, BenchmarkOptions.standard.samples);
+    for (final bad in [
+      '',
+      '--nope',
+      '--format=nope',
+      '--filter=(',
+      '--statistic=mode',
+      '--help',
+    ]) {
       final s = environmentSettings([bad]);
       expect(s.options, isNull, reason: bad);
       expect(s.filter, isNull, reason: bad);

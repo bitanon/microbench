@@ -68,8 +68,10 @@ void measurementsAndStats() {
       ),
       true);
   final m = Measurement.fromSamples(const [1.0, 2, 3, 4, 9], size: 5);
-  // The representative time is the 10th percentile of [1, 2, 3, 4, 9].
-  check('low end', m.runtimeMicros, 1.0);
+  // The default is the trimmed mean: 10% of five samples rounds down to
+  // none dropped, so it is the mean of all five.
+  check('trimmed mean', m.runtimeMicros, 3.8);
+  check('statistic', m.statistic, Statistic.trimmedMean);
   check('best/worst', [m.bestMicros, m.worstMicros], [1.0, 9.0]);
   check('runs/samples', [m.runs, m.samples], [5, 5]);
   check('size', m.size, 5);
@@ -77,8 +79,36 @@ void measurementsAndStats() {
   // Mean 3.8; deviations from the median 3 are [0, 1, 1, 2, 6], median 1.
   check('mean and deviation', [m.meanMicros, m.deviationMicros], [3.8, 1.0]);
 
-  final even = Measurement.fromSamples(const [1.0, 2, 3, 4]);
-  check('even low end', even.runtimeMicros, 1.0);
+  final ten = [for (var i = 1; i <= 9; i++) i.toDouble(), 100.0];
+  check(
+      'trimmed mean drops the slowest 10%',
+      Measurement.fromSamples(ten, statistic: Statistic.trimmedMean)
+          .runtimeMicros,
+      5.0);
+  check('p10, median, iq-mean, hodges-lehmann, fenced-mean, mean', [
+    for (final s in [
+      Statistic.p10,
+      Statistic.median,
+      Statistic.interquartileMean,
+      Statistic.hodgesLehmann,
+      Statistic.fencedMean,
+      Statistic.mean,
+    ])
+      Measurement.fromSamples(ten, statistic: s).runtimeMicros
+  ], [
+    2.0,
+    5.5,
+    5.5,
+    5.5,
+    5.0,
+    14.5
+  ]);
+  check('Statistic.byLabel', Statistic.byLabel('trimmed-mean'),
+      Statistic.trimmedMean);
+  check(
+      'BenchmarkOptions.copyWith(statistic:)',
+      BenchmarkOptions.standard.copyWith(statistic: Statistic.median).statistic,
+      Statistic.median);
 
   final summarized = const Measurement(
     runtimeMicros: 100,

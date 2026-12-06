@@ -122,6 +122,50 @@ void main() {
     );
   });
 
+  test('summarizes an old result again with the new statistic', () {
+    // Saved by an earlier version: the 10th percentile of samples that
+    // spread. The new run has the same samples, so once both use the
+    // trimmed mean nothing changed.
+    final samples = [for (var i = 10; i < 30; i++) i.toDouble()];
+    final old =
+        Measurement.fromSamples(samples, size: 7, statistic: Statistic.p10);
+    final now = Measurement.fromSamples(samples, size: 7);
+    expect(now.runtimeMicros / old.runtimeMicros, greaterThan(1.05));
+    final diff = BenchmarkDiff([
+      table(null, {'r': old})
+    ], [
+      table(null, {'r': now})
+    ]);
+    final change = diff.changes.single;
+    expect(change.kind, ChangeKind.unchanged);
+    expect(change.ratio, 1);
+    expect(change.before!.statistic, Statistic.trimmedMean);
+    expect(change.before!.size, 7);
+    expect(diff.warnings, isEmpty);
+  });
+
+  test('warns when an old result has no samples to summarize again', () {
+    const old = Measurement(
+      runtimeMicros: 10,
+      bestMicros: 10,
+      worstMicros: 10,
+      deviationMicros: 0,
+      runs: 1,
+      samples: 1,
+      statistic: Statistic.p10,
+    );
+    final diff = BenchmarkDiff([
+      table(null, {'r': old, 's': old})
+    ], [
+      table(null, {'r': fixed(10), 's': fixed(10)})
+    ]);
+    expect(diff.warnings, [
+      'some cells were summarized by different statistics '
+          '(p10 -> trimmed-mean) and have no samples to redo it, so their '
+          'times are not comparable.',
+    ]);
+  });
+
   test('render aligns columns and sums up', () {
     final diff = BenchmarkDiff(
       [

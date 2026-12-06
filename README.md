@@ -122,6 +122,7 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | Option                   | Effect                                                        |
 | ------------------------ | ------------------------------------------------------------- |
 | `--quick` / `--thorough` | short trial runs / long runs for close calls                  |
+| `--statistic=NAME`       | `trimmed-mean` (default) or another summary, see the guide    |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                 |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered        |
 | `--out=FILE`             | also write the tables to FILE; the extension picks the format |
@@ -145,11 +146,11 @@ each one stops getting faster, then are timed in batches of about 10 ms,
 over rounds that alternate their order so gradual changes in machine load
 affect them all alike. Every variant goes through the same timing loop, and
 its results are kept where the compiler cannot discard them. Each cell
-reports the low end of its batch times: the cost of the work itself, which
-holds steady while the median moves with whatever else the machine is
-doing. A table warns when its samples varied too much to trust. Use
-`--quick` while building a benchmark and `--thorough` to investigate a close
-result.
+reports the mean of its batch times without the slowest 10%: close to what
+a program pays over many calls, with the garbage collection the code causes
+counted and the worst spikes from the rest of the machine left out
+(`--statistic=` picks another summary). A table warns when its samples varied too much to trust. Use `--quick` while
+building a benchmark and `--thorough` to investigate a close result.
 
 `[best]` marks the best measured score in a column. A row can also show
 `≈ same` when its samples do not differ significantly from the baseline

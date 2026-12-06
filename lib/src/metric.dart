@@ -55,8 +55,8 @@ final class Metric {
     format: _opsRate,
   );
 
-  /// Time of one run, the low end of the batch samples; a shorter time
-  /// scores higher.
+  /// Time of one run, `Measurement.runtimeMicros`; a shorter time scores
+  /// higher.
   static const runtime = Metric(
     name: 'Runtime',
     score: _rate,

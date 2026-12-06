@@ -384,6 +384,7 @@ class _Session {
         _samples,
         runs: _runs,
         size: benchmark.size,
+        statistic: options.statistic,
       );
 }
 

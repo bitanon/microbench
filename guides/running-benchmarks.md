@@ -12,11 +12,11 @@ files to run just those, or folders to search them.
 
 ## How long to measure
 
-| Option | Per benchmark | Use it for |
-| --- | --- | --- |
-| `--quick` | about 0.1 s | trying things out while you write a benchmark |
-| _(none)_ | about 0.5 s | everyday comparisons |
-| `--thorough` | a few seconds | close calls and numbers you will publish |
+| Option       | Per benchmark | Use it for                                    |
+| ------------ | ------------- | --------------------------------------------- |
+| `--quick`    | about 0.1 s   | trying things out while you write a benchmark |
+| _(none)_     | about 0.5 s   | everyday comparisons                          |
+| `--thorough` | a few seconds | close calls and numbers you will publish      |
 
 The times are for measuring after warmup; warmup adds at least 20 ms, 100
 ms or 500 ms, and lasts longer while the code is still getting faster. A
@@ -104,18 +104,19 @@ void main(List<String> args) => runMain(args, () {
 
 ## Every option
 
-| Option | Effect |
-| --- | --- |
-| `--quick` / `--thorough` | shorter or longer runs (see above) |
-| `--filter=REGEX` | only rows whose `title / group / row` matches |
-| `--format=FORMAT` | `text`, `md`, `html`, `json`, or a name you registered |
-| `--out=FILE` | also write the tables to FILE |
-| `--verify` | stop if the rows of a group return different results |
-| `--save=FILE` | save every result as JSON lines |
-| `--baseline=FILE` | compare with saved results; exit code 1 on a regression |
-| `--threshold=PCT` | smallest change `--baseline` reports (default 5) |
-| `--target=LIST` | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`) |
-| `--out-dir=DIR` | runner only: where compiled files go (default `build/microbench`) |
+| Option                   | Effect                                                                                                                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--quick` / `--thorough` | shorter or longer runs (see above)                                                                                                                                                            |
+| `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median`, `fenced-mean`, `iq-mean`, `hodges-lehmann` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean)) |
+| `--filter=REGEX`         | only rows whose `title / group / row` matches                                                                                                                                                 |
+| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
+| `--out=FILE`             | also write the tables to FILE                                                                                                                                                                 |
+| `--verify`               | stop if the rows of a group return different results                                                                                                                                          |
+| `--save=FILE`            | save every result as JSON lines                                                                                                                                                               |
+| `--baseline=FILE`        | compare with saved results; exit code 1 on a regression                                                                                                                                       |
+| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                              |
+| `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)                                                                                                                                       |
+| `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                             |
 
 `dart run microbench help` prints the same list, and
 `dart run microbench diff` is covered in

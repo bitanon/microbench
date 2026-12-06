@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'statistic.dart';
+
 /// How long and how often to time each benchmark.
 ///
 /// A measurement runs in three phases (`guides/how-it-works.md` has the
@@ -13,8 +15,8 @@
 /// 2. **Rounds**: [samples] timed batches, split evenly into [rounds].
 ///    Benchmarks compared together take turns, A B then B A, so slow drift
 ///    such as CPU heating affects all of them alike.
-/// 3. **Summary**: the time per run is the 10th percentile of the samples
-///    (see `Measurement.runtimeMicros`).
+/// 3. **Summary**: the time per run is the [statistic] of the samples, by
+///    default the trimmed mean (see `Statistic.trimmedMean`).
 ///
 /// [duration] caps the measuring time of a slow benchmark, whose batches are
 /// a single run: it then records fewer than [samples], but never fewer than
@@ -27,6 +29,7 @@ final class BenchmarkOptions {
     this.samples = 40,
     this.rounds = 4,
     this.duration = const Duration(seconds: 2),
+    this.statistic = Statistic.trimmedMean,
   });
 
   /// The default: 40 samples of 10 ms batches in 4 rounds, about half a
@@ -73,6 +76,9 @@ final class BenchmarkOptions {
   /// benchmark whose single run takes longer than [batchTarget] reaches it.
   final Duration duration;
 
+  /// How the samples are reduced to the reported time per run.
+  final Statistic statistic;
+
   /// A copy of these options with the given fields replaced.
   BenchmarkOptions copyWith({
     Duration? warmup,
@@ -80,6 +86,7 @@ final class BenchmarkOptions {
     int? samples,
     int? rounds,
     Duration? duration,
+    Statistic? statistic,
   }) {
     return BenchmarkOptions(
       warmup: warmup ?? this.warmup,
@@ -87,6 +94,7 @@ final class BenchmarkOptions {
       samples: samples ?? this.samples,
       rounds: rounds ?? this.rounds,
       duration: duration ?? this.duration,
+      statistic: statistic ?? this.statistic,
     );
   }
 }

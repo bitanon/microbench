@@ -1,3 +1,21 @@
+# _next_
+
+- **Breaking Changes**: `Measurement.runtimeMicros` is the trimmed mean of
+  the samples (all but the slowest 10%), not their 10th percentile. The
+  10th percentile measured code at its best and left out garbage collection
+  that slows only some batches, which flattered code that allocates; the
+  trimmed mean is close to what a program pays over many calls. Results
+  with spread-out samples change; steady ones move by a fraction of a
+  percent. `--statistic=p10` gives the old numbers.
+- New `Statistic` picks the summary: `trimmedMean` (the default), `p10`,
+  `median`, `fencedMean`, `interquartileMean`, `hodgesLehmann` or `mean`.
+  Set it with `--statistic=`, `BenchmarkOptions.statistic` or
+  `Measurement.fromSamples(statistic:)`. `guides/how-it-works.md` compares
+  how steady each one is and how much of the slow end it counts.
+- Saved results record their statistic (`Measurement.statistic`). A
+  `--baseline` or `diff` against results summarized another way, including
+  ones saved by earlier versions, summarizes their samples again first.
+
 # 0.5.1
 
 - A noise cell shows only 〰️ (`&#12336;&#65039;` in HTML) instead of its

@@ -115,12 +115,13 @@ void main() {
       ]);
     });
     test('measureDiff marks differences that are not significant', () async {
-      // The representative time is the low end of the samples, 1 us here.
+      // The representative time is the mean of the samples, 3 us here
+      // (five samples are too few to trim one).
       final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
       final lines = <String>[];
       await FixedBenchmark('mine', same)
           .measureDiff([FixedBenchmark('other', same)], log: lines.add);
-      expect(lines.last, 'other: 8 Gbps [best] (≈ same)');
+      expect(lines.last, 'other: 2.67 Gbps [best] (≈ same)');
     });
     test('alpha sets what counts as the same', () async {
       // Identical samples give p = 1; an alpha above 1 calls that different.

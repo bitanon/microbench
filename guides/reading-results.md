@@ -99,10 +99,11 @@ optimized away. Return the result from run().
 
 - `8.51K ops/s`: the metric, runs per second here (throughput when the
   benchmark has a `size`).
-- `117.55 us/run`: the representative time of one run, the low end of the
-  batch samples (see [How microbench measures](how-it-works.md)).
-- `±0.4%`: how far a typical batch ran above that low end. Under about 2%
-  is steady; above 5%, close other programs and run again.
+- `117.55 us/run`: the representative time of one run, by default the mean
+  of the batch samples without the slowest 10% (see
+  [How microbench measures](how-it-works.md)).
+- `±0.4%`: how far a typical batch strayed from the median one. Under about
+  2% is steady; above 5%, close other programs and run again.
 - `3440 runs, 40 samples`: runs are grouped into batches, and each batch is
   timed as a whole and gives one sample.
 

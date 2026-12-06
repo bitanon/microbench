@@ -119,30 +119,82 @@ benchmark has the same statistical weight. For a benchmark whose single
 run is longer than a batch, each sample is one run, and `duration` (2 s by
 default) caps the time per benchmark, with at least one sample per round.
 
-| Preset | Warmup (at least) | Batch | Samples | Rounds | Cap for slow runs |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `--quick` | 20 ms | 5 ms | 12 | 2 | 0.5 s |
-| default | 100 ms | 10 ms | 40 | 4 | 2 s |
-| `--thorough` | 500 ms | 25 ms | 120 | 8 | 10 s |
+| Preset       | Warmup (at least) | Batch | Samples | Rounds | Cap for slow runs |
+| ------------ | ----------------: | ----: | ------: | -----: | ----------------: |
+| `--quick`    |             20 ms |  5 ms |      12 |      2 |             0.5 s |
+| default      |            100 ms | 10 ms |      40 |      4 |               2 s |
+| `--thorough` |            500 ms | 25 ms |     120 |      8 |              10 s |
 
-## Summarizing: the low end
+## Summarizing: the trimmed mean
 
-Each sample is the per-run time of one batch. Interference only ever adds
-time: an interrupt, a context switch, another process on the same core, a
-garbage collection triggered by something else. Nothing makes a batch
-faster than the work itself.
+Each sample is the per-run time of one batch, and two things make a batch
+slower than the bare work:
 
-So the reported time, `runtimeMicros`, is the **10th percentile** of the
-samples: the low end, which is close to the cost of the work and repeats
-from run to run, while the mean and median move with whatever else the
-machine is doing. It is not the single fastest batch, which can be a
-fluke.
+- **Interference**: an interrupt, a context switch, another process on the
+  same core. It is not the code's cost and changes from run to run.
+- **Costs the code causes**, above all garbage collection. A collection
+  lands in some batches and not others, especially when a batch is a
+  single long run. Users pay it.
+
+The timer cannot tell the two apart. Over many calls a program pays the
+mean time per call, collections included, but the plain mean also counts
+every bit of interference. So by default the reported time,
+`runtimeMicros`, is the **trimmed mean** (`Statistic.trimmedMean`): the
+mean of the samples without the slowest 10%. It drops the worst
+interference and keeps most of a cost that slows many batches; a cost that
+slows fewer than one batch in ten is dropped with the interference.
+
+### Choosing another statistic
+
+`--statistic=` (or `BenchmarkOptions.statistic`) picks another summary.
+The table compares them over 213 cells of a codec library's suite, run
+three times (AOT, x64):
+
+- **Drift**: how far a cell moved between runs. Lower is steadier.
+- **Slow end kept**: on the 143 cells whose mean was more than 3% above
+  their `p10`, how much of that gap the statistic counts: 0% reports the
+  same as `p10`, 100% the same as the mean. Higher is closer to what a
+  program pays.
+
+MAD is the median absolute deviation from the median.
+
+| Statistic                | Reports                             | Drift: typical / 90% of cells / worst | Slow end kept: typical / lowest quarter |
+| ------------------------ | ----------------------------------- | ------------------------------------: | --------------------------------------: |
+| `trimmed-mean` (default) | mean of all but the slowest 10%     |                  0.84% / 4.4% / 14.4% |                               53% / 36% |
+| `p10`                    | the 10th percentile                 |                   0.61% / 2.6% / 8.3% |                                 0% / 0% |
+| `median`                 | the middle sample                   |                  0.67% / 4.0% / 12.2% |                               42% / 24% |
+| `fenced-mean`            | mean within 5 MADs above the median |                  0.68% / 4.1% / 10.5% |                               47% / 21% |
+| `iq-mean`                | mean of the middle half             |                  0.75% / 4.1% / 12.1% |                               50% / 27% |
+| `hodges-lehmann`         | median of all pairwise averages     |                  0.79% / 4.5% / 11.8% |                               60% / 32% |
+| `mean`                   | mean of every sample                |                  1.23% / 7.8% / 31.5% |                             100% / 100% |
+
+What the numbers say:
+
+- **`p10`**, the default before 0.6.0, is the steadiest but measures the
+  code at its best, which no program sees on average. Where batches split
+  into those with and without a collection, it was even the least steady:
+  over five runs of UTF-8 decoding, 12% drift for 90% of the cells, against
+  6-7% for every other statistic.
+- **`median`, `fenced-mean` and `iq-mean`** land about halfway. The fenced
+  mean drops more than its name suggests: when most batches agree closely,
+  its fence is narrow and leaves out a whole group of batches that each hit
+  a collection.
+- **`trimmed-mean`** keeps the most of the slow end in the cells where the
+  others keep least (36% in the lowest quarter), for a little more drift.
+  `hodges-lehmann` keeps more in a typical cell but less in those.
+- **`mean`** keeps everything but drifts too much to compare runs.
+
+No statistic can separate a collection from interference that looks the
+same. The choice moves only benchmarks whose samples spread; on steady
+code they all agree within a fraction of a percent. Whether two results
+differ significantly does not depend on it (see the next section). Saved
+results record their statistic, so a `--baseline` summarized another way
+is summarized again from its samples before comparing.
 
 The spread is reported too: `relativeDeviation` (the median absolute
-deviation over the low end, shown as `±` in Markdown and HTML) says how far
-a typical batch ran above it. When it exceeds 10%, the table warns that the
-machine was busy: the low end may still be right, but run again before
-relying on it.
+deviation from the median sample, shown as `±` in Markdown and HTML) says
+how far a typical batch strayed. When it exceeds 10%, the table warns that
+the machine was busy: run again before relying on the result.
 
 ## Deciding whether a difference is real
 
@@ -182,16 +234,16 @@ preset, on one Windows desktop (10 processes per AOT cell, 8 per JIT cell).
 
 **Native code (AOT, the default target)**
 
-| Workload | Twin bias | Run-to-run | Wall time |
-| --- | ---: | ---: | ---: |
-| pair, tiny | 0.07% → 0.01% | 0.05% → 0.02% | 1.6 s → 1.1 s |
-| pair, loop | 0.03% → 0.02% | 0.04% → 0.16% | 3.6 s → 1.2 s |
-| pair, alloc | 0.06% → 0.08% | 0.20% → 0.26% | 3.2 s → 1.1 s |
-| pair, slow | 0.17% → 0.46% | 0.14% → 0.39% | 4.0 s → 1.2 s |
-| suite, tiny | 0.03% → 0.03% | 0.03% → 0.52% | 4.8 s → 2.7 s |
-| suite, loop | 0.02% → 0.02% | 0.02% → 0.15% | 6.9 s → 2.9 s |
+| Workload     |     Twin bias |    Run-to-run |     Wall time |
+| ------------ | ------------: | ------------: | ------------: |
+| pair, tiny   | 0.07% → 0.01% | 0.05% → 0.02% | 1.6 s → 1.1 s |
+| pair, loop   | 0.03% → 0.02% | 0.04% → 0.16% | 3.6 s → 1.2 s |
+| pair, alloc  | 0.06% → 0.08% | 0.20% → 0.26% | 3.2 s → 1.1 s |
+| pair, slow   | 0.17% → 0.46% | 0.14% → 0.39% | 4.0 s → 1.2 s |
+| suite, tiny  | 0.03% → 0.03% | 0.03% → 0.52% | 4.8 s → 2.7 s |
+| suite, loop  | 0.02% → 0.02% | 0.02% → 0.15% | 6.9 s → 2.9 s |
 | suite, alloc | 0.11% → 0.09% | 0.18% → 1.58% | 6.5 s → 2.9 s |
-| suite, slow | 0.11% → 0.48% | 0.40% → 0.23% | 7.2 s → 2.8 s |
+| suite, slow  | 0.11% → 0.48% | 0.40% → 0.23% | 7.2 s → 2.8 s |
 
 On native code both versions are fair: identical code measures the same
 to within half a percent. This version takes a fixed 40 samples instead of
@@ -201,16 +253,16 @@ varies a little more from the next one's, still under 2%. Use
 
 **The JIT (`--target=jit`, or `dart run`)**
 
-| Workload | Twin bias | Run-to-run | Wall time |
-| --- | ---: | ---: | ---: |
-| pair, tiny | 21.5% → 0.8% | 0.8% → 1.7% | 1.5 s → 1.1 s |
-| pair, loop | 23.2% → 0.2% | 4.6% → 0.5% | 4.0 s → 1.1 s |
-| pair, alloc | 13.1% → 14.3% | 8.3% → 8.3% | 3.1 s → 1.2 s |
-| pair, slow | 0.7% → 0.1% | 2.6% → 0.7% | 4.1 s → 1.4 s |
-| suite, tiny | 14.2% → 0.3% | 10.8% → 3.5% | 3.9 s → 2.9 s |
-| suite, loop | 1.1% → 0.1% | 0.2% → 1.7% | 6.4 s → 2.7 s |
-| suite, alloc | 2.8% → 0.3% | 1.4% → 0.6% | 5.8 s → 2.8 s |
-| suite, slow | 4.2% → 0.1% | 1.0% → 3.3% | 7.1 s → 3.0 s |
+| Workload     |     Twin bias |   Run-to-run |     Wall time |
+| ------------ | ------------: | -----------: | ------------: |
+| pair, tiny   |  21.5% → 0.8% |  0.8% → 1.7% | 1.5 s → 1.1 s |
+| pair, loop   |  23.2% → 0.2% |  4.6% → 0.5% | 4.0 s → 1.1 s |
+| pair, alloc  | 13.1% → 14.3% |  8.3% → 8.3% | 3.1 s → 1.2 s |
+| pair, slow   |   0.7% → 0.1% |  2.6% → 0.7% | 4.1 s → 1.4 s |
+| suite, tiny  |  14.2% → 0.3% | 10.8% → 3.5% | 3.9 s → 2.9 s |
+| suite, loop  |   1.1% → 0.1% |  0.2% → 1.7% | 6.4 s → 2.7 s |
+| suite, alloc |   2.8% → 0.3% |  1.4% → 0.6% | 5.8 s → 2.8 s |
+| suite, slow  |   4.2% → 0.1% |  1.0% → 3.3% | 7.1 s → 3.0 s |
 
 On the JIT, 0.4.0 could report identical code as 20% apart; this version
 measures twins within 1%, with one exception. The "alloc" twins each pass
@@ -226,7 +278,8 @@ changing it, and why microbench measures native code by default.
   the right question is up to you; see
   [Writing good benchmarks](writing-benchmarks.md).
 - **Quiet the machine.** Close what you can, and plug in a laptop. The
-  low end resists noise, but does not eliminate it.
+  trimmed mean drops the slowest batches, but cannot remove all
+  interference.
 - **Speak for other targets.** JIT, AOT, JavaScript and WebAssembly
   results are measured separately and never comparable with each other.
 - **Speak for other inputs.** A ranking on one input size can reverse on
