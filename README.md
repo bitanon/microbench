@@ -5,6 +5,7 @@
   <a href="https://dart.dev/resources/whats-new#dart-3-0"><img src="https://img.shields.io/badge/dart-%3E%3D%203.0.0-0175C2?logo=dart&amp;logoColor=white" alt="dart support"></a>
   <a href="https://pub.dev/packages/microbench/score"><img src="https://img.shields.io/pub/likes/microbench?logo=dart" alt="likes"></a>
   <a href="https://pub.dev/packages/microbench/score"><img src="https://img.shields.io/pub/points/microbench?logo=dart&amp;color=teal" alt="pub points"></a>
+  <a href="https://codecov.io/gh/bitanon/microbench"><img src="https://codecov.io/gh/bitanon/microbench/branch/master/graph/badge.svg?token=PYVMZWSQNU" alt="codecov"></a>
   <a href="https://github.com/bitanon/microbench/actions/workflows/test.yml"><img src="https://github.com/bitanon/microbench/actions/workflows/test.yml/badge.svg" alt="test"></a>
 </p>
 
@@ -119,21 +120,21 @@ in matching groups and writes a Markdown report from one benchmark file.
 dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-| Option                   | Effect                                                             |
-| ------------------------ | ------------------------------------------------------------------ |
-| `--quick` / `--full`     | short trial runs / long runs for close calls                       |
-| `--statistic=NAME`       | `trimmed-mean` (default) or another summary, see the guide         |
-| `--batch=MS`             | the time one timed batch should take (default 50)                  |
-| `--processes=N`          | pool N processes (default 3 with `--full`, else 1)                 |
-| `--filter=REGEX`         | only rows whose `title / group / row` matches                      |
-| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered             |
-| `--out=FILE`             | also write the tables to FILE; the extension picks the format      |
-| `--verify`               | fail if the rows of a group return different results               |
-| `--progress=MODE`        | progress on standard error: `auto`, `rich`, `line`, `plain`, `off` |
-| `--save=FILE`            | save every result as JSON lines                                    |
-| `--baseline=FILE`        | compare with saved results; exit code 1 on a regression            |
-| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                   |
-| `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)            |
+| Option               | Effect                                                             |
+| -------------------- | ------------------------------------------------------------------ |
+| `--quick` / `--full` | short trial runs / long runs for close calls                       |
+| `--statistic=NAME`   | `trimmed-mean` (default) or another summary, see the guide         |
+| `--batch=MS`         | the time one timed batch should take (default 50)                  |
+| `--processes=N`      | pool N processes (default 3 with `--full`, else 1)                 |
+| `--filter=REGEX`     | only rows whose `title / group / row` matches                      |
+| `--format=FORMAT`    | `text`, `md`, `html`, `json`, or a name you registered             |
+| `--out=FILE`         | also write the tables to FILE; the extension picks the format      |
+| `--verify`           | fail if the rows of a group return different results               |
+| `--progress=MODE`    | progress on standard error: `auto`, `rich`, `line`, `plain`, `off` |
+| `--save=FILE`        | save every result as JSON lines                                    |
+| `--baseline=FILE`    | compare with saved results; exit code 1 on a regression            |
+| `--threshold=PCT`    | smallest change `--baseline` reports (default 5)                   |
+| `--target=LIST`      | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)            |
 
 A plain `main()` receives options from the runner, whether it declares
 benchmarks or calls `compare` and `runComparison` directly. When invoking
