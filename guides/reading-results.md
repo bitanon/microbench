@@ -104,7 +104,7 @@ optimized away. Return the result from run().
   [How microbench measures](how-it-works.md)).
 - `±0.4%`: the 95% confidence margin of the time, shown only for a
   measurement pooled from two or more processes (`--processes`, or
-  `--thorough`): the true time per run is within about 0.4% of it. Tables
+  `--full`): the true time per run is within about 0.4% of it. Tables
   show the same margin after each cell's value. Above a few percent, close
   other programs and run again, or pool more processes.
 - `3440 runs, 40 samples`: runs are grouped into batches, and each batch is

@@ -129,10 +129,10 @@ default) caps the time per benchmark, with at least one sample per round.
 | ------------ | ----------------: | ----: | ------: | -----: | ----------------: |
 | `--quick`    |             20 ms |  5 ms |      12 |      2 |             0.5 s |
 | default      |            100 ms | 50 ms |      40 |      4 |               2 s |
-| `--thorough` |            500 ms | 50 ms |     120 |      8 |              10 s |
+| `--full`     |            500 ms | 50 ms |     120 |      8 |              10 s |
 
 Measured in several processes (`--processes`), each process takes its
-share: with `--thorough`, 40 samples in 3 rounds, with a cap of 3.3 s.
+share: with `--full`, 40 samples in 3 rounds, with a cap of 3.3 s.
 
 ## Summarizing: the trimmed mean
 
@@ -239,9 +239,9 @@ process's samples to each cell before summarizing it. Only this last
 process writes tables and files, so text a program writes between its
 tables stays where it was.
 
-With `--thorough`, the default is 3 processes; otherwise 1. The processes
+With `--full`, the default is 3 processes; otherwise 1. The processes
 split the samples, rounds and time cap between them, so a pooled cell has
-as many samples as one process would have taken (120 with `--thorough`),
+as many samples as one process would have taken (120 with `--full`),
 in about the same time. Most of the difference between runs comes from the
 process itself, not from too few samples in one: on a codec library's
 UTF-8 rows, 3 processes of 40 samples drifted between runs as little as 3
@@ -305,7 +305,7 @@ On native code both versions are fair: identical code measures the same
 to within half a percent. This version takes a fixed 40 samples instead of
 about 70, so it finishes 1.5 to 3 times sooner, and one process's result
 varies a little more from the next one's, still under 2%. Use
-`--thorough` (120 samples) when that matters.
+`--full` (120 samples) when that matters.
 
 **The JIT (`--target=jit`, or `dart run`)**
 

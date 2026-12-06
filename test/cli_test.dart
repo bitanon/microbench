@@ -608,7 +608,7 @@ void main() => benchmark('plain', () => 1);
     });
 
     test('shareOptions splits samples, rounds and the time cap', () {
-      const full = BenchmarkOptions.thorough;
+      const full = BenchmarkOptions.full;
       expect(shareOptions(full, 1), same(full));
       final third = shareOptions(full, 3);
       expect(third.samples, 40);

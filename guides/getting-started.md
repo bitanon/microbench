@@ -98,7 +98,7 @@ longer run:
 
 ```sh
 dart run microbench benchmark/join_benchmark.dart              # about 1 s per row
-dart run microbench benchmark/join_benchmark.dart --thorough   # several seconds per row
+dart run microbench benchmark/join_benchmark.dart --full   # several seconds per row
 ```
 
 Check that every variant gives the same answer, because a fast wrong

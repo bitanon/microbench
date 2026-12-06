@@ -165,10 +165,10 @@ void main() {
         printed,
         contains(
             '--processes needs a native runtime; measuring in one process.'));
-    // The --thorough default of 3 is silent.
+    // The --full default of 3 is silent.
     printed.clear();
     await runZoned(
-      () => runMain(['--thorough'], () => ran++),
+      () => runMain(['--full'], () => ran++),
       zoneSpecification: ZoneSpecification(
         print: (_, __, ___, line) => printed.add(line),
       ),

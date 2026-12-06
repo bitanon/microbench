@@ -157,7 +157,7 @@ Future<void> main(List<String> args) => runMain(args, () async {
 From the command line, `--out` writes the tables alone:
 
 ```sh
-dart run microbench --thorough --format=html --out=BENCHMARK.md benchmark/report.dart
+dart run microbench --full --format=html --out=BENCHMARK.md benchmark/report.dart
 ```
 
 The [report example](../example/report_example.dart) writes a report with

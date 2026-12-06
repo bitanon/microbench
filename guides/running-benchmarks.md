@@ -16,18 +16,18 @@ files to run just those, or folders to search them.
 | ------------ | -------------------------------- | --------------------------------------------- |
 | `--quick`    | about 0.1 s                      | trying things out while you write a benchmark |
 | _(none)_     | about 2 s                        | everyday comparisons                          |
-| `--thorough` | about 2 s in each of 3 processes | close calls and numbers you will publish      |
+| `--full`     | about 2 s in each of 3 processes | close calls and numbers you will publish      |
 
 The times are for measuring after warmup; warmup adds at least 20 ms, 100
 ms or 500 ms, and lasts longer while the code is still getting faster.
-`--thorough` runs the program in 3 processes, one after another, each
+`--full` runs the program in 3 processes, one after another, each
 taking a third of its 120 samples, and pools them; `--processes=N` picks
 another number, and splits the samples between N processes. A
 benchmark whose single run takes longer than its batch is cut off by a time
 budget instead, so slow benchmarks do not take forever.
 
 Use `--quick` until the benchmark is right, then measure for real. When two
-results are within a few percent, run `--thorough` before deciding.
+results are within a few percent, run `--full` before deciding.
 
 ## Choosing rows
 
@@ -71,7 +71,7 @@ from the tables: the cell being measured, what each of its benchmarks is
 doing, and how long is left:
 
 ```
- microbench · thorough · 3 processes · trimmed mean
+ microbench · full · 3 processes · trimmed mean
  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  process 2/3  ██████████░░░░░░░░░░  cell 37 of 112
  12:04 elapsed · about 21 min left
@@ -139,10 +139,10 @@ void main(List<String> args) => runMain(args, () {
 
 | Option                   | Effect                                                                                                                                                                                        |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--quick` / `--thorough` | shorter or longer runs (see above)                                                                                                                                                            |
+| `--quick` / `--full`     | shorter or longer runs (see above)                                                                                                                                                            |
 | `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median`, `fenced-mean`, `iq-mean`, `hodges-lehmann` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean)) |
 | `--batch=MS`             | the time one timed batch should take (default 50, 5 with `--quick`)                                                                                                                           |
-| `--processes=N`          | measure in N processes and pool their samples (default 3 with `--thorough`, else 1)                                                                                                           |
+| `--processes=N`          | measure in N processes and pool their samples (default 3 with `--full`, else 1)                                                                                                               |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                                                                                                                                                 |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
 | `--out=FILE`             | also write the tables to FILE                                                                                                                                                                 |

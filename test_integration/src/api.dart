@@ -229,7 +229,7 @@ void options() {
       o.copyWith(samples: 9, batchTarget: Duration.zero).samples, 9);
   check('presets grow', [
     BenchmarkOptions.quick.samples < o.samples,
-    o.samples < BenchmarkOptions.thorough.samples,
+    o.samples < BenchmarkOptions.full.samples,
   ], [
     true,
     true

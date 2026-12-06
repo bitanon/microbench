@@ -108,7 +108,7 @@ jobs:
 
 CI machines are shared and noisy: use a higher threshold than you would
 locally, and treat a failure as a reason to look, not as proof. For numbers
-you publish, use a quiet machine of your own and `--thorough`.
+you publish, use a quiet machine of your own and `--full`.
 
 ## In code
 

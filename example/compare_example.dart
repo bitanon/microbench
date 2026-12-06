@@ -4,7 +4,7 @@
 // `compare`: a table from a map of closures, sync or async, measured right
 // away. The result is data you can use in code.
 //
-//   dart run example/compare_example.dart --thorough
+//   dart run example/compare_example.dart --full
 
 import 'package:microbench/microbench.dart';
 

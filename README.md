@@ -121,10 +121,10 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 
 | Option                   | Effect                                                             |
 | ------------------------ | ------------------------------------------------------------------ |
-| `--quick` / `--thorough` | short trial runs / long runs for close calls                       |
+| `--quick` / `--full`     | short trial runs / long runs for close calls                       |
 | `--statistic=NAME`       | `trimmed-mean` (default) or another summary, see the guide         |
 | `--batch=MS`             | the time one timed batch should take (default 50)                  |
-| `--processes=N`          | pool N processes (default 3 with `--thorough`, else 1)             |
+| `--processes=N`          | pool N processes (default 3 with `--full`, else 1)                 |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches                      |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered             |
 | `--out=FILE`             | also write the tables to FILE; the extension picks the format      |
@@ -154,7 +154,7 @@ a program pays over many calls, with the garbage collection the code causes
 counted and the worst spikes from the rest of the machine left out
 (`--statistic=` picks another summary), and a table warns when its
 samples varied too much to trust. Use `--quick` while building a benchmark
-and `--thorough` for close calls and published numbers: it repeats the
+and `--full` for close calls and published numbers: it repeats the
 measurement in 3 processes and pools them, so one lucky or unlucky process
 cannot decide the result, and shows each time with its 95% confidence
 margin, such as `±0.5%`.

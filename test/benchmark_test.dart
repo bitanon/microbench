@@ -15,7 +15,7 @@ void main() {
       expect([o.samples, o.rounds], [40, 4]);
       expect(o.duration, const Duration(seconds: 2));
       expect(BenchmarkOptions.quick.samples, lessThan(o.samples));
-      expect(BenchmarkOptions.thorough.samples, greaterThan(o.samples));
+      expect(BenchmarkOptions.full.samples, greaterThan(o.samples));
     });
     test('copyWith', () {
       final o = BenchmarkOptions.standard.copyWith(samples: 2);

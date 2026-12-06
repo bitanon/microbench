@@ -144,7 +144,7 @@ final class BenchProgress {
 /// Everything the progress display shows.
 final class ProgressState {
   /// Creates the state of a run of [processes] processes, described by
-  /// [label] (such as `thorough · 3 processes · trimmed mean`).
+  /// [label] (such as `full · 3 processes · trimmed mean`).
   ProgressState(this.label, this.processes);
 
   /// The settings, for the header.

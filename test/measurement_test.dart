@@ -107,11 +107,11 @@ void main() {
     test('the default of the options and their presets', () {
       expect(BenchmarkOptions.standard.statistic, Statistic.trimmedMean);
       expect(BenchmarkOptions.quick.statistic, Statistic.trimmedMean);
-      expect(BenchmarkOptions.thorough.statistic, Statistic.trimmedMean);
+      expect(BenchmarkOptions.full.statistic, Statistic.trimmedMean);
       final median =
-          BenchmarkOptions.thorough.copyWith(statistic: Statistic.median);
+          BenchmarkOptions.full.copyWith(statistic: Statistic.median);
       expect(median.statistic, Statistic.median);
-      expect(median.samples, BenchmarkOptions.thorough.samples);
+      expect(median.samples, BenchmarkOptions.full.samples);
       expect(median.copyWith(samples: 3).statistic, Statistic.median);
     });
   });

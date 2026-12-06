@@ -21,13 +21,13 @@ import 'suite.dart';
 /// The options every benchmark program accepts, for the usage texts.
 const programOptionsUsage = '''
   --quick             short runs, for trying things out
-  --thorough          long runs, for close calls and published numbers
+  --full              long runs, for close calls and published numbers
   --statistic=NAME    how samples become the reported time: trimmed-mean
                       (default), p10, median, fenced-mean, iq-mean,
                       hodges-lehmann or mean
   --batch=MS          the time one timed batch should take, in milliseconds
   --processes=N       measure in N processes, one after another, and pool
-                      their samples (default: 3 with --thorough, else 1)
+                      their samples (default: 3 with --full, else 1)
   --filter=REGEX      only rows whose "title / group / row" matches
   --format=FORMAT     text, markdown, html, json, or a name registered in
                       BenchmarkSettings.formats (default: from --out, else text)
@@ -48,7 +48,7 @@ With no arguments, options come from the MICROBENCH_ARGS environment
 variable: a JSON list, or options separated by spaces.
 ''';
 
-const _flags = ['--quick', '--thorough', '--verify'];
+const _flags = ['--quick', '--full', '--verify'];
 const _valued = [
   '--filter',
   '--format',
@@ -151,7 +151,7 @@ TableRenderer commandRenderer(String? format, String? out) {
 /// The settings that [values] ask for. The renderer is the one `--format`
 /// names, or, with `--out` only, the one the file's extension names.
 /// `--statistic` and `--batch` apply to the preset that `--quick` or
-/// `--thorough` names, else to [base], else to the standard options.
+/// `--full` names, else to [base], else to the standard options.
 ///
 /// Throws:
 /// - [FormatException] if `--format`, `--filter`, `--threshold`,
@@ -172,8 +172,8 @@ BenchmarkSettings _settings(
   if (double.tryParse(values['--threshold'] ?? '5') == null) {
     throw FormatException('invalid --threshold', values['--threshold']);
   }
-  final preset = values.containsKey('--thorough')
-      ? BenchmarkOptions.thorough
+  final preset = values.containsKey('--full')
+      ? BenchmarkOptions.full
       : values.containsKey('--quick')
           ? BenchmarkOptions.quick
           : null;
@@ -202,13 +202,13 @@ BenchmarkSettings _settings(
 }
 
 /// The number of processes [values] ask for: `--processes`, by default 3
-/// with `--thorough` and 1 otherwise.
+/// with `--full` and 1 otherwise.
 ///
 /// Throws:
 /// - [FormatException] if `--processes` is not a positive whole number.
 int _processes(Map<String, String?> values) {
   final text = values['--processes'];
-  if (text == null) return values.containsKey('--thorough') ? 3 : 1;
+  if (text == null) return values.containsKey('--full') ? 3 : 1;
   final n = int.tryParse(text);
   if (n == null || n < 1) throw FormatException('invalid --processes', text);
   return n;
@@ -334,8 +334,8 @@ ProgressReporter? _progress(
           term: t.term,
           ci: t.ci);
   if (mode == ProgressMode.off) return null;
-  final preset = values.containsKey('--thorough')
-      ? 'thorough'
+  final preset = values.containsKey('--full')
+      ? 'full'
       : values.containsKey('--quick')
           ? 'quick'
           : 'standard';
@@ -433,7 +433,7 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 ///
 /// Every `compare`, `matrix`, `runComparison` and `benchmark` inside [body]
 /// picks up the options unless its own arguments say otherwise:
-/// `--quick`, `--thorough`, `--statistic`, `--batch`, `--processes`,
+/// `--quick`, `--full`, `--statistic`, `--batch`, `--processes`,
 /// `--filter`, `--format`, `--out`, `--save`, `--baseline`, `--threshold`
 /// and `--verify`. Settings that [args] leave
 /// out come from an enclosing [BenchmarkSettings.apply].
@@ -443,7 +443,7 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// `MICROBENCH_ARGS` environment variable. `runMain` is what makes
 /// `dart run my_benchmark.dart --quick` work too, and what writes files.
 ///
-/// With `--processes=N` (by default 3 with `--thorough`), the program first
+/// With `--processes=N` (by default 3 with `--full`), the program first
 /// runs itself N-1 more times, one after another, and every cell pools the
 /// samples of all N processes (see `Measurement.pooled`); only this process
 /// writes tables and files.

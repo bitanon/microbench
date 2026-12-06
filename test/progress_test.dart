@@ -21,7 +21,7 @@ ProgressReporter reporter(
   return ProgressReporter(
     mode: mode,
     out: out,
-    state: ProgressState('thorough · $processes processes', processes),
+    state: ProgressState('full · $processes processes', processes),
     statistic: Statistic.median,
     clock: () => now += 300000,
     columns: columns,
@@ -166,7 +166,7 @@ void main() {
           '"d":"T / g / c / a"}');
     r.finish();
     final lines = out.toString().split('\n');
-    expect(lines[0], 'microbench: thorough · 2 processes');
+    expect(lines[0], 'microbench: full · 2 processes');
     expect(lines[1], startsWith('[1/2] 1 T / g / c / a  '));
     expect(lines[1], endsWith(' elapsed'));
     expect(lines[2], startsWith('[1/2] 2 T / g / c / b  '));
@@ -216,7 +216,7 @@ void main() {
       r.finished(0);
       snap();
 
-      expect(panels[0], contains(' microbench · thorough · 3 processes\n'));
+      expect(panels[0], contains(' microbench · full · 3 processes\n'));
       expect(panels[0], contains(' process 1/3  cell 1\n'));
       expect(panels[0], contains('UTF-8 / decode / 1 KB'));
       expect(panels[0], contains('warming up'));
