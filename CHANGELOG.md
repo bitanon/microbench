@@ -1,4 +1,4 @@
-# _next_
+# 0.7.0
 
 - 💥 [**Breaking Changes**]
   - `--thorough` -> `--full`, and `BenchmarkOptions.thorough` ->

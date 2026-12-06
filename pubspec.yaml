@@ -5,7 +5,7 @@ description: >-
 homepage: https://bitanon.dev/microbench/
 repository: https://github.com/bitanon/microbench
 issue_tracker: https://github.com/bitanon/microbench/issues
-version: 0.6.0
+version: 0.7.0
 
 topics:
   - benchmark
