@@ -1,3 +1,17 @@
+# _next_
+
+- ✨ [**Improvements**]
+  - Progress on standard error while benchmarks run: the cell being
+    measured, what each of its benchmarks is doing (warming up, which
+    round, samples so far and the time per run), and, from the second
+    process of `--processes` on, how long is left. `--progress=MODE`
+    picks how: `rich` (a panel redrawn in place), `line` (one line),
+    `plain` (a line per cell, for logs), `off`, or `auto` (the default,
+    which picks `plain` when standard error is not a terminal or `CI` is
+    set). The tables and `--out` files are unchanged.
+  - The other processes of `--processes` report their progress too; until
+    now the first ones measured in silence.
+
 # 0.6.0
 
 Numbers closer to what a program pays, with their precision, following

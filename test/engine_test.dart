@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:microbench/microbench.dart' hide group;
 import 'package:microbench/src/engine.dart' show engineClockKey;
+import 'package:microbench/src/observer.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -84,6 +85,44 @@ class _PlainAsync extends AsyncBenchmark {
   Future<Object?> run() async => null;
 }
 
+/// Writes every event to [events].
+class _Recorder implements RunObserver {
+  _Recorder(this.events);
+
+  final List<String> events;
+
+  @override
+  void cellsStarting(
+          String? title, String group, String column, List<String> names) =>
+      events.add('cells $group $column $names');
+
+  @override
+  void measuring(List<String> names) => events.add('measuring $names');
+
+  @override
+  void opening(int index) => events.add('opening $index');
+
+  @override
+  void warming(int index, double perRunMicros, double bestMicros) =>
+      events.add('warming $index');
+
+  @override
+  void warmed(int index, double micros) => events.add('warmed $index');
+
+  @override
+  void round(int round, int rounds, int perRound, bool reversed) =>
+      events.add('round $round/$rounds x$perRound $reversed');
+
+  @override
+  void sample(int index, double perRunMicros) => events.add('sample $index');
+
+  @override
+  void finished(int index) => events.add('finished $index');
+
+  @override
+  void cellDone(String row) => events.add('done $row');
+}
+
 /// Busy-waits [micros] microseconds and returns 1.
 int _spin(int micros) {
   final watch = Stopwatch()..start();
@@ -105,6 +144,33 @@ void main() {
         'B', 'B', // round 1: B's settling batch, then its sample
         'B', 'A', // round 2, reversed
         'A.teardown', 'B.teardown',
+      ]);
+    });
+
+    test('a run observer hears every phase, between batches', () async {
+      final events = <String>[];
+      await runZoned(
+        () => measureAll([_Logged('A', []), _Logged('B', [])],
+            options: twoRounds),
+        zoneValues: {runObserverKey: _Recorder(events)},
+      );
+      expect(events, [
+        'measuring [A, B]', 'opening 0', 'opening 1', //
+        'warming 0', 'warmed 0', 'warming 1', 'warmed 1',
+        'round 0/2 x1 false', 'sample 0', 'sample 1',
+        'round 1/2 x1 true', 'sample 1', 'finished 1', 'sample 0', //
+        'finished 0',
+      ]);
+
+      events.clear();
+      runZoned(
+        () => _Logged('S', []).measureSync(twoRounds),
+        zoneValues: {runObserverKey: _Recorder(events)},
+      );
+      expect(events, [
+        'measuring [S]', 'opening 0', 'warming 0', 'warmed 0', //
+        'round 0/2 x1 false', 'sample 0', 'round 1/2 x1 false', 'sample 0',
+        'finished 0',
       ]);
     });
 

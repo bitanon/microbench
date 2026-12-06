@@ -6,10 +6,12 @@ import 'dart:convert';
 
 import 'comparison.dart';
 import 'diff.dart';
+import 'observer.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
 import 'pool.dart';
+import 'progress.dart';
 import 'renderers.dart';
 import 'settings.dart';
 import 'statistic.dart';
@@ -32,7 +34,9 @@ const programOptionsUsage = '''
   --save=FILE         save every result as JSON lines, for --baseline or diff
   --baseline=FILE     compare with saved results; exit code 1 on a regression
   --threshold=PCT     smallest change --baseline reports (default: 5)
-  --verify            fail if the rows of a group return different results''';
+  --verify            fail if the rows of a group return different results
+  --progress=MODE     how progress shows on standard error: auto (default),
+                      rich, line, plain or off''';
 
 const _usage = '''
 Options:
@@ -54,6 +58,7 @@ const _valued = [
   '--statistic',
   '--batch',
   '--processes',
+  '--progress',
 ];
 
 /// Whether [argument] is one of [programOptionsUsage], in its accepted form:
@@ -216,6 +221,7 @@ const _reportOnly = [
   '--threshold',
   '--format',
   '--processes',
+  '--progress',
 ];
 
 /// [args] for another process of `--processes`: without [_reportOnly]
@@ -233,18 +239,99 @@ List<String> _otherProcessArgs(List<String> args) {
 }
 
 /// The zone key of a function that replaces starting this program again
-/// for `--processes` (see `runAgain` in `platform_io.dart`), for tests.
+/// for `--processes` (see `runAgain` in `platform_io.dart`), for tests. It
+/// gets the arguments and, when progress is shown, a function for the
+/// process's state lines.
 const runAgainZoneKey = #microbench.runAgain;
+
+/// The zone key of a function that replaces where progress goes and how it
+/// is shown, for tests: it returns what `progressTerminal` in
+/// `platform_io.dart` returns, and gets the sink and clock to use.
+const progressZoneKey = #microbench.progress;
+
+/// The function behind [progressZoneKey].
+typedef ProgressPlatform = ({
+  ({
+    bool web,
+    bool terminal,
+    bool ansi,
+    int columns,
+    int lines,
+    String? term,
+    bool ci,
+    bool color,
+  }) terminal,
+  StringSink sink,
+  int Function() clock,
+  bool child,
+});
+
+/// The cells in [tables]: rows times columns, per group.
+int _cellCount(List<Comparison> tables) => [
+      for (final t in tables)
+        for (final g in t.groups) g.rows.length * t.columns.length,
+    ].fold(0, (a, b) => a + b);
+
+/// The reporter `--progress` asks for, or `null` for none.
+///
+/// Throws:
+/// - [FormatException] if `--progress` is invalid.
+ProgressReporter? _progress(
+  Map<String, String?> values,
+  BenchmarkOptions options,
+  int processes,
+) {
+  final flag = values['--progress'] ?? 'auto';
+  final ProgressPlatform io =
+      Zone.current[progressZoneKey] as ProgressPlatform? ??
+          (
+            terminal: platform.progressTerminal(),
+            sink: platform.progressSink(),
+            clock: platform.progressClock(),
+            child: platform.isProgressChild(),
+          );
+  final t = io.terminal;
+  final mode = io.child
+      ? ProgressMode.child
+      : selectProgressMode(flag,
+          web: t.web,
+          terminal: t.terminal,
+          ansi: t.ansi,
+          term: t.term,
+          ci: t.ci);
+  if (mode == ProgressMode.off) return null;
+  final preset = values.containsKey('--thorough')
+      ? 'thorough'
+      : values.containsKey('--quick')
+          ? 'quick'
+          : 'standard';
+  final label = [
+    preset,
+    if (processes > 1) '$processes processes',
+    options.statistic.label.replaceAll('-', ' '),
+  ].join(mode == ProgressMode.rich ? ' · ' : ', ');
+  return ProgressReporter(
+    mode: mode,
+    out: io.sink,
+    state: ProgressState(label, processes),
+    statistic: options.statistic,
+    clock: io.clock,
+    columns: t.columns,
+    lines: t.lines,
+    color: t.color,
+  );
+}
 
 /// The cells of the other processes of `--processes`, measured one after
 /// another before this one; `null` with one process, or on the web, where
 /// a program cannot start itself (said on [console] when `--processes` was
-/// given).
+/// given). [progress] shows how they are doing.
 Future<PooledRuns?> _otherProcesses(
   List<String> args,
   Map<String, String?> values,
   int processes,
   StringSink console,
+  ProgressReporter? progress,
 ) async {
   if (processes < 2) return null;
   if (!platform.canRunAgain()) {
@@ -258,15 +345,27 @@ Future<PooledRuns?> _otherProcesses(
     // coverage:ignore-end
   }
   final runAgain = Zone.current[runAgainZoneKey] as Future<String> Function(
-          List<String> args)? ??
-      platform.runAgain;
+          List<String> args, void Function(String json)? onProgress)? ??
+      // coverage:ignore-start
+      // Only in a real run, which the --processes tests start as separate
+      // processes, out of reach of in-process coverage.
+      (args, onProgress) => platform.runAgain(args, onProgress: onProgress);
+  // coverage:ignore-end
   final runs = <List<Comparison>>[];
   final other = _otherProcessArgs(args);
-  for (var i = 1; i < processes; i++) {
-    platform.progress('microbench: process $i of $processes');
-    runs.add(parseComparisons(await runAgain(other)));
+  final stop =
+      progress == null ? null : platform.everyQuarterSecond(progress.tick);
+  try {
+    for (var i = 1; i < processes; i++) {
+      progress?.startProcess(i);
+      final tables =
+          parseComparisons(await runAgain(other, progress?.childLine));
+      progress?.endProcess(_cellCount(tables));
+      runs.add(tables);
+    }
+  } finally {
+    stop?.call();
   }
-  platform.progress('microbench: process $processes of $processes');
   return PooledRuns(runs);
 }
 
@@ -336,9 +435,14 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final outer = BenchmarkSettings.current;
   BenchmarkSettings parsed;
   int processes;
+  ProgressReporter? progress;
   try {
     parsed = _settings(values, outer.formats, base: outer.options);
     processes = _processes(values);
+    progress = _progress(
+        values,
+        parsed.options ?? outer.options ?? BenchmarkOptions.standard,
+        processes);
   } on FormatException catch (e) {
     console.write('Invalid option: ${e.message}: ${e.source}\n\n$_usage');
     platform.setExitCode(64);
@@ -346,24 +450,28 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   }
   PooledRuns? pooled;
   try {
-    pooled = await _otherProcesses(effective, values, processes, console);
+    pooled =
+        await _otherProcesses(effective, values, processes, console, progress);
   } on StateError catch (e) {
+    progress?.clear();
     console.write('${e.message}\n');
     platform.setExitCode(1);
     return;
   }
 
   final outPath = values['--out'];
-  final sink = outPath == null
-      ? outer.out ?? console
-      : platform.openOutput(outPath, echo: true);
+  final file =
+      outPath == null ? null : platform.openOutput(outPath, echo: true);
+  final sink = file ?? outer.out ?? console;
   final tables = <Comparison>[];
   final settings = BenchmarkSettings(
     options: parsed.options ?? outer.options,
     filter: parsed.filter ?? outer.filter,
     renderer: parsed.renderer ?? outer.renderer,
     formats: outer.formats,
-    out: sink,
+    out: progress != null && progress.redraws
+        ? _AroundProgress(sink, progress)
+        : sink,
     verify: parsed.verify || outer.verify,
     onComparison: (table) {
       tables.add(table);
@@ -371,6 +479,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     },
   );
   try {
+    progress?.startProcess(processes);
     await runZoned(
       () => settings.apply(() async {
         await body();
@@ -379,8 +488,10 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       zoneValues: {
         runMainZoneKey: true,
         if (pooled != null) pooledRunsZoneKey: pooled,
+        if (progress != null) runObserverKey: progress,
       },
     );
+    progress?.endProcess(_cellCount(tables));
     final save = values['--save'];
     if (save != null) {
       platform.writeText(
@@ -397,6 +508,33 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       if (diff.regressions.isNotEmpty) platform.setExitCode(1);
     }
   } finally {
-    if (outPath != null) platform.closeOutput(sink);
+    progress?.finish();
+    if (file != null) platform.closeOutput(file);
   }
+}
+
+/// Writes to [_sink] with [_progress] cleared first and drawn again after,
+/// so tables and the progress display do not overlap on a terminal.
+final class _AroundProgress implements StringSink {
+  _AroundProgress(this._sink, this._progress);
+
+  final StringSink _sink;
+  final ProgressReporter _progress;
+
+  @override
+  void write(Object? object) {
+    _progress.clear();
+    _sink.write(object);
+    _progress.redraw();
+  }
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      write(objects.join(separator));
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => write('$object\n');
 }

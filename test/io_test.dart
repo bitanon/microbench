@@ -7,6 +7,7 @@ library;
 import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
+import 'package:microbench/src/platform/platform_io.dart' as io;
 import 'package:test/test.dart';
 
 void main() {
@@ -37,6 +38,28 @@ void main() {
       file.close();
       expect(File(path('r.md')).readAsStringSync(), '');
     });
+  });
+
+  test('progress platform', () async {
+    final t = io.progressTerminal();
+    expect(t.web, isFalse);
+    expect(t.columns, greaterThan(0));
+    expect(t.lines, greaterThan(0));
+    expect(io.isProgressChild(), isFalse);
+    expect(io.progressSink(), same(stderr));
+    final clock = io.progressClock();
+    final before = clock();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(clock(), greaterThan(before));
+
+    var ticks = 0;
+    final stop = io.everyQuarterSecond(() => ticks++);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    stop();
+    final seen = ticks;
+    expect(seen, greaterThanOrEqualTo(1));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(ticks, seen);
   });
 
   test('environmentSummary', () {

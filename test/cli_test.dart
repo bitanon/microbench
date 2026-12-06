@@ -14,7 +14,12 @@ import 'package:microbench/src/cli/command.dart';
 import 'package:microbench/src/cli/runner.dart';
 import 'package:microbench/src/platform/platform_io.dart' as io;
 import 'package:microbench/src/run_main.dart'
-    show effectiveArgs, environmentSettings, runAgainZoneKey;
+    show
+        ProgressPlatform,
+        effectiveArgs,
+        environmentSettings,
+        progressZoneKey,
+        runAgainZoneKey;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -231,8 +236,12 @@ Future<void> main(List<String> args) async {
         'own',
       ]);
       expect(result.exitCode, 0, reason: '${result.stderr}');
-      expect(result.stderr, contains('microbench: process 1 of 2'));
-      expect(result.stderr, contains('microbench: process 2 of 2'));
+      // Standard error is not a terminal: plain progress lines.
+      expect(result.stderr, contains('microbench: quick, 2 processes'));
+      expect(result.stderr, contains('[1/2] 1 Benchmarks / Rate / kept'));
+      expect(result.stderr, contains('[1/2] process done: 1 cells in'));
+      expect(result.stderr, contains('[2/2] 1/1 Benchmarks / Rate / kept'));
+      expect(result.stderr, contains('microbench: 1 cells x 2 processes in'));
       final m = parseComparisons(File(save).readAsStringSync())
           .single
           .groups
@@ -259,7 +268,8 @@ Future<void> main(List<String> args) async {
     test('in process: the other processes get the measuring options', () async {
       final calls = <List<String>>[];
       final save = '${dir.path}/in_process.jsonl';
-      Future<String> other(List<String> args) async {
+      Future<String> other(
+          List<String> args, void Function(String json)? onProgress) async {
         calls.add(args);
         final m = Measurement.fromSamples([100, 200], runs: 2);
         final table = Comparison(
@@ -317,7 +327,8 @@ Future<void> main(List<String> args) async {
       await runZoned(
         () => runMain(['--processes=2'], () => ran = true),
         zoneValues: {
-          runAgainZoneKey: (List<String> args) async =>
+          runAgainZoneKey: (List<String> args,
+                  void Function(String json)? onProgress) async =>
               throw StateError('boom'),
         },
       );
@@ -340,6 +351,10 @@ void main(List<String> args) {
     exitCode = 4;
     return;
   }
+  if (Platform.environment['MICROBENCH_PROGRESS'] == '1') {
+    stderr.writeln('\\u0001microbench-progress {"n":1}');
+    stdout.writeln('ignored');
+  }
   final env = jsonDecode(Platform.environment['MICROBENCH_ARGS']!) as List;
   final save = args.firstWhere((a) => a.startsWith('--save='));
   File(save.substring(7)).writeAsStringSync(jsonEncode([args, env]));
@@ -347,8 +362,12 @@ void main(List<String> args) {
 ''');
       final command =
           (executable: Platform.resolvedExecutable, prefix: [script.path]);
-      final text =
-          await io.runAgain(['--quick', '--', 'own'], command: command);
+      final states = <String>[];
+      final text = await io.runAgain(['--quick', '--', 'own'],
+          command: command, onProgress: states.add);
+      expect(states, ['{"n":1}']);
+      // Without a listener, the program is not asked for its progress.
+      await io.runAgain(['--quick'], command: command);
       final [args as List, env as List] = jsonDecode(text) as List;
       // --save goes before --, after which the program's own arguments are.
       expect(args, hasLength(4));
@@ -414,6 +433,7 @@ void main() => benchmark('plain', () => 1);
         ['--processes=0'],
         ['--processes=two'],
         ['--batch=0'],
+        ['--progress=loud'],
       ]) {
         var ran = false;
         exitCode = 0;
@@ -421,6 +441,145 @@ void main() => benchmark('plain', () => 1);
         expect(ran, isFalse, reason: '$args');
         expect(exitCode, 64, reason: '$args');
       }
+    });
+
+    group('--progress', () {
+      var now = 0;
+      ProgressPlatform platform(StringBuffer sink,
+              {bool terminal = true, bool child = false}) =>
+          (
+            terminal: (
+              web: false,
+              terminal: terminal,
+              ansi: true,
+              columns: 100,
+              lines: 40,
+              term: 'xterm',
+              ci: false,
+              color: false,
+            ),
+            sink: sink,
+            // 0.3 s per reading, so every update is due.
+            clock: () => now += 300000,
+            child: child,
+          );
+
+      // A child process: its state lines, then its saved table.
+      Future<String> child(
+          List<String> args, void Function(String json)? onProgress) async {
+        onProgress!('{"g":"g","c":"x","b":[{"n":"r","p":4,"w":1,"k":3,'
+            '"e":2.5}],"r":1,"R":2,"q":2,"v":true,"n":0}');
+        onProgress('{"g":"g","c":"x","b":[],"r":1,"R":2,"q":2,"v":true,'
+            '"n":1,"d":"g / x / r"}');
+        final table = Comparison(columns: [
+          'x'
+        ], groups: [
+          ComparisonGroup('g', [
+            ComparisonRow('r', [
+              Measurement.fromSamples([2, 3])
+            ])
+          ]),
+        ]);
+        return '${jsonEncode(table.toJson())}\n';
+      }
+
+      test('rich: a panel on standard error, tables untouched', () async {
+        final progress = StringBuffer();
+        final out = StringBuffer();
+        await runZoned(
+          () => BenchmarkSettings(out: out).apply(() => runMain(
+                ['--quick', '--processes=2', '--format=md'],
+                () => runComparison(columns: [
+                  'x'
+                ], groups: {
+                  'g': (_) => [ClosureBenchmark('r', () => 1)],
+                }).then((_) => BenchmarkSettings.current.out!
+                  ..writeln('note')
+                  ..writeAll([1, 2], ',')
+                  ..writeCharCode(0x21)),
+              )),
+          zoneValues: {
+            progressZoneKey: platform(progress),
+            runAgainZoneKey: child,
+          },
+        );
+        final text = progress.toString();
+        expect(text, contains('microbench · quick · 2 processes'));
+        expect(text, contains('process 1/2'));
+        expect(text, contains('round 2 of 2  ▶ B A'));
+        expect(text, contains('measuring')); // the child's benchmark
+        expect(text, contains('process 2/2'));
+        expect(text, contains('cell 1 of 1'));
+        expect(text, contains('\x1b[')); // drawn over in place
+        expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
+        expect(out.toString(), isNot(contains('\x1b')));
+        expect(out.toString(), contains('| g | r |'));
+        expect(out.toString(), endsWith('note\n1,2!'));
+      });
+
+      test('line: one line rewritten in place', () async {
+        final progress = StringBuffer();
+        await runZoned(
+          () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+                ['--progress=line'],
+                () => runComparison(columns: ['x'], groups: groups(1)),
+              )),
+          zoneValues: {progressZoneKey: platform(progress)},
+        );
+        final text = progress.toString();
+        expect(text, contains('\rcell 1 g / x'));
+        expect(text, isNot(contains('\x1b')));
+      });
+
+      test('auto is plain off a terminal, and off says nothing', () async {
+        for (final (flag, expected) in [
+          ('auto', 'microbench: standard, median\n'),
+          ('off', ''),
+        ]) {
+          final progress = StringBuffer();
+          await runZoned(
+            () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+                  ['--progress=$flag', '--statistic=median'],
+                  () => runComparison(columns: ['x'], groups: groups(1)),
+                )),
+            zoneValues: {
+              progressZoneKey: platform(progress, terminal: false),
+            },
+          );
+          expect(progress.toString(),
+              expected.isEmpty ? isEmpty : startsWith(expected),
+              reason: flag);
+        }
+      });
+
+      test('a child process sends its state to its parent', () async {
+        final progress = StringBuffer();
+        await runZoned(
+          () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+                ['--processes=1', '--format=json'],
+                () => runComparison(columns: ['x'], groups: groups(1)),
+              )),
+          zoneValues: {progressZoneKey: platform(progress, child: true)},
+        );
+        final lines = progress.toString().trim().split('\n');
+        expect(lines, everyElement(startsWith('\u0001microbench-progress {')));
+        expect(lines.last, contains('"n":1,"d":"g / x / r"'));
+      });
+
+      test('a failing process clears the display', () async {
+        final progress = StringBuffer();
+        await runZoned(
+          () => runMain(['--processes=2'], () {}),
+          zoneValues: {
+            progressZoneKey: platform(progress),
+            runAgainZoneKey: (List<String> args,
+                    void Function(String json)? onProgress) async =>
+                throw StateError('boom'),
+          },
+        );
+        expect(exitCode, 1);
+        expect(progress.toString(), endsWith('\x1b[J'));
+      });
     });
 
     test('--out picks the format from the extension', () async {

@@ -1,0 +1,652 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+/// Progress reporting for `runMain`: what is being measured, and how long is
+/// left, on standard error.
+library;
+
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'format.dart';
+import 'observer.dart';
+import 'statistic.dart';
+
+/// How progress is shown (see `--progress`).
+enum ProgressMode {
+  /// A panel redrawn in place, for terminals that understand ANSI escapes.
+  rich,
+
+  /// One line rewritten in place with a carriage return.
+  line,
+
+  /// Lines appended as cells finish, for logs and CI.
+  plain,
+
+  /// Nothing.
+  off,
+
+  /// State lines for the parent of a `--processes` run, never shown.
+  child,
+}
+
+/// The values `--progress` accepts.
+const progressModes = ['auto', 'rich', 'line', 'plain', 'off'];
+
+/// The mode that `--progress=[flag]` asks for, given where standard error
+/// goes.
+///
+/// `auto` is [ProgressMode.off] on the web, where progress would mix with
+/// the tables; [ProgressMode.plain] when standard error is not a terminal
+/// or [ci] is set; [ProgressMode.line] on a terminal without ANSI escapes
+/// or with [term] `dumb`; otherwise [ProgressMode.rich].
+///
+/// Throws:
+/// - [FormatException] if [flag] is not one of [progressModes].
+ProgressMode selectProgressMode(
+  String flag, {
+  required bool web,
+  required bool terminal,
+  required bool ansi,
+  required String? term,
+  required bool ci,
+}) =>
+    switch (flag) {
+      'auto' when web => ProgressMode.off,
+      'auto' when !terminal || ci => ProgressMode.plain,
+      'auto' when !ansi || term == 'dumb' => ProgressMode.line,
+      'auto' || 'rich' => ProgressMode.rich,
+      'line' => ProgressMode.line,
+      'plain' => ProgressMode.plain,
+      'off' => ProgressMode.off,
+      _ => throw FormatException('invalid --progress', flag),
+    };
+
+/// What one benchmark of the current cell is doing.
+enum Phase {
+  /// Not started yet.
+  waiting,
+
+  /// Running its setup and first run.
+  opening,
+
+  /// Warming up.
+  warming,
+
+  /// Warmed up, or between rounds.
+  paused,
+
+  /// Recording samples now.
+  measuring,
+
+  /// Measured.
+  done,
+}
+
+/// One benchmark of the cell being measured.
+final class BenchProgress {
+  /// Creates the state of the benchmark [name].
+  BenchProgress(this.name);
+
+  /// The row name.
+  final String name;
+
+  /// What it is doing.
+  Phase phase = Phase.waiting;
+
+  /// The first and the best time per run seen in warmup, in microseconds.
+  double? firstWarm, bestWarm;
+
+  /// How long warmup took, in microseconds; 0 until it ends.
+  double warmMicros = 0;
+
+  /// The samples recorded so far.
+  final samples = <double>[];
+
+  /// Samples recorded, when known only from a child process.
+  int? _taken;
+
+  /// The time per run so far, when known only from a child process.
+  double? _estimate;
+
+  /// Samples recorded so far.
+  int get taken => _taken ?? samples.length;
+
+  /// The [statistic] of the samples so far, in microseconds per run;
+  /// `null` before the first.
+  double? estimate(Statistic statistic) {
+    if (samples.isEmpty) return _estimate;
+    return statistic.of(List.of(samples)..sort());
+  }
+
+  /// This state as JSON, for the parent process.
+  Map<String, Object?> toJson(Statistic statistic) => {
+        'n': name,
+        'p': phase.index,
+        if (firstWarm != null) 'f': firstWarm,
+        if (bestWarm != null) 'b': bestWarm,
+        'w': warmMicros,
+        'k': taken,
+        if (estimate(statistic) case final e?) 'e': e,
+      };
+
+  /// The state [json] describes, from a child process.
+  static BenchProgress fromJson(Map<String, Object?> json) =>
+      BenchProgress(json['n']! as String)
+        ..phase = Phase.values[(json['p']! as num).toInt()]
+        ..firstWarm = (json['f'] as num?)?.toDouble()
+        ..bestWarm = (json['b'] as num?)?.toDouble()
+        ..warmMicros = (json['w']! as num).toDouble()
+        .._taken = (json['k']! as num).toInt()
+        .._estimate = (json['e'] as num?)?.toDouble();
+}
+
+/// Everything the progress display shows.
+final class ProgressState {
+  /// Creates the state of a run of [processes] processes, described by
+  /// [label] (such as `thorough · 3 processes · trimmed mean`).
+  ProgressState(this.label, this.processes);
+
+  /// The settings, for the header.
+  final String label;
+
+  /// Processes in the run.
+  final int processes;
+
+  /// The process measuring now, from 1.
+  int process = 1;
+
+  /// The table, group and column of the cell being measured.
+  String? title, group, column;
+
+  /// The benchmarks of the cell being measured.
+  List<BenchProgress> benches = const [];
+
+  /// The current round, from 0, and the rounds and samples per round.
+  int round = 0, rounds = 0, perRound = 0;
+
+  /// Whether the current round visits the benchmarks in reverse.
+  bool reversed = false;
+
+  /// Cells measured in the current process.
+  int cells = 0;
+
+  /// The name of the cell measured last.
+  String? lastCell;
+
+  /// Cells per process, once the first process has finished.
+  int? totalCells;
+
+  /// How long each finished process took, in microseconds.
+  final processMicros = <double>[];
+
+  /// The cell being measured: `title / group / column`.
+  String get where => [
+        if (title != null) title!,
+        if (group != null) group!,
+        if (column != null) column!,
+      ].join(' / ');
+
+  /// The cell state as JSON, for the parent process.
+  Map<String, Object?> toJson(Statistic statistic) => {
+        if (title != null) 't': title,
+        if (group != null) 'g': group,
+        if (column != null) 'c': column,
+        'b': [for (final b in benches) b.toJson(statistic)],
+        'r': round,
+        'R': rounds,
+        'q': perRound,
+        'v': reversed,
+        'n': cells,
+        if (lastCell != null) 'd': lastCell,
+      };
+
+  /// Takes over the cell state in [json], sent by a child process.
+  void apply(Map<String, Object?> json) {
+    title = json['t'] as String?;
+    group = json['g'] as String?;
+    column = json['c'] as String?;
+    benches = [
+      for (final b in json['b']! as List<Object?>)
+        BenchProgress.fromJson(b! as Map<String, Object?>),
+    ];
+    round = (json['r']! as num).toInt();
+    rounds = (json['R']! as num).toInt();
+    perRound = (json['q']! as num).toInt();
+    reversed = json['v']! as bool;
+    cells = (json['n']! as num).toInt();
+    lastCell = json['d'] as String?;
+  }
+}
+
+/// Microseconds left in the run: the cells left in this process at its own
+/// pace, plus the processes left at the average pace of the finished ones;
+/// `null` until a process has finished.
+double? remainingMicros(ProgressState state, double processMicros) {
+  final total = state.totalCells;
+  final finished = state.processMicros;
+  if (total == null || finished.isEmpty) return null;
+  final perProcess = finished.reduce((a, b) => a + b) / finished.length;
+  final pace = state.cells > 0
+      ? processMicros / state.cells
+      : perProcess / math.max(total, 1);
+  final here = math.max(0, total - state.cells) * pace;
+  return here + (state.processes - state.process) * perProcess;
+}
+
+/// [micros] as `m:ss`, or `h:mm:ss` from an hour.
+String formatElapsed(double micros) {
+  final s = (micros / 1e6).floor();
+  final ss = (s % 60).toString().padLeft(2, '0');
+  if (s < 3600) return '${s ~/ 60}:$ss';
+  final mm = ((s ~/ 60) % 60).toString().padLeft(2, '0');
+  return '${s ~/ 3600}:$mm:$ss';
+}
+
+/// [micros] left as `about 21 min` or `about 45 s`.
+String formatRemaining(double micros) {
+  final s = micros / 1e6;
+  if (s < 90) return 'about ${math.max(1, s.round())} s';
+  return 'about ${(s / 60).round()} min';
+}
+
+/// The prefix of a state line from a child process.
+const childLinePrefix = '\u0001microbench-progress ';
+
+/// Shows progress on [out] in [mode], and as a [RunObserver] learns what
+/// is happening. Redraws at most every 250 ms, except when a cell, a
+/// process or the run ends.
+final class ProgressReporter implements RunObserver {
+  /// Creates a reporter.
+  ///
+  /// Parameters:
+  /// - [mode]: how to show progress; [ProgressMode.off] shows nothing.
+  /// - [out]: where to write, standard error in a real run.
+  /// - [state]: the run's state.
+  /// - [statistic]: how samples become the time per run shown.
+  /// - [clock]: microseconds since some fixed moment.
+  /// - [columns], [lines]: the terminal's size, for [ProgressMode.rich] and
+  ///   [ProgressMode.line].
+  /// - [color]: whether [ProgressMode.rich] may use colors.
+  ProgressReporter({
+    required this.mode,
+    required this.out,
+    required this.state,
+    required this.statistic,
+    required int Function() clock,
+    this.columns = 80,
+    this.lines = 24,
+    this.color = true,
+  }) : _clock = clock {
+    _start = _processStart = _now;
+    if (mode == ProgressMode.plain) _writeLine('microbench: ${state.label}');
+  }
+
+  /// How progress is shown.
+  final ProgressMode mode;
+
+  /// Where progress is written.
+  final StringSink out;
+
+  /// What is shown.
+  final ProgressState state;
+
+  /// How samples become the time per run shown.
+  final Statistic statistic;
+
+  /// The terminal's width and height.
+  final int columns, lines;
+
+  /// Whether [ProgressMode.rich] uses colors.
+  final bool color;
+
+  final int Function() _clock;
+  late final double _start;
+  late double _processStart;
+  double _lastDraw = double.negativeInfinity;
+
+  /// Lines (rich) or characters (line) on screen now.
+  int _shown = 0;
+
+  int _printedCells = 0;
+
+  double get _now => _clock().toDouble();
+
+  /// Whether this reporter draws over what it drew before.
+  bool get redraws => mode == ProgressMode.rich || mode == ProgressMode.line;
+
+  // ---- What `runMain` tells it.
+
+  /// Process [process] (from 1) starts.
+  void startProcess(int process) {
+    state
+      ..process = process
+      ..cells = 0
+      ..benches = const []
+      ..title = null
+      ..group = null
+      ..column = null
+      ..rounds = 0;
+    _printedCells = 0;
+    _processStart = _now;
+    _update(force: true);
+  }
+
+  /// The current process ended after measuring [cells] cells.
+  void endProcess(int cells) {
+    final took = _now - _processStart;
+    state
+      ..processMicros.add(took)
+      ..totalCells ??= cells;
+    if (mode == ProgressMode.plain && state.processes > 1) {
+      _writeLine('${_prefix}process done: $cells cells in '
+          '${formatElapsed(took)}');
+    }
+    _update(force: true);
+  }
+
+  /// A state line from a child process, without [childLinePrefix].
+  void childLine(String json) {
+    state.apply(jsonDecode(json) as Map<String, Object?>);
+    _update();
+  }
+
+  /// Redraws, if due: while children run, the clock moves on its own.
+  void tick() => _update();
+
+  /// The run ended: clears the display and, except in a child, says how
+  /// long it took.
+  void finish() {
+    if (mode == ProgressMode.child) {
+      _emit();
+      return;
+    }
+    clear();
+    if (mode == ProgressMode.off) return;
+    final cells = state.totalCells ?? state.cells;
+    final processes =
+        state.processes > 1 ? ' x ${state.processes} processes' : '';
+    out.writeln('microbench: $cells cells$processes in '
+        '${formatElapsed(_now - _start)}');
+  }
+
+  // ---- RunObserver.
+
+  @override
+  void cellsStarting(
+    String? title,
+    String group,
+    String column,
+    List<String> names,
+  ) {
+    state
+      ..title = title
+      ..group = group
+      ..column = column;
+  }
+
+  @override
+  void measuring(List<String> names) {
+    state
+      ..benches = [for (final n in names) BenchProgress(n)]
+      ..rounds = 0;
+    _update();
+  }
+
+  @override
+  void opening(int index) {
+    state.benches[index].phase = Phase.opening;
+    _update();
+  }
+
+  @override
+  void warming(int index, double perRunMicros, double bestMicros) {
+    state.benches[index]
+      ..phase = Phase.warming
+      ..firstWarm ??= perRunMicros
+      ..bestWarm = bestMicros;
+    _update();
+  }
+
+  @override
+  void warmed(int index, double micros) {
+    state.benches[index]
+      ..phase = Phase.paused
+      ..warmMicros = micros;
+    _update();
+  }
+
+  @override
+  void round(int round, int rounds, int perRound, bool reversed) {
+    state
+      ..round = round
+      ..rounds = rounds
+      ..perRound = perRound
+      ..reversed = reversed;
+    for (final b in state.benches) {
+      if (b.phase == Phase.measuring) b.phase = Phase.paused;
+    }
+    _update();
+  }
+
+  @override
+  void sample(int index, double perRunMicros) {
+    for (final b in state.benches) {
+      if (b.phase == Phase.measuring) b.phase = Phase.paused;
+    }
+    state.benches[index]
+      ..phase = Phase.measuring
+      ..samples.add(perRunMicros);
+    _update();
+  }
+
+  @override
+  void finished(int index) {
+    state.benches[index].phase = Phase.done;
+    _update();
+  }
+
+  @override
+  void cellDone(String row) {
+    state
+      ..cells += 1
+      ..lastCell = [state.where, row].where((s) => s.isNotEmpty).join(' / ');
+    _update(force: true);
+  }
+
+  // ---- Showing it.
+
+  void _update({bool force = false}) {
+    if (mode == ProgressMode.off) return;
+    if (mode == ProgressMode.plain) {
+      _plainCells();
+      return;
+    }
+    final now = _now;
+    if (!force && now - _lastDraw < 250000) return;
+    _lastDraw = now;
+    if (mode == ProgressMode.child) {
+      _emit();
+    } else {
+      redraw();
+    }
+  }
+
+  void _emit() =>
+      out.write('$childLinePrefix${jsonEncode(state.toJson(statistic))}\n');
+
+  void _writeLine(String line) => out.write('$line\n');
+
+  String get _prefix =>
+      state.processes > 1 ? '[${state.process}/${state.processes}] ' : '';
+
+  /// A line for every cell finished since the last one.
+  void _plainCells() {
+    while (_printedCells < state.cells) {
+      _printedCells++;
+      final total = state.totalCells;
+      final count = total == null ? '$_printedCells' : '$_printedCells/$total';
+      final left = remainingMicros(state, _now - _processStart);
+      final eta = left == null ? '' : ', ${formatRemaining(left)} left';
+      _writeLine('$_prefix$count ${state.lastCell ?? ''}  '
+          '${formatElapsed(_now - _start)} elapsed$eta');
+    }
+  }
+
+  /// Removes what [redraw] drew.
+  void clear() {
+    if (_shown == 0) return;
+    if (mode == ProgressMode.rich) {
+      out.write('\x1b[${_shown}A\r\x1b[J');
+    } else {
+      out.write('\r${' ' * _shown}\r');
+    }
+    _shown = 0;
+  }
+
+  /// Draws the display again, now.
+  void redraw() {
+    if (!redraws) return;
+    final now = _now;
+    final rich = mode == ProgressMode.rich ? richPanel(now) : null;
+    if (rich != null && rich.length < lines) {
+      clear();
+      out.write('${rich.join('\n')}\n');
+      _shown = rich.length;
+    } else {
+      final text = _fit(progressLine(now));
+      clear();
+      out.write(text);
+      _shown = text.length;
+    }
+  }
+
+  String _fit(String line) => line.length < columns
+      ? line
+      : line.substring(0, math.max(0, columns - 1));
+
+  String _paint(String code, String text) =>
+      color ? '\x1b[${code}m$text\x1b[0m' : text;
+
+  /// The elapsed time and the time left, such as
+  /// `12:04 elapsed · about 21 min left`.
+  String _times(double now, String dot) {
+    final left = remainingMicros(state, now - _processStart);
+    return '${formatElapsed(now - _start)} elapsed'
+        '${left == null ? '' : '$dot${formatRemaining(left)} left'}';
+  }
+
+  /// The one-line display, in ASCII: `[2/3] cell 37/112 UTF-8 / decode ·
+  /// dart:convert round 5/8 · about 21 min left`.
+  String progressLine(double now) {
+    final total = state.totalCells;
+    final cell =
+        total == null ? state.cells + 1 : math.min(state.cells + 1, total);
+    BenchProgress? active;
+    for (final b in state.benches) {
+      if (b.phase != Phase.waiting && b.phase != Phase.done) active = b;
+    }
+    final doing = switch (active) {
+      null => '',
+      _ when state.rounds == 0 => ' - ${active.name} warming up',
+      _ => ' - ${active.name} round ${state.round + 1}/${state.rounds}',
+    };
+    return '$_prefix'
+        'cell ${total == null ? '$cell' : '$cell/$total'} ${state.where}'
+        '$doing - ${_times(now, ' - ')}';
+  }
+
+  /// The panel's lines, cut to [columns].
+  List<String> richPanel(double now) {
+    final width = math.min(columns - 1, 72);
+    final total = state.totalCells;
+    final cell =
+        total == null ? state.cells + 1 : math.min(state.cells + 1, total);
+    final rows = <String>[
+      ' ${_paint('1', 'microbench')} · ${state.label}',
+      ' ${'━' * math.max(0, width - 2)}',
+    ];
+    final process = state.processes > 1
+        ? 'process ${state.process}/${state.processes}  '
+        : '';
+    if (total == null) {
+      rows.add(' ${process}cell $cell');
+    } else {
+      final done =
+          (state.processMicros.length.clamp(0, state.processes) * total +
+                  state.cells) /
+              (state.processes * math.max(total, 1));
+      const barWidth = 20;
+      final filled = (done.clamp(0.0, 1.0) * barWidth).round();
+      rows.add(
+          ' $process${_paint('36', '█' * filled)}${'░' * (barWidth - filled)}'
+          '  cell $cell of $total');
+    }
+    rows.add(' ${_times(now, ' · ')}');
+    if (state.benches.isNotEmpty) {
+      final round = state.rounds == 0
+          ? 'warming up'
+          : 'round ${state.round + 1} of ${state.rounds}  '
+              '▶ ${state.reversed ? 'B A' : 'A B'}';
+      final where = state.where;
+      final pad = math.max(1, width - 2 - where.length - round.length);
+      rows
+        ..add('')
+        ..add(' ${_paint('1', where)}${' ' * pad}$round');
+      final nameWidth = math.min(
+          24, state.benches.map((b) => b.name.length).reduce(math.max));
+      const shown = 8;
+      for (final b in state.benches.take(shown)) {
+        rows.add(_benchLine(b, nameWidth));
+      }
+      if (state.benches.length > shown) {
+        rows.add('   +${state.benches.length - shown} more');
+      }
+    }
+    return [
+      for (final line in rows) _cut(line, columns - 1).trimRight(),
+    ];
+  }
+
+  String _benchLine(BenchProgress b, int nameWidth) {
+    final name = b.name.length > nameWidth
+        ? '${b.name.substring(0, nameWidth - 1)}…'
+        : b.name.padRight(nameWidth);
+    final (glyph, text, code) = switch (b.phase) {
+      Phase.waiting => ('·', 'waiting', '2'),
+      Phase.opening => ('◌', 'setting up', '0'),
+      Phase.warming => (
+          '◐',
+          'warming up ${formatDuration(b.firstWarm!)} → '
+              '${formatDuration(b.bestWarm!)}',
+          '33'
+        ),
+      Phase.paused => (
+          '○',
+          b.warmMicros > 0
+              ? 'warmed up ${formatElapsedShort(b.warmMicros)}'
+              : 'waiting',
+          '0'
+        ),
+      Phase.measuring => ('●', 'measuring', '36'),
+      Phase.done => ('✓', 'done', '32'),
+    };
+    final estimate = b.estimate(statistic);
+    final samples = b.taken == 0 || state.rounds == 0
+        ? ''
+        : '${'${b.taken}/${state.rounds * state.perRound}'.padLeft(8)}'
+            '${estimate == null ? '' : '  ${formatDuration(estimate)}/run'}';
+    return '   ${_paint(code, '$glyph $name')}  ${text.padRight(30)}$samples';
+  }
+
+  /// [line] cut to [width] characters, ignoring color escapes.
+  static String _cut(String line, int width) {
+    final plain = line.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '');
+    if (plain.length <= width) return line;
+    // Cut the plain text; colors are dropped from a line that does not fit.
+    return plain.substring(0, math.max(0, width));
+  }
+}
+
+/// [micros] as seconds with two decimals: `0.31 s`.
+String formatElapsedShort(double micros) => '${formatDecimal(micros / 1e6)} s';

@@ -119,20 +119,21 @@ in matching groups and writes a Markdown report from one benchmark file.
 dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-| Option                   | Effect                                                        |
-| ------------------------ | ------------------------------------------------------------- |
-| `--quick` / `--thorough` | short trial runs / long runs for close calls                  |
-| `--statistic=NAME`       | `trimmed-mean` (default) or another summary, see the guide    |
-| `--batch=MS`             | the time one timed batch should take (default 50)             |
-| `--processes=N`          | pool N processes (default 3 with `--thorough`, else 1)        |
-| `--filter=REGEX`         | only rows whose `title / group / row` matches                 |
-| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered        |
-| `--out=FILE`             | also write the tables to FILE; the extension picks the format |
-| `--verify`               | fail if the rows of a group return different results          |
-| `--save=FILE`            | save every result as JSON lines                               |
-| `--baseline=FILE`        | compare with saved results; exit code 1 on a regression       |
-| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)              |
-| `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)       |
+| Option                   | Effect                                                             |
+| ------------------------ | ------------------------------------------------------------------ |
+| `--quick` / `--thorough` | short trial runs / long runs for close calls                       |
+| `--statistic=NAME`       | `trimmed-mean` (default) or another summary, see the guide         |
+| `--batch=MS`             | the time one timed batch should take (default 50)                  |
+| `--processes=N`          | pool N processes (default 3 with `--thorough`, else 1)             |
+| `--filter=REGEX`         | only rows whose `title / group / row` matches                      |
+| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered             |
+| `--out=FILE`             | also write the tables to FILE; the extension picks the format      |
+| `--verify`               | fail if the rows of a group return different results               |
+| `--progress=MODE`        | progress on standard error: `auto`, `rich`, `line`, `plain`, `off` |
+| `--save=FILE`            | save every result as JSON lines                                    |
+| `--baseline=FILE`        | compare with saved results; exit code 1 on a regression            |
+| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                   |
+| `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)            |
 
 A plain `main()` receives options from the runner, whether it declares
 benchmarks or calls `compare` and `runComparison` directly. When invoking

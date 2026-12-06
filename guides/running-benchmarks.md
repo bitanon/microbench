@@ -63,6 +63,36 @@ dart run microbench --format=md               # text (default), md, html or json
 dart run microbench --out=BENCHMARK.md        # also write to a file; the extension picks the format
 ```
 
+### Progress
+
+While it measures, a program shows its progress on standard error, apart
+from the tables: the cell being measured, what each of its benchmarks is
+doing, and how long is left:
+
+```
+ microbench · thorough · 3 processes · trimmed mean
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ process 2/3  ██████████░░░░░░░░░░  cell 37 of 112
+ 12:04 elapsed · about 21 min left
+
+ UTF-8 / decode / 1 KB                    round 5 of 8  ▶ B A
+   ○ convertlib    warmed up 0.31 s           60/120  1.92 us/run
+   ● dart:convert  measuring                  47/120  2.4 us/run
+   · utf_codec     waiting
+```
+
+The time left is known once the first process has finished, since only
+then is the number of cells known. `--progress=MODE` picks how progress
+shows:
+
+| Mode    | Shows                                                                                                                                                                                     |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`  | the default: `plain` when standard error is not a terminal or the `CI` variable is set, `line` on a terminal without ANSI escapes or with `TERM=dumb`, otherwise `rich`; `off` on the web |
+| `rich`  | the panel above, redrawn in place; colors unless `NO_COLOR` is set                                                                                                                        |
+| `line`  | one line, rewritten in place                                                                                                                                                              |
+| `plain` | a line per finished cell, in ASCII, for logs and CI                                                                                                                                       |
+| `off`   | nothing                                                                                                                                                                                   |
+
 ## Running a file directly
 
 `dart run benchmark/join_benchmark.dart` works too, on the JIT, with the
@@ -116,6 +146,7 @@ void main(List<String> args) => runMain(args, () {
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
 | `--out=FILE`             | also write the tables to FILE                                                                                                                                                                 |
 | `--verify`               | stop if the rows of a group return different results                                                                                                                                          |
+| `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `line`, `plain` or `off` ([more](#progress))                                                                                  |
 | `--save=FILE`            | save every result as JSON lines                                                                                                                                                               |
 | `--baseline=FILE`        | compare with saved results; exit code 1 on a regression                                                                                                                                       |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                              |

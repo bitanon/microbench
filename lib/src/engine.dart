@@ -25,6 +25,7 @@ import 'dart:async';
 import 'benchmark.dart';
 import 'deep_equals.dart';
 import 'measurement.dart';
+import 'observer.dart';
 import 'options.dart';
 
 /// Receives every result, so the compiler cannot treat the benchmarked work
@@ -170,10 +171,16 @@ Future<int> _timeAsync(AsyncBenchmark b, int n, Stopwatch watch) async {
 /// One benchmark being measured: opened once, warmed up, then sampled over
 /// any number of rounds, and closed.
 class _Session {
-  _Session(this.benchmark, this.options);
+  _Session(this.benchmark, this.options, this.index, this.observer);
 
   final Benchmark benchmark;
   final BenchmarkOptions options;
+
+  /// This benchmark's position, for [observer].
+  final int index;
+
+  /// Told what happens, between batches; `null` when nobody listens.
+  final RunObserver? observer;
   final Stopwatch _watch = switch (Zone.current[engineClockKey]) {
     Stopwatch Function() clock => clock(),
     _ => Stopwatch(),
@@ -347,6 +354,7 @@ class _Session {
     _roundSizes.last++;
     _runs += n;
     _roundTaken++;
+    observer?.sample(index, micros / n);
   }
 
   void _warm(int n, double micros) {
@@ -366,6 +374,7 @@ class _Session {
         _quiet++;
       }
       _batch = _batchFor(window);
+      observer?.warming(index, perRun, _best);
     }
     final min = options.warmup.inMicroseconds;
     final calibrated = _best.isFinite;
@@ -373,6 +382,7 @@ class _Session {
             (min <= 0 || (_quiet >= _quietWindows && _warmMicros >= min))) ||
         _warmMicros >= min + _maxExtraWarmup) {
       _warming = false;
+      observer?.warmed(index, _warmMicros);
     }
   }
 
@@ -434,13 +444,14 @@ Future<List<Measurement?>> measureAll(
   bool verify = false,
   bool Function(Object? a, Object? b) equals = deepEquals,
 }) async {
+  final observer = currentRunObserver();
+  observer?.measuring([for (final b in benchmarks) b.name]);
   final sessions = [
-    for (final b in benchmarks)
-      switch (b) {
-        SyncBenchmark() ||
-        AsyncBenchmark() ||
-        ClosureBenchmark() =>
-          _Session(b, options),
+    for (var i = 0; i < benchmarks.length; i++)
+      switch (benchmarks[i]) {
+        final b &&
+              (SyncBenchmark() || AsyncBenchmark() || ClosureBenchmark()) =>
+          _Session(b, options, i, observer),
         _ => null,
       },
   ];
@@ -451,6 +462,7 @@ Future<List<Measurement?>> measureAll(
     for (final s in sessions) {
       if (s == null) continue;
       open.add(s);
+      observer?.opening(s.index);
       await s.open();
     }
     if (verify) _verify(open, equals);
@@ -465,9 +477,11 @@ Future<List<Measurement?>> measureAll(
     }
     final (:rounds, :perRound, :budget) = _schedule(options);
     for (var r = 0; r < rounds; r++) {
+      observer?.round(r, rounds, perRound, r.isOdd);
       for (final s in r.isEven ? open : open.reversed) {
         s.startRound(perRound, budget);
         await s.drive();
+        if (r == rounds - 1) observer?.finished(s.index);
       }
     }
   } catch (error, stack) {
@@ -514,16 +528,21 @@ Measurement measureSyncBenchmark(
   SyncBenchmark benchmark,
   BenchmarkOptions options,
 ) {
-  final s = _Session(benchmark, options);
+  final observer = currentRunObserver();
+  observer?.measuring([benchmark.name]);
+  final s = _Session(benchmark, options, 0, observer);
   try {
+    observer?.opening(0);
     s.openSync();
     _padSyncSites(s._watch);
     s.driveSync();
     final (:rounds, :perRound, :budget) = _schedule(options);
     for (var r = 0; r < rounds; r++) {
+      observer?.round(r, rounds, perRound, false);
       s.startRound(perRound, budget);
       s.driveSync();
     }
+    observer?.finished(0);
   } finally {
     s.closeSync();
   }

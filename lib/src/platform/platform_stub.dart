@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:async';
+
 /// `js` under dart2js, where every number is a JavaScript double; `wasm`
 /// otherwise.
 String runtimeName() => identical(0, 0.0) ? 'js' : 'wasm';
@@ -36,10 +38,48 @@ void setExitCode(int code) {}
 bool canRunAgain() => false;
 
 /// Unsupported without `dart:io`.
-Future<String> runAgain(List<String> args) => _noFiles();
+Future<String> runAgain(
+  List<String> args, {
+  void Function(String json)? onProgress,
+}) =>
+    _noFiles();
 
-/// Prints [line] with [print]: there is no standard error on the web.
-void progress(String line) => print(line);
+/// Never: no process starts this one on the web.
+bool isProgressChild() => false;
+
+/// Where progress goes: [print], since there is no standard error.
+StringSink progressSink() => _PrintSink();
+
+/// The web: no terminal.
+({
+  bool web,
+  bool terminal,
+  bool ansi,
+  int columns,
+  int lines,
+  String? term,
+  bool ci,
+  bool color,
+}) progressTerminal() => (
+      web: true,
+      terminal: false,
+      ansi: false,
+      columns: 80,
+      lines: 24,
+      term: null,
+      ci: false,
+      color: false,
+    );
+
+/// The microseconds since some fixed moment.
+int Function() progressClock() {
+  final watch = Stopwatch()..start();
+  return () => watch.elapsedMicroseconds;
+}
+
+/// Calls [tick] every 250 ms until the returned function is called.
+void Function() everyQuarterSecond(void Function() tick) =>
+    Timer.periodic(const Duration(milliseconds: 250), (_) => tick()).cancel;
 
 /// Prints each complete line with [print].
 class _PrintSink implements StringSink {

@@ -9,6 +9,7 @@ import 'engine.dart';
 import 'environment.dart';
 import 'measurement.dart';
 import 'metric.dart';
+import 'observer.dart';
 import 'options.dart';
 import 'pool.dart';
 import 'renderers.dart';
@@ -83,6 +84,7 @@ Future<Comparison> runComparison({
   // Under `runMain --processes`, the other processes' cells to pool with.
   final pool = Zone.current[pooledRunsZoneKey] as PooledRuns?;
   final occurrence = pool?.table(title) ?? 0;
+  final observer = currentRunObserver();
   sink?.write(format.header(table));
   for (final entry in groups.entries) {
     var keep = <int>[];
@@ -107,6 +109,9 @@ Future<Comparison> runComparison({
         );
       }
       final picked = [for (final r in keep) benchmarks[r]];
+      if (picked.isEmpty) continue;
+      observer?.cellsStarting(
+          title, entry.key, columns[c], [for (final r in keep) names[r]]);
       final results = await measureAll(picked, options: opts, verify: check);
       for (var i = 0; i < picked.length; i++) {
         final m = pool == null
@@ -115,6 +120,7 @@ Future<Comparison> runComparison({
                 columns[c], results[i]);
         cells[i][c] = m;
         onMeasure?.call(entry.key, picked[i], c, m);
+        observer?.cellDone(names[keep[i]]);
       }
     }
     if (keep.isEmpty && names.isNotEmpty) continue;
