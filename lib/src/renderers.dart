@@ -66,7 +66,7 @@ final class CellStyle {
     this.bestMark = '🌟',
     this.fasterMark = '🔺',
     this.slowerMark = '🔻',
-    this.similarMark = '🔶',
+    this.similarMark = '〰️',
     this.ratios = true,
   });
 
@@ -75,7 +75,7 @@ final class CellStyle {
     bestMark: '&#127775;',
     fasterMark: '&#128314;',
     slowerMark: '&#128315;',
-    similarMark: '&#128310;',
+    similarMark: '&#12336;&#65039;',
   );
 
   /// Characters in a bar; 0 hides the bars.
@@ -97,7 +97,7 @@ final class CellStyle {
   /// Precedes the ratio of a cell slower than the baseline.
   final String slowerMark;
 
-  /// Follows the ratio of a cell whose difference from the baseline is not
+  /// Replaces the ratio of a cell whose difference from the baseline is not
   /// significant.
   final String similarMark;
 
@@ -113,17 +113,17 @@ final class CellStyle {
     return barFilled * filled + barEmpty * (barWidth - filled);
   }
 
-  /// The ratio to the baseline with its mark, such as `🔻2.5x`, followed by
+  /// The ratio to the baseline after its mark, such as `🔻2.5x`, or only
   /// [similarMark] when the difference is not significant; otherwise
   /// [bestMark] for the best cell; otherwise empty. So with a baseline and
   /// [ratios], only the baseline cell can get [bestMark].
   String marks(ComparisonCell cell) {
     final ratio = cell.ratio;
     if (ratios && ratio != null && ratio > 0) {
+      if (cell.isSimilar) return similarMark;
       final faster = ratio >= 1;
       final mark = faster ? fasterMark : slowerMark;
-      final text = '$mark${formatDecimal(faster ? ratio : 1 / ratio)}x';
-      return cell.isSimilar ? '$text $similarMark' : text;
+      return '$mark${formatDecimal(faster ? ratio : 1 / ratio)}x';
     }
     return cell.isBest ? bestMark : '';
   }

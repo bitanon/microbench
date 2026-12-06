@@ -81,9 +81,9 @@ void main() {
       final t = sampleTable();
       // The representative time is the low end of the samples: 10 us here.
       expect(const MarkdownTableRenderer().render(t),
-          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 🔺1x 🔶 |'));
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 〰️ |'));
       expect(const HtmlTableRenderer().render(t),
-          contains('800 Mbps &#128314;1x &#128310;'));
+          contains('800 Mbps &#12336;&#65039;'));
       expect(
           const TextTableRenderer().render(t), contains('800 Mbps (≈ same)'));
     });

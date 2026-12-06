@@ -106,7 +106,7 @@ Measure the old and new code again with microbench, side by side, instead.
 ## What you get on top
 
 - Several implementations in one table, compared with a baseline row and
-  marked 🔶 (`≈ same` in text) when the difference is noise.
+  marked 〰️ (`≈ same` in text) when the difference is noise.
 - `--verify`, to check that every implementation returns the same result.
 - `--save` and `--baseline`, to fail CI on a regression.
 - `dart run microbench --target=jit,aot,js,wasm`, to run on every

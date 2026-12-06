@@ -48,7 +48,7 @@ The second row has the higher measured rate. The sample comparison did
 not detect a significant difference at the configured level (0.05 by
 default). The mark alone cannot establish that the implementations perform
 equally. If the difference matters, repeat the run on representative inputs.
-Markdown and HTML show the ratio followed by 🔶, such as `🔺1x 🔶`.
+Markdown and HTML show 〰️ instead of the ratio.
 
 ## Markdown and HTML tables
 

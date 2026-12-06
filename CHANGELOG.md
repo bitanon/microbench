@@ -1,3 +1,8 @@
+# _next_
+
+- A noise cell shows only 〰️ (`&#12336;&#65039;` in HTML) instead of its
+  ratio followed by 🔶.
+
 # 0.5.0
 
 One import, one command, and a rebuilt measurement engine.
