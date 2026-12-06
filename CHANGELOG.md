@@ -1,4 +1,4 @@
-# _next_
+# 0.6.0
 
 Numbers closer to what a program pays, with their precision, following
 the practice of JMH and BenchmarkDotNet. See `guides/how-it-works.md`.
