@@ -35,9 +35,9 @@ Comparison sampleTable({double? alpha = 0.05}) => Comparison(
 
 void main() {
   group('Measurement samples', () {
-    test('fromSamples keeps the sorted samples', () {
+    test('fromSamples keeps the samples in the order measured', () {
       final m = sampled([3, 1, 2]);
-      expect(m.sampleMicros, [1, 2, 3]);
+      expect(m.sampleMicros, [3, 1, 2]);
       expect(() => m.sampleMicros.add(4), throwsUnsupportedError);
     });
     test('mean, standard deviation and CV', () {
@@ -81,13 +81,13 @@ void main() {
     });
     test('renderers mark similar cells', () {
       final t = sampleTable();
-      // 10 us per run, with a confidence margin of 10%.
+      // 10 us per run, from one process: no confidence margin.
       expect(const MarkdownTableRenderer().render(t),
-          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps ±10% 〰️ |'));
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 〰️ |'));
       expect(const HtmlTableRenderer().render(t),
-          contains('800 Mbps ±10% &#12336;&#65039;'));
-      expect(const TextTableRenderer().render(t),
-          contains('800 Mbps ±10% (≈ same)'));
+          contains('800 Mbps &#12336;&#65039;'));
+      expect(
+          const TextTableRenderer().render(t), contains('800 Mbps (≈ same)'));
     });
   });
 

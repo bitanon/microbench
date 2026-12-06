@@ -16,10 +16,14 @@ the practice of JMH and BenchmarkDotNet. See `guides/how-it-works.md`.
     benchmark instead of 0.5 s. `--batch=MS` sets another length.
   - `--thorough` measures in 3 processes and pools their samples (see
     `--processes` below).
-  - Table cells show a 95% confidence margin after the value, such as
-    `4 Gbps ±0.4%`; `CellStyle(margins: false)` and
-    `TextTableRenderer(margins: false)` hide it. `Measurement.toString`
-    shows the margin instead of the spread between batches.
+  - Cells measured in two or more processes show a 95% confidence margin
+    after the value, such as `4 Gbps ±0.5%`; `CellStyle(margins: false)`
+    and `TextTableRenderer(margins: false)` hide it. `Measurement.toString`
+    shows the margin, when there is one, instead of the spread between
+    batches.
+  - `Measurement.sampleMicros` keeps the samples in the order measured,
+    not sorted; `roundSizes` and `processRounds` say which round and
+    process each came from.
 - ✨ [**Improvements**]
   - New `Statistic` picks the summary: `trimmedMean` (the default), `p10`,
     `median`, `fencedMean`, `interquartileMean`, `hodgesLehmann` or
@@ -29,7 +33,9 @@ the practice of JMH and BenchmarkDotNet. See `guides/how-it-works.md`.
     summarized another way, including ones saved by earlier versions,
     summarizes their samples again first.
   - `Measurement.marginMicros` and `relativeMargin`: half the width of a
-    95% bootstrap confidence interval of the time, saved in JSON.
+    95% confidence interval of the time, from a bootstrap of processes and
+    their rounds, saved in JSON. One process cannot show how runs differ,
+    so a single-process measurement has none.
   - `--processes=N` measures a program in N processes, one after another,
     and pools their samples into each cell (`Measurement.pooled`).
   - `dart run microbench pool` and `poolComparisons` pool runs saved

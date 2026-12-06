@@ -27,6 +27,8 @@ final class Measurement {
     this.sampleMicros = const [],
     this.statistic = Statistic.trimmedMean,
     this.marginMicros = 0,
+    this.roundSizes = const [],
+    this.processRounds = const [],
   });
 
   /// Summarizes per-run times in microseconds, one per measured batch.
@@ -36,19 +38,38 @@ final class Measurement {
   /// - [runs]: total runs measured; defaults to the number of samples.
   /// - [size]: units processed per run (see [size]).
   /// - [statistic]: how the samples are reduced to [runtimeMicros].
+  /// - [roundSizes]: how many consecutive samples each round recorded (see
+  ///   [roundSizes]); empty when unknown.
+  /// - [processRounds]: how many consecutive rounds each process recorded
+  ///   (see [processRounds]); empty for one process.
   ///
-  /// [marginMicros] comes from resampling the samples (see [marginMicros]).
+  /// [marginMicros] comes from resampling the processes and their rounds
+  /// (see [marginMicros]).
   ///
   /// Throws:
-  /// - [ArgumentError] if [perRunMicros] is empty.
+  /// - [ArgumentError] if [perRunMicros] is empty, [roundSizes] does not
+  ///   add up to its length, or [processRounds] does not add up to the
+  ///   number of rounds.
   factory Measurement.fromSamples(
     List<double> perRunMicros, {
     int? runs,
     int size = 0,
     Statistic statistic = Statistic.trimmedMean,
+    List<int> roundSizes = const [],
+    List<int> processRounds = const [],
   }) {
     if (perRunMicros.isEmpty) {
       throw ArgumentError.value(perRunMicros, 'perRunMicros', 'is empty');
+    }
+    if (roundSizes.isNotEmpty &&
+        roundSizes.fold<int>(0, (a, b) => a + b) != perRunMicros.length) {
+      throw ArgumentError.value(
+          roundSizes, 'roundSizes', 'does not add up to the samples');
+    }
+    if (processRounds.isNotEmpty &&
+        processRounds.fold<int>(0, (a, b) => a + b) != roundSizes.length) {
+      throw ArgumentError.value(
+          processRounds, 'processRounds', 'does not add up to the rounds');
     }
     final sorted = List<double>.of(perRunMicros)..sort();
     final median = _median(sorted);
@@ -61,9 +82,11 @@ final class Measurement {
       runs: runs ?? sorted.length,
       samples: sorted.length,
       size: size,
-      sampleMicros: List.unmodifiable(sorted),
+      sampleMicros: List.unmodifiable(perRunMicros),
       statistic: statistic,
-      marginMicros: _margin(sorted, statistic),
+      marginMicros: _margin(perRunMicros, roundSizes, processRounds, statistic),
+      roundSizes: List.unmodifiable(roundSizes),
+      processRounds: List.unmodifiable(processRounds),
     );
   }
 
@@ -80,16 +103,28 @@ final class Measurement {
     }
     var runs = 0;
     final samples = <double>[];
+    final rounds = <int>[];
+    final processes = <int>[];
     for (final m in measurements) {
       if (m.sampleMicros.isEmpty) {
         throw ArgumentError.value(m, 'measurements', 'has no samples');
       }
       runs += m.runs;
       samples.addAll(m.sampleMicros);
+      // Without its rounds known, a measurement is one round of its own;
+      // without its processes known, one process.
+      final own = m.roundSizes.isEmpty ? [m.sampleMicros.length] : m.roundSizes;
+      rounds.addAll(own);
+      processes
+          .addAll(m.processRounds.isEmpty ? [own.length] : m.processRounds);
     }
     final first = measurements.first;
     return Measurement.fromSamples(samples,
-        runs: runs, size: first.size, statistic: first.statistic);
+        runs: runs,
+        size: first.size,
+        statistic: first.statistic,
+        roundSizes: rounds,
+        processRounds: processes);
   }
 
   /// Restores a measurement written by [toJson]. A measurement saved before
@@ -126,6 +161,8 @@ final class Measurement {
           _ => Statistic.p10,
         },
         marginMicros: (json['marginMicros'] as num?)?.toDouble() ?? 0,
+        roundSizes: _ints(json['roundSizes']),
+        processRounds: _ints(json['processRounds']),
       );
     }
     throw FormatException('Not a measurement', json);
@@ -140,15 +177,17 @@ final class Measurement {
   final Statistic statistic;
 
   /// Half the width of a 95% confidence interval of [runtimeMicros], in
-  /// microseconds: the true time per run lies within this much of it, as
-  /// far as the batch-to-batch noise of this measurement can tell. 0 when
-  /// unknown, such as for a measurement saved before it was recorded.
+  /// microseconds; 0 when unknown.
   ///
-  /// It comes from a bootstrap: the samples are resampled with replacement
-  /// 1000 times, with a fixed seed so the result is the same on every
-  /// platform, and the middle 95% of the resampled [statistic]s is the
-  /// interval. Slow drift between processes is not in it; pool several
-  /// processes (`--processes`) to include that.
+  /// Only a measurement pooled from two or more processes has one (see
+  /// [processRounds]): most of the difference between runs of a benchmark
+  /// comes from the process itself (memory layout, compilation, the core it
+  /// ran on), which no amount of samples from one process can show. It
+  /// comes from a two-level bootstrap: 1000 times, the processes are drawn
+  /// again with replacement, and within each drawn process its rounds; the
+  /// middle 95% of the [statistic]s of those draws is the interval. The
+  /// draws use a fixed seed, so the same samples give the same margin on
+  /// every platform.
   final double marginMicros;
 
   /// Fastest per-run sample, in microseconds.
@@ -171,10 +210,24 @@ final class Measurement {
   /// but any unit works with a matching metric.
   final int size;
 
-  /// The per-run time of every sample in microseconds, sorted. Empty when
-  /// the measurement was built from summarized values only. Comparisons use
-  /// the samples to test whether a difference is significant.
+  /// The per-run time of every sample in microseconds, in the order they
+  /// were measured: round by round, and process by process when pooled.
+  /// Empty when the measurement was built from summarized values only.
+  /// Comparisons use the samples to test whether a difference is
+  /// significant.
   final List<double> sampleMicros;
+
+  /// How many consecutive [sampleMicros] each round recorded, in order;
+  /// pooled measurements list the rounds of every process. Empty when
+  /// unknown, such as for results saved by earlier versions.
+  final List<int> roundSizes;
+
+  /// How many consecutive [roundSizes] each process recorded, in order,
+  /// when this measurement pools several processes; empty for one.
+  final List<int> processRounds;
+
+  /// The number of processes this measurement pools: at least 1.
+  int get processes => processRounds.isEmpty ? 1 : processRounds.length;
 
   /// [runtimeMicros] in milliseconds.
   double get runtimeMillis => runtimeMicros / 1000;
@@ -237,34 +290,69 @@ final class Measurement {
         'sampleMicros': sampleMicros,
         'statistic': statistic.label,
         'marginMicros': marginMicros,
+        'roundSizes': roundSizes,
+        'processRounds': processRounds,
       };
 
   @override
   String toString() {
-    final margin = formatDecimal(relativeMargin * 100, 1);
-    return '${formatDuration(runtimeMicros)}/run ±$margin% '
+    final margin =
+        marginMicros > 0 ? ' ±${formatDecimal(relativeMargin * 100, 1)}%' : '';
+    return '${formatDuration(runtimeMicros)}/run$margin '
         '($runs runs, $samples samples)';
   }
 }
+
+List<int> _ints(Object? json) => switch (json) {
+      List<Object?> xs => [for (final x in xs) (x! as num).toInt()],
+      _ => const [],
+    };
 
 /// Resamples drawn to find [Measurement.marginMicros].
 const _resamples = 1000;
 
 /// Half the width of the middle 95% of [statistic] over [_resamples]
-/// bootstrap resamples of [sorted].
-double _margin(List<double> sorted, Statistic statistic) {
-  final n = sorted.length;
-  if (n < 2) return 0;
+/// two-level bootstrap draws of [samples]: processes (of [processRounds]
+/// rounds each), then the rounds (of [roundSizes] samples each) of every
+/// drawn process. 0 with fewer than two processes.
+double _margin(
+  List<double> samples,
+  List<int> roundSizes,
+  List<int> processRounds,
+  Statistic statistic,
+) {
+  final k = processRounds.length;
+  if (k < 2) return 0;
+  final roundStart = List<int>.filled(roundSizes.length + 1, 0);
+  for (var r = 0; r < roundSizes.length; r++) {
+    roundStart[r + 1] = roundStart[r] + roundSizes[r];
+  }
+  final processStart = List<int>.filled(k, 0);
+  for (var p = 1; p < k; p++) {
+    processStart[p] = processStart[p - 1] + processRounds[p - 1];
+  }
   // xorshift32 with a fixed seed: the same sequence on the VM and the web.
   var x = 0x9E3779B9;
+  int next(int bound) {
+    x = (x ^ (x << 13)) & 0xFFFFFFFF;
+    x ^= x >>> 17;
+    x = (x ^ (x << 5)) & 0xFFFFFFFF;
+    return x % bound;
+  }
+
   final values = List<double>.filled(_resamples, 0);
-  final resample = List<double>.filled(n, 0);
+  final resample = <double>[];
   for (var b = 0; b < _resamples; b++) {
-    for (var i = 0; i < n; i++) {
-      x = (x ^ (x << 13)) & 0xFFFFFFFF;
-      x ^= x >>> 17;
-      x = (x ^ (x << 5)) & 0xFFFFFFFF;
-      resample[i] = sorted[x % n];
+    resample.clear();
+    for (var p = 0; p < k; p++) {
+      final process = next(k);
+      final rounds = processRounds[process];
+      for (var r = 0; r < rounds; r++) {
+        final round = processStart[process] + next(rounds);
+        for (var i = roundStart[round]; i < roundStart[round + 1]; i++) {
+          resample.add(samples[i]);
+        }
+      }
     }
     resample.sort();
     values[b] = statistic.of(resample);

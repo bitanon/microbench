@@ -37,7 +37,7 @@ void metrics() {
   check('speed', m.speed, 1000000);
   check('runtimeMillis', m.runtimeMillis, 1);
   check('runtimeSeconds', m.runtimeSeconds, 0.001);
-  check('toString', m.toString(), '1 ms/run ±0% (3 runs, 3 samples)');
+  check('toString', m.toString(), '1 ms/run (3 runs, 3 samples)');
 
   check('Metric.rate name', Metric.rate.name, 'Rate');
   check('Metric.rate format', Metric.rate.format(m), '1K ops/s');
@@ -105,9 +105,23 @@ void measurementsAndStats() {
   ]);
   check('Statistic.byLabel', Statistic.byLabel('trimmed-mean'),
       Statistic.trimmedMean);
-  // From an independent Python copy of the seeded bootstrap.
-  check('marginMicros (95% bootstrap)', m.marginMicros, 2.4);
-  check('relativeMargin', m.relativeMargin, 2.4 / 3.8);
+  // One process: no margin. Two: from an independent Python copy of the
+  // seeded two-level bootstrap.
+  check('marginMicros of one process', m.marginMicros, 0.0);
+  final twoProcesses = Measurement.pooled([
+    Measurement.fromSamples(const [1.0, 2, 3], roundSizes: [2, 1]),
+    Measurement.fromSamples(const [4.0, 9], roundSizes: [1, 1]),
+  ]);
+  check('marginMicros of two processes (95% bootstrap)',
+      twoProcesses.marginMicros, 3.017857142857143);
+  check('relativeMargin', twoProcesses.relativeMargin, 3.017857142857143 / 3.8);
+  check('processes', [
+    twoProcesses.processes,
+    twoProcesses.processRounds
+  ], [
+    2,
+    [2, 2]
+  ]);
   final pooled = Measurement.pooled([
     Measurement.fromSamples(const [1.0, 2], runs: 20),
     Measurement.fromSamples(const [3.0, 4], runs: 20),

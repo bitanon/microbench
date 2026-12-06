@@ -151,12 +151,12 @@ its results are kept where the compiler cannot discard them. Each cell
 reports the mean of its batch times without the slowest 10%: close to what
 a program pays over many calls, with the garbage collection the code causes
 counted and the worst spikes from the rest of the machine left out
-(`--statistic=` picks another summary). Each time comes with its 95%
-confidence margin, such as `±0.4%`, and a table warns when its samples
-varied too much to trust. Use `--quick` while building a benchmark and
-`--thorough` for close calls and published numbers: it also repeats the
+(`--statistic=` picks another summary), and a table warns when its
+samples varied too much to trust. Use `--quick` while building a benchmark
+and `--thorough` for close calls and published numbers: it repeats the
 measurement in 3 processes and pools them, so one lucky or unlucky process
-cannot decide the result.
+cannot decide the result, and shows each time with its 95% confidence
+margin, such as `±0.5%`.
 
 `[best]` marks the best measured score in a column. A row can also show
 `≈ same` when its samples do not differ significantly from the baseline

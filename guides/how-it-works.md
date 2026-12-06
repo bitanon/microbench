@@ -199,18 +199,27 @@ is summarized again from its samples before comparing.
 
 ## How precise: the confidence margin
 
-Every cell shows its time with a margin, such as `4 Gbps ±0.4%`: a 95%
-confidence interval of the time per run (`Measurement.marginMicros`). It
-comes from a bootstrap, which assumes nothing about how the samples are
-distributed: the samples are drawn again with replacement 1000 times, the
-statistic is computed on each draw, and the middle 95% of those results is
-the interval. The draws use a fixed seed, so the same samples always give
-the same margin, on every platform.
+A cell measured in two or more processes shows its time with a margin,
+such as `4 Gbps ±0.5%`: a 95% confidence interval of the time per run
+(`Measurement.marginMicros`).
 
-The margin covers the noise between batches of one process. It cannot see
-what stays the same for a whole process but changes between processes: how
-the code and data happened to be laid out in memory, which core ran it, how
-the JIT compiled it. That is what the next section is for.
+Most of the difference between two runs of a benchmark comes from the
+process itself: how its code and data happened to be laid out in memory,
+how it was compiled, which core it ran on. A margin computed from the
+batches of one process cannot see any of that. On a codec library's UTF-8
+rows, a batch bootstrap of one process gave margins of ±0.06% in a typical
+cell, yet another run's time fell inside them only 22% of the time. So a
+cell from a single process shows no margin at all, rather than a falsely
+precise one.
+
+With several processes, the margin comes from a two-level bootstrap that
+assumes nothing about how the samples are distributed: 1000 times, the
+processes are drawn again with replacement, and within each drawn process
+its rounds; the middle 95% of the statistics of those draws is the
+interval. The draws use a fixed seed, so the same samples always give the
+same margin, on every platform. Pooling 3 processes, it was ±0.53% in a
+typical cell, and another run's time fell inside it 77% of the time, close
+to the 83% a correct 95% interval gives when both runs are noisy.
 
 The spread between batches is kept too: `relativeDeviation`, the median
 absolute deviation from the median sample, says how far a typical batch
@@ -228,8 +237,8 @@ process writes tables and files, so text a program writes between its
 tables stays where it was.
 
 With `--thorough`, the default is 3 processes; otherwise 1. A pooled cell
-reports all samples (120 per process with `--thorough`), and its margin
-widens when the processes disagree. Runs saved separately, perhaps on
+reports all samples (120 per process with `--thorough`) and a confidence
+margin, which widens when the processes disagree. Runs saved separately, perhaps on
 different days, pool the same way with
 `dart run microbench pool run1.jsonl run2.jsonl --out=BENCHMARK.md`.
 `--processes` needs a native runtime: a program on the web measures in one

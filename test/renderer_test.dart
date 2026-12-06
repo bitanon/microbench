@@ -230,6 +230,30 @@ void main() {
           contains('  r  4 Gbps ±1.5% [best]'));
     });
 
+    test('a margin that rounds to 0 shows as 0%', () {
+      final tiny = Comparison(
+          columns: ['c'],
+          baseline: null,
+          groups: [
+            ComparisonGroup('g', [
+              ComparisonRow('r', [
+                const Measurement(
+                  runtimeMicros: 2,
+                  bestMicros: 2,
+                  worstMicros: 2,
+                  deviationMicros: 0,
+                  runs: 1,
+                  samples: 1,
+                  size: 1000,
+                  marginMicros: 0.0005,
+                ),
+              ]),
+            ]),
+          ]);
+      expect(const TextTableRenderer().render(tiny),
+          contains('4 Gbps ±0% [best]'));
+    });
+
     test('can be turned off', () {
       expect(
           const MarkdownTableRenderer(style: CellStyle(margins: false))

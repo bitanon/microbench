@@ -130,61 +130,117 @@ void main() {
     expect(fixed(0).relativeDeviation, 0);
   });
 
-  test('toString shows the confidence margin', () {
-    // The trimmed mean of [1, 2, 3] is 2, with a margin of 1 (see below).
+  test('toString shows the confidence margin when there is one', () {
     expect(
       Measurement.fromSamples([2, 1, 3]).toString(),
-      '2 us/run ±50% (3 runs, 3 samples)',
+      '2 us/run (3 runs, 3 samples)',
     );
+    const pooled = Measurement(
+      runtimeMicros: 2,
+      bestMicros: 1,
+      worstMicros: 3,
+      deviationMicros: 1,
+      runs: 3,
+      samples: 3,
+      marginMicros: 0.5,
+    );
+    expect(pooled.toString(), '2 us/run ±25% (3 runs, 3 samples)');
   });
 
   group('marginMicros', () {
-    // Expected values from an independent Python copy of the bootstrap:
-    // xorshift32 seeded with 0x9E3779B9, 1000 resamples, and half the gap
-    // between the 26th and the 975th smallest resampled statistic.
-    final ramp = [for (var i = 1; i <= 20; i++) i.toDouble()];
+    // Two processes: [1, 2 | 3] and [10 | 11, 12], as rounds.
+    const samples = <double>[1, 2, 3, 10, 11, 12];
+    Measurement two([Statistic statistic = Statistic.trimmedMean]) =>
+        Measurement.fromSamples(samples,
+            roundSizes: [2, 1, 1, 2],
+            processRounds: [2, 2],
+            statistic: statistic);
 
-    test('is half the middle 95% of resampled statistics', () {
-      expect(Measurement.fromSamples(ramp).marginMicros,
-          closeTo(2.666666666666667, 1e-12));
-      expect(
-          Measurement.fromSamples(ramp, statistic: Statistic.p10).marginMicros,
-          3);
-      expect(Measurement.fromSamples([1, 2]).marginMicros, 0.5);
+    test('is half the middle 95% of two-level resampled statistics', () {
+      // Expected values from an independent Python copy of the bootstrap:
+      // xorshift32 seeded with 0x9E3779B9, 1000 draws of processes and then
+      // their rounds, half the gap between the 26th and 975th statistic.
+      expect(two().marginMicros, closeTo(4.7857142857142865, 1e-12));
+      expect(two(Statistic.median).marginMicros, 4.5);
+      expect(two().processes, 2);
     });
 
-    test('is the same for the same samples in any order', () {
-      expect(Measurement.fromSamples(ramp.reversed.toList()).marginMicros,
-          Measurement.fromSamples(ramp).marginMicros);
-    });
-
-    test('is 0 without spread or with one sample', () {
-      expect(Measurement.fromSamples([5, 5, 5]).marginMicros, 0);
+    test('is unknown for one process, however many samples', () {
+      final one = Measurement.fromSamples(samples, roundSizes: [2, 1, 1, 2]);
+      expect(one.marginMicros, 0);
+      expect(one.processes, 1);
       expect(Measurement.fromSamples([5]).marginMicros, 0);
       expect(fixed(5).marginMicros, 0);
     });
 
+    test('is 0 when the processes agree', () {
+      expect(
+          Measurement.fromSamples([5, 5, 5, 5],
+              roundSizes: [2, 2], processRounds: [1, 1]).marginMicros,
+          0);
+    });
+
     test('relativeMargin', () {
-      final m = Measurement.fromSamples([1, 2]); // 1.5 +- 0.5
-      expect(m.relativeMargin, closeTo(1 / 3, 1e-12));
+      final m = two();
+      expect(m.relativeMargin, closeTo(m.marginMicros / m.runtimeMicros, 0));
       expect(fixed(0).relativeMargin, 0);
     });
 
+    test('processRounds must add up to the rounds', () {
+      expect(
+          () => Measurement.fromSamples(samples,
+              roundSizes: [2, 1, 1, 2], processRounds: [2, 1]),
+          throwsArgumentError);
+    });
+
     test('fromJson reads it, and a file without it means unknown', () {
-      final m = Measurement.fromSamples(ramp);
-      expect(Measurement.fromJson(m.toJson()).marginMicros, m.marginMicros);
-      final old = m.toJson()..remove('marginMicros');
-      expect(Measurement.fromJson(old).marginMicros, 0);
+      final m = two();
+      final back = Measurement.fromJson(m.toJson());
+      expect(back.marginMicros, m.marginMicros);
+      expect(back.processRounds, [2, 2]);
+      final old = m.toJson()
+        ..remove('marginMicros')
+        ..remove('processRounds');
+      final legacy = Measurement.fromJson(old);
+      expect(legacy.marginMicros, 0);
+      expect(legacy.processes, 1);
+    });
+  });
+
+  group('roundSizes', () {
+    test('split the samples, kept in the order measured', () {
+      final m = Measurement.fromSamples([3, 1, 2, 5], roundSizes: [3, 1]);
+      expect(m.sampleMicros, [3, 1, 2, 5]);
+      expect(m.roundSizes, [3, 1]);
+      expect(m.bestMicros, 1);
+      final back = Measurement.fromJson(m.toJson());
+      expect(back.roundSizes, [3, 1]);
+      expect(back.sampleMicros, [3, 1, 2, 5]);
+    });
+
+    test('must add up to the samples', () {
+      expect(() => Measurement.fromSamples([1, 2], roundSizes: [1]),
+          throwsArgumentError);
+    });
+
+    test('are unknown in results saved without them', () {
+      final json = Measurement.fromSamples([1, 2], roundSizes: [2]).toJson()
+        ..remove('roundSizes');
+      expect(Measurement.fromJson(json).roundSizes, isEmpty);
     });
   });
 
   group('pooled', () {
     test('summarizes the samples of all, by the first one\'s statistic', () {
       final a = Measurement.fromSamples([1, 2],
-          runs: 20, size: 3, statistic: Statistic.median);
+          runs: 20, size: 3, statistic: Statistic.median, roundSizes: [1, 1]);
       final b = Measurement.fromSamples([4, 3, 5], runs: 30, size: 3);
       final m = Measurement.pooled([a, b]);
-      expect(m.sampleMicros, [1, 2, 3, 4, 5]);
+      // In order; b, whose rounds are unknown, counts as one round.
+      expect(m.sampleMicros, [1, 2, 4, 3, 5]);
+      expect(m.roundSizes, [1, 1, 3]);
+      expect(m.processRounds, [2, 1]);
+      expect(m.processes, 2);
       expect(m.samples, 5);
       expect(m.runs, 50);
       expect(m.size, 3);

@@ -192,6 +192,7 @@ class _Session {
   Object? result;
 
   final _samples = <double>[];
+  final _roundSizes = <int>[];
   var _runs = 0;
 
   // Warmup.
@@ -308,6 +309,7 @@ class _Session {
   /// Starts a round that records up to [batches] samples, and stops early
   /// once [micros] have been spent and at least one sample is recorded.
   void startRound(int batches, double micros) {
+    _roundSizes.add(0);
     _roundLeft = batches;
     _roundTaken = 0;
     _roundBudget = micros;
@@ -342,6 +344,7 @@ class _Session {
       return;
     }
     _samples.add(micros / n);
+    _roundSizes.last++;
     _runs += n;
     _roundTaken++;
   }
@@ -382,6 +385,10 @@ class _Session {
 
   Measurement measurement() => Measurement.fromSamples(
         _samples,
+        roundSizes: [
+          for (final n in _roundSizes)
+            if (n > 0) n,
+        ],
         runs: _runs,
         size: benchmark.size,
         statistic: options.statistic,

@@ -307,7 +307,8 @@ Future<void> main(List<String> args) async {
           .single
           .cells
           .single!;
-      expect(m.sampleMicros, [1, 100, 100, 200, 200]);
+      // This process's sample first, then each other process's.
+      expect(m.sampleMicros, [1, 100, 200, 100, 200]);
       expect(m.runs, 5);
     });
 

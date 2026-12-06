@@ -73,7 +73,7 @@ void main() {
       final m = await b.measureRate(options: single, log: lines.add);
       expect(m, same(b.result));
       expect(b.lastOptions, same(single));
-      expect(lines, ['lib: 4 Gbps | 2 us/run ±0% (1 runs, 1 samples)']);
+      expect(lines, ['lib: 4 Gbps | 2 us/run (1 runs, 1 samples)']);
     });
     test('measureRate shows runs per second without a size', () async {
       final lines = <String>[];
