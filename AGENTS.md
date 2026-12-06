@@ -17,7 +17,8 @@ dart test -P wasm                  # dart2wasm on Chrome; run it on its own
 dart format .                      # CI fails on any diff
 dart analyze --fatal-infos         # CI fails on ANY info
 for f in example/*.dart; do MICROBENCH_ARGS=--quick dart run $f; done  # CI runs them
-dart pub global run coverage:test_with_coverage --platform vm -- -P coverage
+sh scripts/globals.sh              # one-time: coverage/cobertura/junitreport
+sh scripts/coverage.sh             # coverage into coverage/ (`.bat` twin)
 dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` twin)
 ```

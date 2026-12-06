@@ -135,13 +135,30 @@ jobs:
       - name: Install dependencies
         run: |
           dart pub get
-          dart pub global activate coverage
+          bash ./scripts/globals.sh
 
-      - name: Collect coverage
-        run: dart pub global run coverage:test_with_coverage --platform vm -- -P coverage
+      - name: Generate coverage
+        run: bash ./scripts/coverage.sh
 
       - name: Require 100% line coverage
         run: dart run tool/check_coverage.dart
+
+      - name: Upload coverage
+        if: github.repository == 'bitanon/microbench' && !inputs.release
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage/cobertura.xml
+          fail_ci_if_error: true
+
+      - name: Upload test results
+        if: ${{ !cancelled() && github.repository == 'bitanon/microbench' && !inputs.release }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: ./coverage/junit.xml
+          fail_ci_if_error: true
 
   pana:
     if: inputs.release

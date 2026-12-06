@@ -17,7 +17,7 @@ so the report shows everything at once; then fix and re-run until green.
 | 4 | node | `dart test -p node` | always (CI runs it on every push) |
 | 5 | wasm | `dart test -P wasm` | always if Chrome is installed; else SKIPPED with reason |
 | 6 | examples | `for f in example/*.dart; do MICROBENCH_ARGS=--quick dart run "$f" \|\| break; done` (every one must exit 0) | always |
-| 7 | coverage | `dart pub global run coverage:test_with_coverage --platform vm -- -P coverage`, then `dart run tool/check_coverage.dart` | `lib/` changed |
+| 7 | coverage | `sh scripts/coverage.sh` (`scripts\coverage.bat` on Windows), then `dart run tool/check_coverage.dart` | `lib/` changed |
 | 8 | integration | `sh scripts/test_integration.sh` (VM and dart2js on node; SKIPPED web half with reason if node is missing) | `test_integration/` or `lib/`'s public API changed |
 | 8b | executable | `dart run bin/microbench.dart help` | `bin/` or `lib/src/cli/` changed |
 | 9 | publish | `dart pub publish --dry-run` | releases |
@@ -26,7 +26,7 @@ so the report shows everything at once; then fix and re-run until green.
   has hung.
 - **pana is not a local gate.** CI's release matrix runs
   `pana --exit-code-threshold 0`; don't install or run it here.
-- First coverage run on a machine: `dart pub global activate coverage` once.
+- First coverage run on a machine: `sh scripts/globals.sh` once.
 
 ## On failure
 
