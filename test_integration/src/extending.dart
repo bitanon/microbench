@@ -1,0 +1,70 @@
+import 'package:microbench/microbench.dart';
+
+import 'common.dart';
+
+// A user-defined renderer on the open TableRenderer class, and the built-in
+// renderers' parts: header, one group at a time, then footer, the way a
+// renderer streams a table while it is measured.
+
+Future<void> extending() async {
+  section('Extending: renderers');
+  final table = await compare(
+    'sum',
+    {'loop': () => _sum(100), 'formula': () => 99 * 100 ~/ 2},
+    options: opts,
+    out: StringBuffer(),
+  );
+
+  // Each renderer's parts, joined, are its whole render.
+  for (final renderer in <TableRenderer>[
+    const TextTableRenderer(separator: ' | '),
+    const MarkdownTableRenderer(),
+    const HtmlTableRenderer(),
+    const JsonTableRenderer(),
+    const CsvRenderer(),
+  ]) {
+    final parts = StringBuffer(renderer.header(table));
+    for (final g in table.groups) {
+      parts.write(renderer.group(table, g));
+    }
+    parts.write(renderer.footer(table));
+    check('${renderer.runtimeType}: header + groups + footer == render',
+        parts.toString(), renderer.render(table));
+  }
+  check('TextTableRenderer.separator',
+      const TextTableRenderer(separator: ' | ').separator, ' | ');
+
+  // A user renderer works wherever the built-in ones do.
+  final out = StringBuffer();
+  await compare('csv', {'a': () => _sum(10)},
+      options: opts, out: out, renderer: const CsvRenderer());
+  check('CsvRenderer output', out.toString().split('\n').first,
+      'group,variant,${table.columns.single}');
+}
+
+/// Comma-separated values: one line per row, the score of each column.
+class CsvRenderer extends TableRenderer {
+  const CsvRenderer();
+
+  @override
+  String header(Comparison table) =>
+      'group,variant,${table.columns.join(',')}\n';
+
+  @override
+  String group(Comparison table, ComparisonGroup group) => [
+        for (final row in group.rows)
+          '${group.name},${row.name},'
+              '${row.cells.map((m) => m?.runtimeMicros ?? '').join(',')}\n',
+      ].join();
+
+  @override
+  String footer(Comparison table) => '';
+}
+
+int _sum(int n) {
+  var s = 0;
+  for (var i = 0; i < n; i++) {
+    s += i;
+  }
+  return s;
+}

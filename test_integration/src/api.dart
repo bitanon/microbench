@@ -105,6 +105,8 @@ void measurementsAndStats() {
   ]);
   check('Statistic.byLabel', Statistic.byLabel('trimmed-mean'),
       Statistic.trimmedMean);
+  checkThat('Statistic.fenceDeviations', Statistic.fenceDeviations > 0,
+      Statistic.fenceDeviations);
   // One process: no margin. Two: from an independent Python copy of the
   // seeded two-level bootstrap.
   check('marginMicros of one process', m.marginMicros, 0.0);
@@ -283,4 +285,29 @@ void rendererStyles() {
           ratio: null)),
       '');
   check('cell getters', [cell.isSkipped, cell.isBest], [false, true]);
+  check('ComparisonCell.fraction', cell.fraction, 1.0);
+  check('ComparisonCell.isSimilar', cell.isSimilar, false);
+
+  // Plain-text bars and marks, for a terminal without emoji.
+  const ascii = CellStyle(
+      barWidth: 4,
+      barFilled: '#',
+      barEmpty: '.',
+      bestMark: '*',
+      fasterMark: '+',
+      slowerMark: '-',
+      ratios: false);
+  check(
+      'CellStyle ascii marks',
+      [ascii.barFilled, ascii.barEmpty, ascii.fasterMark, ascii.slowerMark],
+      ['#', '.', '+', '-']);
+  final half = ComparisonCell(
+    measurement: Measurement.fromSamples(const [2, 2, 2]),
+    score: 1,
+    best: 2,
+    isBaseline: false,
+    ratio: 0.5,
+  );
+  check('ComparisonCell.fraction (half)', half.fraction, 0.5);
+  check('CellStyle.bar ascii', ascii.bar(half), '##..');
 }

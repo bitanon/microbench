@@ -15,6 +15,19 @@ Future<void> runner() async {
   final temp = Directory('build/integration')..createSync(recursive: true);
   String path(String name) => '${temp.path}/$name';
 
+  // ReportFile: a StringSink that writes straight to disk, here without
+  // echoing to stdout.
+  final reportFile = ReportFile(path('report.txt'), echo: false);
+  check('ReportFile.echo', reportFile.echo, false);
+  reportFile
+    ..write('rows: ')
+    ..writeAll([1, 2, 3], ',')
+    ..writeCharCode(0x21)
+    ..writeln();
+  reportFile.close();
+  check('ReportFile contents', File(path('report.txt')).readAsStringSync(),
+      'rows: 1,2,3!\n');
+
   // A script that declares two benchmarks and reads its arguments with
   // runMain: the shape the guides recommend for `dart run <file>`.
   final script = File(path('suite_benchmark.dart'))..writeAsStringSync('''

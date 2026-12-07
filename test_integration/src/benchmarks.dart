@@ -94,6 +94,8 @@ Future<void> benchmarks() async {
       'SkippedBenchmark.measure throws',
       await _thrown(() => const SkippedBenchmark('s', 'why').measure(opts)),
       true);
+  check('SkippedBenchmark.reason', const SkippedBenchmark('s', 'why').reason,
+      'why');
 
   // verify compares results and throws on a mismatch; a custom equals can
   // accept anything.
@@ -102,6 +104,16 @@ Future<void> benchmarks() async {
       await _thrown(() =>
           measureAll([sync, const _Computed(2)], options: opts, verify: true)),
       true);
+  // The error names both rows and carries both results, for a log.
+  try {
+    await measureAll([sync, const _Computed(2)], options: opts, verify: true);
+    checkThat('OutputMismatchError thrown', false);
+  } on OutputMismatchError catch (e) {
+    check('OutputMismatchError names', [e.baselineName, e.name],
+        [sync.name, 'computed']);
+    checkThat('OutputMismatchError results differ', e.expected != e.actual,
+        [e.expected, e.actual]);
+  }
   final lenient = await measureAll([sync, const _Computed(2)],
       options: opts, verify: true, equals: (a, b) => true);
   check('custom equals measures both', lenient.length, 2);

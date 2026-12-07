@@ -91,6 +91,9 @@ Future<void> comparisons() async {
     out: StringBuffer(),
   );
   check('matrix columns', m.columns, ['16B', '1KB']);
+  check('Comparison headers', [m.groupHeader, m.rowHeader],
+      ['Benchmark', 'Variant']);
+  show('Comparison.warnings', m.warnings);
   check('matrix rows', m.groups.single.rows.length, 2);
 
   final labels = await matrix(
@@ -206,6 +209,16 @@ Future<void> comparisons() async {
   show('diff p-value', diff.changes.single.pValue);
   show('diff.render()', '\n${diff.render()}');
   checkThat('diff.render mentions the label', diff.render().contains('saved'));
+  // regressions and improvements are the significant changes past the
+  // threshold; warnings flag runs that are not comparable.
+  final List<BenchmarkChange> slower = diff.regressions;
+  final List<BenchmarkChange> faster = diff.improvements;
+  checkThat('diff.regressions + improvements',
+      slower.length + faster.length <= 1, [slower.length, faster.length]);
+  show('diff.warnings', diff.warnings);
+  final change = diff.changes.single;
+  checkThat('BenchmarkChange.before and after',
+      change.before != null && change.after != null);
 
   // A cell only in one run is added or removed, not compared.
   final removed = BenchmarkDiff(saved, <Comparison>[]);
