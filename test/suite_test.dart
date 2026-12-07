@@ -93,27 +93,30 @@ void main() {
   group('when declared benchmarks run', () {
     test('on their own, after the current code', () async {
       final out = StringBuffer();
-      BenchmarkSettings(out: out, options: single).apply(() {
-        benchmark('auto', () => 1);
+      // The run is scheduled in this zone, so quiet reaches it too.
+      await quiet(() async {
+        BenchmarkSettings(out: out, options: single).apply(() {
+          benchmark('auto', () => 1);
+        });
+        for (var i = 0; i < 200 && out.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
       });
-      for (var i = 0; i < 200 && out.isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
       expect(out.toString(), contains('auto'));
     });
 
     test('inside runMain, after the body, even across awaits', () async {
       final tables = <Comparison>[];
-      await BenchmarkSettings(
-        out: StringBuffer(),
-        options: single,
-        onComparison: tables.add,
-      ).apply(() => runMain([], () async {
-            benchmark('declared', () => 1);
-            // The after-main timer would fire here if it were scheduled.
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-            await compare('compared', {'x': () => 1});
-          }));
+      await quiet(() => BenchmarkSettings(
+            out: StringBuffer(),
+            options: single,
+            onComparison: tables.add,
+          ).apply(() => runMain([], () async {
+                benchmark('declared', () => 1);
+                // The after-main timer would fire here if it were scheduled.
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+                await compare('compared', {'x': () => 1});
+              })));
       // The comparison first, then the declared benchmarks, both inside
       // runMain: none was measured outside it.
       expect([for (final t in tables) t.groups.single.name],

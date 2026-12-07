@@ -133,17 +133,21 @@ void main() {
 
     test('writes the wasm runner first', () async {
       final script = writeIn(temp(), 'ok_benchmark.dart', okScript);
-      // Compiling needs Dart 3.3 and running Node.js 22; only the runner
-      // file, written first, is checked.
-      await runBenchmarks(
+      final lines = <String>[];
+      // Arguments past the OS limit, which MICROBENCH_ARGS carries too: the
+      // compiler fails to start, so nothing compiles or writes to the
+      // terminal, but the runner file is written before it.
+      final code = await runBenchmarks(
         [script],
         targets: ['wasm'],
-        arguments: ['x'],
+        arguments: ['x' * (4 << 20)],
         outputDir: pathIn(temp(), 'out'),
-        log: (_) {},
+        log: lines.add,
       );
+      expect(code, 1);
+      expect(lines.last, startsWith('Failed to start'));
       expect(File(pathIn(temp(), 'out/ok_benchmark.run.mjs')).existsSync(),
           isTrue);
-    }, timeout: const Timeout(Duration(minutes: 3)));
+    });
   });
 }

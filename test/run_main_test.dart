@@ -16,8 +16,8 @@ import 'utils.dart';
 Future<BenchmarkSettings> settingsFor(List<String> args,
     [BenchmarkSettings outer = const BenchmarkSettings()]) async {
   late BenchmarkSettings seen;
-  await outer
-      .apply(() => runMain(args, () => seen = BenchmarkSettings.current));
+  await quiet(() =>
+      outer.apply(() => runMain(args, () => seen = BenchmarkSettings.current)));
   return seen;
 }
 
@@ -110,10 +110,10 @@ void main() {
 
     test('without arguments, the body gets the enclosing settings', () async {
       BenchmarkSettings? inner;
-      await outer.apply(() => runMain([], () async {
+      await quiet(() => outer.apply(() => runMain([], () async {
             inner = BenchmarkSettings.current;
             await compare('x', {'a': () => 1});
-          }));
+          })));
       expect(inner!.options, same(single));
       expect(inner!.filter!.pattern, 'a');
       expect(inner!.renderer, isA<MarkdownTableRenderer>());
@@ -135,8 +135,8 @@ void main() {
   group('runMain --help', () {
     test('does not run the body', () async {
       var ran = false;
-      await runMain(['--help'], () => ran = true);
-      await runMain(['-h'], () => ran = true);
+      await quiet(() => runMain(['--help'], () => ran = true));
+      await quiet(() => runMain(['-h'], () => ran = true));
       expect(ran, isFalse);
     });
   });

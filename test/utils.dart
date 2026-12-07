@@ -4,7 +4,40 @@
 // Helpers shared by the tests. Web-safe: no `dart:io` here (see
 // `io_utils.dart` for the VM-only ones).
 
+import 'dart:async';
+
 import 'package:microbench/microbench.dart';
+import 'package:microbench/src/run_main.dart'
+    show ProgressPlatform, progressZoneKey;
+
+import 'quiet_web.dart' if (dart.library.io) 'quiet_io.dart';
+
+/// A display that is not a terminal, writing its progress lines to [sink].
+ProgressPlatform plainProgress(StringSink sink) => (
+      terminal: (
+        web: false,
+        terminal: false,
+        ansi: false,
+        columns: 80,
+        lines: 24,
+        term: null,
+        ci: false,
+        color: false,
+      ),
+      sink: sink,
+      clock: () => 0,
+      child: false,
+    );
+
+/// Runs [body] with `runMain`'s progress lines, standard output and
+/// anything printed thrown away, so a test that calls `runMain` writes
+/// nothing to the terminal. A zone value, print handler or output set
+/// inside [body] still wins.
+Future<T> quiet<T>(FutureOr<T> Function() body) => withoutStdio(() => runZoned(
+      () async => body(),
+      zoneValues: {progressZoneKey: plainProgress(StringBuffer())},
+      zoneSpecification: ZoneSpecification(print: (_, __, ___, ____) {}),
+    ));
 
 /// Short timing, so measuring tests finish quickly: 6 samples of 1 ms
 /// batches in 2 rounds.
