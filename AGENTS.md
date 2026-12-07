@@ -26,6 +26,7 @@ sh scripts/globals.sh              # one-time: coverage/cobertura/junitreport
 sh scripts/coverage.sh             # coverage into coverage/ (`.bat` twin)
 dart run tool/check_coverage.dart  # CI fails below 100% lib/ line coverage
 sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` twin)
+dart run tool/check_integration_api.dart  # test_integration uses every API element
 ```
 
 `main` is the only branch (not `master`, unlike the sibling repositories).
@@ -34,8 +35,20 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 
 | Skill       | Use when                                                                |
 | ----------- | ----------------------------------------------------------------------- |
-| `preflight` | before any commit or "is this ready?": every CI gate and coverage       |
-| `release`   | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
+| `preflight` (shared: [`dart-libs:preflight`](https://github.com/bitanon/agent-skills/blob/main/skills/preflight/SKILL.md)) | before any commit or "is this ready?": every CI gate and coverage |
+| `bug-fix` (shared: [`dart-libs:bug-fix`](https://github.com/bitanon/agent-skills/blob/main/skills/bug-fix/SKILL.md)) | any bug, wrong output or crash: repro, regression test that fails before, root cause, siblings |
+| `prove-correctness` (shared: [`dart-libs:prove-correctness`](https://github.com/bitanon/agent-skills/blob/main/skills/prove-correctness/SKILL.md)) | a new algorithm, a refactor, an audit or "is this correct?": cited vectors, differential, paths, platforms, mutations |
+| `release` (shared: [`dart-libs:release`](https://github.com/bitanon/agent-skills/blob/main/skills/release/SKILL.md)) | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
+| `commit-and-changelog` (shared: [`dart-libs:commit-and-changelog`](https://github.com/bitanon/agent-skills/blob/main/skills/commit-and-changelog/SKILL.md)) | a change is done: split it into commits, CHANGELOG entry under `# _next_`, propose the titles |
+| `integration` (shared: [`dart-libs:integration`](https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md)) | any public API change: call it from `test_integration/`, check API coverage |
+
+Shared skills live in [bitanon/agent-skills](https://github.com/bitanon/agent-skills).
+Claude Code loads them as the `dart-libs` plugin (enabled in
+`.claude/settings.json`; once per clone run
+`claude plugin install dart-libs@bitanon --scope project`). Other agents read
+`skills/<name>/SKILL.md` there, or in a sibling checkout at `../agent-skills`.
+Each shared skill reads this repository's notes in
+`.claude/<skill>-notes.md`, such as `.claude/preflight-notes.md`.
 
 ## Layout
 
@@ -96,7 +109,7 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
   benchmarks (identical code, distinct classes) on AOT and JIT, as
   `guides/how-it-works.md` describes, and update its numbers.
 - **Public API is a contract** once published. Renames and removals need
-  the owner's decision and a `**Breaking Changes**:` CHANGELOG entry.
+  the owner's decision and a 💥 **Breaking Changes** CHANGELOG entry.
 - **100% dartdoc and line coverage.** Tests use fixed `Measurement`s (see
   `test/utils.dart`) for anything that renders or ranks, so expected output
   is exact and not timing-dependent.
@@ -104,9 +117,10 @@ sh scripts/test_integration.sh     # public-API smoke test, VM and web (`.bat` t
 ## Conventions
 
 Same as the sibling repositories: the file header with the creation year,
-dartdoc with `Parameters:` and `Throws:` lists, imperative capitalized commit
-titles with identifiers in backticks, `# _next_` at the top of CHANGELOG for
-unreleased changes, and never editing a released section.
+dartdoc with `Parameters:` and `Throws:` lists. Commit titles and CHANGELOG
+entries follow the `commit-and-changelog` skill and
+`.claude/commit-and-changelog-notes.md`: `# _next_` at the top for unreleased
+changes, and never editing a released section.
 
 ## Escalation
 
