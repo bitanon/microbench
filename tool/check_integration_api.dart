@@ -21,7 +21,9 @@ const _implicit = {
 };
 
 /// Elements a consumer never names, with the reason.
-const _allowed = <String>{};
+const _allowed = <String>{
+  'CellStyle.similarMark', // deprecated, does nothing
+};
 
 Future<void> main() async {
   final out = Directory.systemTemp.createTempSync('api_index_');
