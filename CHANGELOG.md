@@ -1,29 +1,26 @@
-# _next_
+# 0.8.0
 
-Tables always show faster or slower, and progress shows the cell count and
-the time left from the first process.
+Tables always show how much faster or slower each row is, and progress
+shows the cell count and the time left from the first process.
 
 - 💥 **Breaking Changes**
-  - Tables no longer mark a difference that is not significant: `(≈ same)`
-    in text and 〰️ in Markdown and HTML are gone. Every row shows how many
-    times faster or slower it is than the baseline, and nothing when the
-    two are equal to two decimals; this includes the `🔺1x` that a ratio
-    rounding to 1 used to show. `ComparisonCell.isSimilar` still holds the
-    test's result for reports of your own. `CellStyle.similarMark` and the
-    `alpha` of `measureDiff` are deprecated and do nothing.
+  - Tables and the progress panel no longer mark a difference that is not
+    significant: `(≈ same)` in text and 〰️ in Markdown and HTML are gone.
+    Every row shows how many times faster or slower it is than the
+    baseline, and nothing when the two are equal to two decimals (so the
+    `🔺1x` of a ratio rounding to 1 is gone too).
+    `ComparisonCell.isSimilar` still holds the test's result.
+    `CellStyle.similarMark` and the `alpha` of `measureDiff` are
+    deprecated and do nothing.
 - ✨ **New**
   - Progress shows the number of cells (`cell 3/12`), its bar, the time
-    left and when the run should end from the first process on; the time
-    left as soon as the first benchmarks have warmed up, from how long
-    their batches take. Before
-    measuring, `runMain` runs the program once without measuring to count
-    its cells. Code outside the benchmarks runs
-    twice, and its prints are dropped the first time. When the count
-    cannot be made, because the program throws or measures with `measure`
-    or `measureAll` itself, the total shows once the first process ends,
-    as before.
-  - The progress panel no longer shows `≈ same` either. A ratio equal to
-    1 to two decimals shows nothing.
+    left and the expected end from the first process on, and the time
+    left as soon as the first benchmarks have warmed up. To count the
+    cells, `runMain` first runs the program once without measuring: code
+    outside the benchmarks runs twice, and its prints are dropped the
+    first time. If the count cannot be made (the program throws, or calls
+    `measure` or `measureAll` itself), the total shows when the first
+    process ends, as before.
 
 # 0.7.5
 
