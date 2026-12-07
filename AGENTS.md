@@ -7,6 +7,11 @@ harness for Dart, published to pub.dev by Sudipto Chandra
 (`bitanon/microbench`). hashlib, cipherlib and convertlib use it as a
 dev dependency, but it must stay useful to **any** Dart project.
 
+**The VM is the first priority for speed**, here and in the libraries
+measured with it: a change that makes the VM (AOT and JIT) faster is wanted
+even when node (dart2js) or wasm get slower. Web builds must stay correct
+(node and wasm tests pass), but their speed comes second.
+
 ## Commands
 
 ```sh
