@@ -122,10 +122,11 @@ dart run microbench --quick
 ```
 
 You can also run a file directly with `dart run
-benchmark/join_benchmark.dart`. That uses the Dart VM's JIT compiler rather
-than a native executable, and ignores options such as `--quick` unless
-`main` hands them over; [Running benchmarks](running-benchmarks.md) shows
-how.
+benchmark/join_benchmark.dart`. That uses the Dart VM's JIT compiler, which
+debug builds use, rather than the AOT-compiled native executable that
+release and profile builds ship, and it ignores options such as `--quick`
+unless `main` hands them over; [Running benchmarks](running-benchmarks.md)
+shows how.
 
 ## Where to go next
 

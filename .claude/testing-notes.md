@@ -5,6 +5,31 @@ Read with the shared `testing` skill
 or `../agent-skills/skills/testing/SKILL.md`). These notes add only what it
 cannot know, and win where the two disagree.
 
+## Layout
+
+The skill's layout, with these folders:
+
+```text
+test/
+  <feature>_test.dart   one per public feature, named after its lib/src file
+                        (benchmark, compare, comparison, measurement, ...)
+  run_main_test.dart    runMain's web-safe options; run_main_io_test.dart
+                        the native ones (--processes, --progress, --out)
+  command_test.dart     the executable: run, diff, pool, help (VM)
+  runner_test.dart      planRun, findBenchmarks, runBenchmarks (VM)
+  core/                 internals behind the API: the engine, progress
+  platform/             lib/src/platform twins: platform_io_test.dart (VM),
+                        platform_web_test.dart (node and wasm)
+  utils.dart            web-safe helpers: options, fixed(), FixedBenchmark,
+                        sampleGroups(), oneColumn(), CsvRenderer, spin()
+  io_utils.dart         VM-only helpers: temp and build folders, savedCell()
+```
+
+- **Groups** are named after the class or function (`'Measurement.pooled'`,
+  `'parseComparisons rejection'`).
+
+## Specifics
+
 - **References:** a statistic's textbook formula, or an independent tool
   (Python's `statistics`, `scipy.stats`), with the command or values in a
   comment.

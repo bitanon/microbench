@@ -48,10 +48,17 @@ dart run microbench --target=js,wasm          # the web compilers, on Node.js
 dart run microbench --target=jit,aot,js,wasm  # all four, one after another
 ```
 
-Measure where your code runs. Flutter apps and `dart compile exe` tools run
-AOT code; servers started with `dart run` use the JIT; web apps run
-JavaScript or WebAssembly. The same code can rank differently on each, so
-numbers from different targets are never compared with each other.
+AOT is the default because it is the code your users run. Release and
+profile builds are compiled ahead of time: Flutter apps in release and
+profile mode, and tools built with `dart compile exe`. The JIT is what
+debug builds use (Flutter in debug mode with hot reload, and `dart run`),
+so it is tuned for fast edits rather than speed, and it can make code look
+faster or slower than it will be once shipped.
+
+Measure where your code runs. Pick `jit` if your code really ships on the
+JIT, such as a server started with `dart run`, and `js` or `wasm` for web
+apps. The same code can rank differently on each, so numbers from
+different targets are never compared with each other.
 
 The `js` and `wasm` targets need Node.js (22 or later for Wasm). File
 options (`--out`, `--save`, `--baseline`) need a native target; on the web,

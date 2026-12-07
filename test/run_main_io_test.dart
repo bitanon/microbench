@@ -1,0 +1,513 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// runMain's native features: other processes (--processes), the progress
+// display, report files (--out, --save, --baseline), exit codes and
+// MICROBENCH_ARGS in real programs. The web-safe options are in
+// run_main_test.dart.
+
+@TestOn('vm')
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:microbench/io.dart' hide group;
+import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
+import 'package:microbench/src/run_main.dart'
+    show
+        ProgressPlatform,
+        progressElsewhereZoneKey,
+        progressZoneKey,
+        runAgainZoneKey;
+import 'package:test/test.dart';
+
+import 'io_utils.dart';
+import 'utils.dart';
+
+/// A stand-in for another process that fails to start.
+Future<String> failingProcess(
+        List<String> args, void Function(String json)? onProgress) async =>
+    throw StateError('boom');
+
+/// Runs [script] with `dart run` and [environment].
+Future<ProcessResult> dartRun(String script, Map<String, String> environment) =>
+    Process.run(Platform.resolvedExecutable, ['run', script],
+        environment: environment);
+
+void main() {
+  final temp = tempDirPerTest();
+
+  group('MICROBENCH_ARGS in a plain main', () {
+    final dir = buildDirPerTest('plain_');
+    const args = '["--quick", "--format=md", "--filter=kept"]';
+
+    test('reaches benchmark and group', () async {
+      final script = writeIn(dir(), 'plain.dart', '''
+import 'package:microbench/microbench.dart';
+
+void main() {
+  group('g', () {
+    benchmark('kept', () => 1);
+    benchmark('dropped', () => 2);
+  });
+}
+''');
+      final result = await dartRun(script, {'MICROBENCH_ARGS': args});
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, startsWith('| Benchmark | Variant | Rate |'));
+      expect(result.stdout, contains('kept'));
+      expect(result.stdout, isNot(contains('dropped')));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('reaches compare, runComparison and the settings', () async {
+      final script = writeIn(dir(), 'plain.dart', '''
+import 'package:microbench/microbench.dart';
+
+Future<void> main() async {
+  print('quick: \${BenchmarkSettings.current.options == BenchmarkOptions.quick}');
+  await compare('cmp', {
+    'kept': () => 'kept',
+    'dropped': () => 'dropped',
+  });
+}
+''');
+      final result = await dartRun(script, {'MICROBENCH_ARGS': args});
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, contains('quick: true'));
+      expect(result.stdout, contains('| cmp | kept |'));
+      expect(result.stdout, isNot(contains('dropped')));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('--processes pools a plain main', () async {
+      final script = writeIn(dir(), 'plain.dart', '''
+import 'package:microbench/microbench.dart';
+
+void main() => benchmark('plain', () => 1);
+''');
+      final save = pathIn(dir(), 'plain.jsonl');
+      final result = await Process.run(Platform.resolvedExecutable, [
+        script
+      ], environment: {
+        'MICROBENCH_ARGS':
+            jsonEncode(['--quick', '--processes=3', '--save=$save']),
+      });
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      // A third of the samples in each process.
+      expect(savedCell(save).samples, BenchmarkOptions.quick.samples);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+
+  group('--processes in real processes', () {
+    final dir = buildDirPerTest('processes_');
+
+    // The other process checks the arguments it gets: report options left
+    // out, measuring in one process, --save before the program's own ones.
+    const program = '''
+import 'dart:convert';
+import 'dart:io';
+import 'package:microbench/microbench.dart';
+
+Future<void> main(List<String> args) async {
+  if (args.contains('--processes=1')) {
+    final save = args.firstWhere((a) => a.startsWith('--save='));
+    final expected = ['--quick', '--filter=kept', '--processes=1',
+        '--format=json', '--process-share=2', save, '--', 'own'];
+    if (jsonEncode(args) != jsonEncode(expected)) {
+      stderr.write('got \$args');
+      exitCode = 5;
+      return;
+    }
+    if (Platform.environment['FAIL_OTHER'] == '1') {
+      exitCode = 3;
+      return;
+    }
+  }
+  await runMain(args, () {
+    benchmark('kept', () => 1);
+    benchmark('dropped', () => 2);
+  });
+}
+''';
+
+    Future<ProcessResult> run(List<String> args, {bool fail = false}) {
+      final script = writeIn(dir(), 'program.dart', program);
+      return Process.run(Platform.resolvedExecutable, [script, ...args],
+          environment: {'FAIL_OTHER': fail ? '1' : '0'});
+    }
+
+    test('pools the samples of every process, with plain progress', () async {
+      final save = pathIn(dir(), 'pooled.jsonl');
+      final out = pathIn(dir(), 'pooled.md');
+      final result = await run([
+        '--quick',
+        '--processes=2',
+        '--save=$save',
+        '--out=$out',
+        '--filter=kept',
+        '--',
+        'own',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      // Standard error is not a terminal: plain progress lines.
+      expect(result.stderr, contains('microbench: quick, 2 processes'));
+      expect(result.stderr, contains('[1/2] 1 Benchmarks / Rate / kept'));
+      expect(result.stderr, contains('[1/2] process done: 1 cells in'));
+      expect(result.stderr, contains('[2/2] 1/1 Benchmarks / Rate / kept'));
+      expect(result.stderr, contains('microbench: 1 cells x 2 processes in'));
+      final m = savedCell(save);
+      // Two processes of half the samples each.
+      expect(m.samples, BenchmarkOptions.quick.samples);
+      expect(m.marginMicros, greaterThan(0));
+      expect(File(out).readAsStringSync(), contains('| kept |'));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('a failing process sets exit code 1', () async {
+      final result = await run(
+          ['--quick', '--processes=2', '--filter=kept', '--', 'own'],
+          fail: true);
+      expect(result.exitCode, 1);
+      expect(result.stdout,
+          contains('a process of --processes failed with exit code 3'));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+
+  group('--processes in this process', () {
+    test('the other processes get the measuring options', () async {
+      final fixedRow = FixedBenchmark('r', Measurement.fromSamples([1]));
+      final calls = <List<String>>[];
+      final save = pathIn(temp(), 'in_process.jsonl');
+      Future<String> other(
+          List<String> args, void Function(String json)? onProgress) async {
+        calls.add(args);
+        final table = oneColumn('T', {
+          'r': Measurement.fromSamples([100, 200], runs: 2)
+        });
+        return '${jsonEncode(table.toJson())}\n';
+      }
+
+      await runZoned(
+        () => runMain([
+          '--quick',
+          '--processes=3',
+          '--save=$save',
+          '--format=md',
+          '--threshold=9',
+          '--',
+          'own',
+        ], () async {
+          await runComparison(
+            title: 'T',
+            columns: ['x'],
+            groups: {
+              'g': (_) => [fixedRow]
+            },
+            out: StringBuffer(),
+          );
+        }),
+        zoneValues: {runAgainZoneKey: other},
+      );
+      expect(calls, hasLength(2));
+      expect(calls.first, [
+        '--quick',
+        '--processes=1',
+        '--format=json',
+        '--process-share=3',
+        '--',
+        'own',
+      ]);
+      // This process measures its third too.
+      expect(fixedRow.lastOptions!.samples, 4);
+      expect(fixedRow.lastOptions!.rounds, 2);
+      final m = savedCell(save);
+      // This process's sample first, then each other process's.
+      expect(m.sampleMicros, [1, 100, 200, 100, 200]);
+      expect(m.runs, 5);
+    });
+
+    test('a failing process stops before measuring, exit code 1', () async {
+      var ran = false;
+      await runZoned(
+        () => runMain(['--processes=2'], () => ran = true),
+        zoneValues: {runAgainZoneKey: failingProcess},
+      );
+      expect(ran, isFalse);
+      expect(exitCode, 1);
+    });
+
+    test('--process-share measures a share of the samples', () async {
+      BenchmarkOptions? seen;
+      await runMain(['--quick', '--process-share=2', '--progress=off'],
+          () => seen = BenchmarkSettings.current.options);
+      expect(seen!.samples, 6);
+      // Without a preset, a share of the standard options.
+      await runMain(['--process-share=4', '--progress=off'],
+          () => seen = BenchmarkSettings.current.options);
+      expect(seen!.samples, 10);
+      await runMain(
+          ['--progress=off'], () => seen = BenchmarkSettings.current.options);
+      expect(seen, isNull);
+    });
+  });
+
+  group('--progress', () {
+    var now = 0;
+    ProgressPlatform platform(StringBuffer sink,
+            {bool terminal = true, bool child = false}) =>
+        (
+          terminal: (
+            web: false,
+            terminal: terminal,
+            ansi: true,
+            columns: 100,
+            lines: 40,
+            term: 'xterm',
+            ci: false,
+            color: false,
+          ),
+          sink: sink,
+          // 0.3 s per reading, so every update is due.
+          clock: () => now += 300000,
+          child: child,
+        );
+
+    // A child process: its state lines, then its saved table.
+    Future<String> child(
+        List<String> args, void Function(String json)? onProgress) async {
+      onProgress!('{"g":"g","c":"x","b":[{"n":"r","p":4,"w":1,"k":3,'
+          '"e":2.5}],"r":1,"R":2,"q":2,"v":true,"n":0}');
+      onProgress('{"g":"g","c":"x","b":[],"r":1,"R":2,"q":2,"v":true,'
+          '"n":1,"d":"g / x / r"}');
+      final table = oneColumn(null, {
+        'r': Measurement.fromSamples([2, 3])
+      });
+      return '${jsonEncode(table.toJson())}\n';
+    }
+
+    /// Measures `g / x / r`, then writes a note to the output.
+    Future<void> body() => runComparison(columns: [
+          'x'
+        ], groups: {
+          'g': (_) => [ClosureBenchmark('r', () => 1)],
+        }).then((_) => BenchmarkSettings.current.out!
+          ..writeln('note')
+          ..writeAll([1, 2], ',')
+          ..writeCharCode(0x21));
+
+    test('rich: a panel on standard error, tables untouched', () async {
+      final progress = StringBuffer();
+      final out = StringBuffer();
+      await runZoned(
+        () => BenchmarkSettings(out: out).apply(
+            () => runMain(['--quick', '--processes=2', '--format=md'], body)),
+        zoneValues: {
+          progressZoneKey: platform(progress),
+          runAgainZoneKey: child,
+        },
+      );
+      final text = progress.toString();
+      expect(text, contains('microbench · quick · 2 processes'));
+      expect(text, contains('process 1/2'));
+      expect(text, contains('round 2/2  ▶ B A'));
+      expect(text, contains('● r')); // the child's benchmark
+      expect(text, contains('process 2/2'));
+      expect(text, contains('cell 1 of 1'));
+      expect(text, contains('\x1b[')); // drawn over in place
+      expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
+      expect(out.toString(), isNot(contains('\x1b')));
+      expect(out.toString(), contains('| g | r |'));
+      expect(out.toString(), endsWith('note\n1,2!'));
+    });
+
+    group('drawn as in another isolate', () {
+      Future<void> run(List<String> args, StringBuffer progress,
+              {StringSink? out}) =>
+          runZoned(
+            () => (out == null
+                    ? BenchmarkSettings.current
+                    : BenchmarkSettings(out: out))
+                .apply(() => runMain(
+                    ['--quick', '--processes=2', '--format=md', ...args],
+                    body)),
+            zoneValues: {
+              progressZoneKey: platform(progress),
+              progressElsewhereZoneKey: true,
+              runAgainZoneKey: child,
+            },
+          );
+
+      test('console tables go through the display', () async {
+        final progress = StringBuffer();
+        await run([], progress);
+        final text = progress.toString();
+        expect(text, contains('process 1/2'));
+        expect(text, contains('● r')); // the child's benchmark
+        expect(text, contains('| g | r |'));
+        expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
+        // Cleared before the table, drawn again after it.
+        expect(text.indexOf('\x1b[J| g | r |'), isNot(-1));
+      });
+
+      test('--out writes the file, and the display echoes it', () async {
+        final path = pathIn(temp(), 'out.md');
+        final progress = StringBuffer();
+        await run(['--out=$path'], progress);
+        expect(File(path).readAsStringSync(), contains('| g | r |'));
+        expect(File(path).readAsStringSync(), endsWith('note\n1,2!'));
+        expect(progress.toString(), contains('| g | r |'));
+        expect(progress.toString(), contains('note\n'));
+      });
+
+      test('a sink of its own is written directly', () async {
+        final progress = StringBuffer();
+        final out = StringBuffer();
+        await run([], progress, out: out);
+        expect(out.toString(), contains('| g | r |'));
+        expect(out.toString(), isNot(contains('\x1b')));
+        expect(progress.toString(), isNot(contains('| g | r |')));
+      });
+    });
+
+    test('line: one line rewritten in place, no escapes', () async {
+      final progress = StringBuffer();
+      await runZoned(
+        () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+              ['--progress=line'],
+              () => runComparison(columns: ['x'], groups: oneRow(1)),
+            )),
+        zoneValues: {progressZoneKey: platform(progress)},
+      );
+      final text = progress.toString();
+      expect(text, contains('\rcell 1 g / x'));
+      expect(text, isNot(contains('\x1b')));
+    });
+
+    for (final (flag, expected) in [
+      ('auto', 'microbench: standard, median\n'),
+      ('off', ''),
+    ]) {
+      test('off a terminal, --progress=$flag writes "$expected"', () async {
+        final progress = StringBuffer();
+        await runZoned(
+          () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+                ['--progress=$flag', '--statistic=median'],
+                () => runComparison(columns: ['x'], groups: oneRow(1)),
+              )),
+          zoneValues: {progressZoneKey: platform(progress, terminal: false)},
+        );
+        expect(progress.toString(),
+            expected.isEmpty ? isEmpty : startsWith(expected));
+      });
+    }
+
+    test('a child process sends its state to its parent', () async {
+      final progress = StringBuffer();
+      await runZoned(
+        () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+              ['--processes=1', '--format=json'],
+              () => runComparison(columns: ['x'], groups: oneRow(1)),
+            )),
+        zoneValues: {progressZoneKey: platform(progress, child: true)},
+      );
+      final lines = progress.toString().trim().split('\n');
+      expect(lines, everyElement(startsWith('\u0001microbench-progress {')));
+      expect(lines.last, contains('"n":1,"d":"g / x / r"'));
+    });
+
+    test('a failing process clears the display', () async {
+      final progress = StringBuffer();
+      await runZoned(
+        () => runMain(['--processes=2'], () {}),
+        zoneValues: {
+          progressZoneKey: platform(progress),
+          runAgainZoneKey: failingProcess,
+        },
+      );
+      expect(exitCode, 1);
+      expect(progress.toString(), endsWith('\x1b[J'));
+    });
+  });
+
+  group('report files', () {
+    for (final (ext, start) in [
+      ('md', '### T'),
+      ('html', '<table>'),
+      ('htm', '<table>'),
+      ('json', '{'),
+      ('jsonl', '{'),
+      ('txt', 'T\n='),
+    ]) {
+      test('--out=report.$ext writes that format', () async {
+        final out = pathIn(temp(), 'report.$ext');
+        await runMain(['--out=$out'],
+            () => runComparison(title: 'T', columns: ['x'], groups: oneRow(1)));
+        final text = File(out).readAsStringSync();
+        expect(
+            text, ext.startsWith('htm') ? contains(start) : startsWith(start));
+      });
+    }
+
+    test('--out and --format reach a renderer of BenchmarkSettings.formats',
+        () async {
+      const csv = CsvRenderer();
+      final file = pathIn(temp(), 'custom/report.csv');
+      await const BenchmarkSettings(formats: {'csv': csv}).apply(() => runMain(
+            ['--out=$file'],
+            () => runComparison(columns: ['x'], groups: oneRow(1)),
+          ));
+      expect(File(file).readAsStringSync(), startsWith('group,row,column\n'));
+      final out = StringBuffer();
+      await BenchmarkSettings(formats: {'csv': csv}, out: out)
+          .apply(() => runMain(
+                ['--format=csv'],
+                () => runComparison(columns: ['x'], groups: oneRow(1)),
+              ));
+      expect(out.toString(), startsWith('group,row,column\n'));
+    });
+
+    test('--save, then --baseline: exit 0 unchanged, 1 on a regression',
+        () async {
+      final saved = pathIn(temp(), 'results/base.jsonl');
+      await runMain(['--save=$saved'],
+          () => runComparison(columns: ['x'], groups: oneRow(10)));
+      expect(parseComparisons(File(saved).readAsStringSync()), hasLength(1));
+
+      final out = pathIn(temp(), 'same.txt');
+      await runMain(['--baseline=$saved', '--out=$out'],
+          () => runComparison(columns: ['x'], groups: oneRow(10)));
+      expect(exitCode, 0);
+      expect(File(out).readAsStringSync(), contains('Compared with $saved:'));
+
+      await runMain(['--baseline=$saved', '--threshold=10', '--out=$out'],
+          () => runComparison(columns: ['x'], groups: oneRow(20)));
+      expect(exitCode, 1);
+      expect(File(out).readAsStringSync(), contains('regression'));
+    });
+  });
+
+  group('runMain rejection', () {
+    for (final args in [
+      ['--bogus'],
+      ['--quick=1'],
+      ['--out'],
+      ['--format=pdf'],
+      ['--threshold=abc'],
+      ['--filter=('],
+      ['--processes=0'],
+      ['--processes=two'],
+      ['--batch=0'],
+      ['--progress=loud'],
+      ['--process-share=0'],
+      ['--process-share=x'],
+    ]) {
+      test('${args.single} sets exit code 64 and does not run the body',
+          () async {
+        var ran = false;
+        await runMain(args, () => ran = true);
+        expect(ran, isFalse);
+        expect(exitCode, 64);
+      });
+    }
+  });
+}

@@ -8,211 +8,70 @@ import 'package:test/test.dart';
 
 import 'utils.dart';
 
-void main() {
-  test('filters preserve each group baseline through JSON', () async {
-    final table = await BenchmarkSettings(filter: RegExp('B|C')).apply(
-      () => runComparison(
-          columns: ['x'],
-          baseline: 1,
-          groups: {
-            'one': (_) => [
-                  for (final n in ['A', 'B', 'C'])
-                    FixedBenchmark(n, fixed(n == 'B' ? 2 : 1))
-                ],
-            'two': (_) => [
-                  for (final n in ['B', 'A', 'C']) FixedBenchmark(n, fixed(1))
-                ],
-          }),
+/// A: base; B: same distribution as A; C: clearly faster than A.
+Comparison significanceTable({double? alpha = 0.05}) => Comparison(
+      title: 'T',
+      columns: ['x'],
+      alpha: alpha,
+      groups: [
+        ComparisonGroup('g', [
+          ComparisonRow('A', [
+            sampled([10, 11, 12, 13, 14])
+          ]),
+          ComparisonRow('B', [
+            sampled([10, 11, 12, 13, 14])
+          ]),
+          ComparisonRow('C', [
+            sampled([1, 1.1, 1.2, 1.3, 1.4])
+          ]),
+        ]),
+      ],
     );
-    final pretty = const JsonEncoder.withIndent('  ').convert(table.toJson());
-    final compact = jsonEncode(table.toJson());
-    for (final parsed in [
-      table,
-      ...parseComparisons(pretty),
-      ...parseComparisons(compact),
-      ...parseComparisons('$compact\n$compact')
-    ]) {
-      expect(parsed.cell(parsed.groups.first, 0, 0).isBaseline, isTrue);
-      expect(parsed.cell(parsed.groups.first, 1, 0).ratio, 2);
-      for (var row = 0; row < 2; row++) {
-        final cell = parsed.cell(parsed.groups.last, row, 0);
-        expect(cell.isBaseline, isFalse);
-        expect(cell.ratio, isNull);
-      }
-    }
-  });
-  test('parseComparisons rejects JSON that is not tables', () {
-    String table(Object? groups) => jsonEncode({
-          'metric': 'Rate',
-          'columns': ['x'],
-          'groupHeader': 'G',
-          'rowHeader': 'R',
-          'groups': groups,
-        });
-    final measurement = fixed(1).toJson();
-    expect(parseComparisons(table([])).single.groups, isEmpty);
-    for (final bad in [
-      '{"metric": "Rate"}', // not a table
-      '[1]', // not an object
-      table([
-        {'name': 1}
-      ]), // not a group
-      table([
-        {'name': 'g', 'rows': 1}
-      ]),
-      table([
-        {
-          'name': 'g',
-          'rows': [
-            {'name': 'r'}
-          ]
-        }
-      ]), // not a row
-      // A cell saved by 0.4.0, which counted runs as `rounds`.
-      table([
-        {
-          'name': 'g',
-          'rows': [
-            {
-              'name': 'r',
-              'cells': [
-                {...measurement..remove('runs'), 'rounds': 1}
-              ]
-            }
-          ]
-        }
-      ]),
-    ]) {
-      expect(() => parseComparisons(bad), throwsFormatException, reason: bad);
-    }
+
+void main() {
+  late Comparison table;
+  setUpAll(() async {
+    table = await runComparison(
+      columns: ['small', 'large'],
+      groups: sampleGroups(),
+    );
   });
 
-  group('runComparison', () {
-    test('measures every group lazily, in order', () async {
-      final calls = <String>[];
-      final measured = <String>[];
-      final table = await runComparison(
-        columns: ['small', 'large'],
-        groups: sampleGroups(calls),
-        options: single,
-        onMeasure: (g, b, c, m) =>
-            measured.add('$g/${b.name}/$c/${m == null ? '-' : 'ok'}'),
+  Comparison withBaseline(int? baseline, [Metric? metric]) => Comparison(
+        columns: table.columns,
+        groups: table.groups,
+        baseline: baseline,
+        metric: metric ?? Metric.throughput,
       );
-      expect(calls, ['Hash 0', 'Hash 1', 'Solo 0', 'Solo 1']);
-      expect(measured, [
-        'Hash/A/0/ok',
-        'Hash/B/0/ok',
-        'Hash/C/0/-',
-        'Hash/A/1/ok',
-        'Hash/B/1/ok',
-        'Hash/C/1/ok',
-        'Solo/X/0/ok',
-        'Solo/X/1/-',
-      ]);
-      expect([for (final g in table.groups) g.name], ['Hash', 'Solo']);
-      final hash = table.groups.first;
-      expect([for (final r in hash.rows) r.name], ['A', 'B', 'C']);
-      expect(hash.rows[2].cells.first, isNull);
-      expect(hash.rows[2].cells.last!.runtimeMicros, 2);
-    });
 
-    test('passes options to every benchmark', () async {
-      final b = FixedBenchmark('A', fixed(1));
-      await runComparison(
-        columns: ['x'],
-        groups: {
-          'g': (c) => [b]
-        },
-        options: tiny,
-      );
-      expect(b.lastOptions, same(tiny));
-    });
-
-    test('streams the same text that render produces', () async {
-      final out = StringBuffer();
-      final table = await runComparison(
-        title: 'Speed',
-        columns: ['small', 'large'],
-        groups: sampleGroups(),
-        out: out,
-        renderer: const HtmlTableRenderer(),
-      );
-      expect(out.toString(), const HtmlTableRenderer().render(table));
-    });
-
-    test('keeps the given headers, metric and baseline', () async {
-      final table = await runComparison(
-        title: 't',
-        columns: ['x'],
-        groups: {},
-        groupHeader: 'G',
-        rowHeader: 'R',
-        metric: Metric.rate,
-        baseline: null,
-      );
-      expect(table.title, 't');
-      expect(table.groupHeader, 'G');
-      expect(table.rowHeader, 'R');
-      expect(table.metric, same(Metric.rate));
-      expect(table.baseline, isNull);
-      expect(table.groups, isEmpty);
-    });
-
-    test('no columns gives empty groups', () async {
-      final table = await runComparison(columns: [], groups: sampleGroups());
-      expect(table.groups.first.rows, isEmpty);
-    });
-
-    test('rejects columns with different row counts', () async {
-      await expectLater(
-        runComparison(
-          columns: ['a', 'b'],
-          groups: {
-            'g': (c) => [
-                  for (var i = 0; i <= c; i++) FixedBenchmark('$i', fixed(1)),
-                ],
-          },
-        ),
-        throwsArgumentError,
-      );
-    });
-  });
-
-  group('Comparison.cell', () {
-    late Comparison table;
-    setUpAll(() async {
-      table = await runComparison(
-        columns: ['small', 'large'],
-        groups: sampleGroups(),
-      );
-    });
-
-    test('ranks within the group and column', () {
-      final hash = table.groups.first;
-      final a = table.cell(hash, 0, 0);
+  group('Comparison.cell ranking', () {
+    test('the baseline row is best when fastest, with no ratio', () {
+      final a = table.cell(table.groups.first, 0, 0);
       expect(a.isBaseline, isTrue);
       expect(a.isBest, isTrue);
       expect(a.ratio, isNull);
       expect(a.fraction, 1);
+    });
+
+    test('other rows get a ratio to the baseline and a bar fraction', () {
+      final hash = table.groups.first;
       final b = table.cell(hash, 1, 0);
       expect(b.isBest, isFalse);
       expect(b.ratio, 0.5);
       expect(b.fraction, 0.5);
-      final c = table.cell(hash, 2, 0);
+      expect(table.cell(hash, 1, 1).ratio, 4);
+    });
+
+    test('a skipped cell scores 0, is never best and has no ratio', () {
+      final c = table.cell(table.groups.first, 2, 0);
       expect(c.isSkipped, isTrue);
       expect(c.isBest, isFalse);
       expect(c.score, 0);
       expect(c.ratio, isNull);
-      expect(table.cell(hash, 1, 1).ratio, 4);
     });
+  });
 
-    Comparison withBaseline(int? baseline, [Metric? metric]) => Comparison(
-          columns: table.columns,
-          groups: table.groups,
-          baseline: baseline,
-          metric: metric ?? Metric.throughput,
-        );
-
+  group('Comparison.cell rare branches', () {
     test('no ratios without a baseline', () {
       final t = withBaseline(null);
       expect(t.cell(t.groups.first, 1, 0).ratio, isNull);
@@ -239,43 +98,271 @@ void main() {
       expect(cell.fraction, 0);
       expect(cell.isBest, isTrue);
     });
+
+    test('an infinite best score gives full and empty bars', () {
+      final t = Comparison(columns: [
+        'x'
+      ], groups: [
+        ComparisonGroup('g', [
+          ComparisonRow('instant', [fixed(0, size: 8)]),
+          ComparisonRow('slow', [fixed(1, size: 8)]),
+        ]),
+      ]);
+      final g = t.groups.single;
+      expect(t.cell(g, 0, 0).fraction, 1);
+      expect(t.cell(g, 1, 0).fraction, 0);
+    });
   });
 
-  test('toJson', () async {
-    final table = await runComparison(
-      title: 'Speed',
-      columns: ['small', 'large'],
-      groups: sampleGroups(),
-    );
-    final json = table.toJson();
-    expect(json['title'], 'Speed');
-    expect(json['metric'], 'Throughput');
-    expect(json['groupHeader'], 'Benchmark');
-    expect(json['rowHeader'], 'Variant');
-    expect(json['baseline'], 0);
-    expect(json['columns'], ['small', 'large']);
-    final groups = json['groups']! as List<Object?>;
-    final hash = groups.first! as Map<String, Object?>;
-    expect(hash['name'], 'Hash');
-    final rows = hash['rows']! as List<Object?>;
-    final c = rows[2]! as Map<String, Object?>;
-    expect(c['name'], 'C');
-    final cells = c['cells']! as List<Object?>;
-    expect(cells.first, isNull);
-    expect(cells.last, fixed(2).toJson());
+  group('significance', () {
+    test('a difference that is not significant is similar', () {
+      final t = significanceTable();
+      final b = t.cell(t.groups.single, 1, 0);
+      expect(b.ratio, 1);
+      expect(b.pValue, 1);
+      expect(b.isSimilar, isTrue);
+    });
+
+    test('a significant difference is not similar', () {
+      final t = significanceTable();
+      final c = t.cell(t.groups.single, 2, 0);
+      expect(c.pValue, lessThan(0.05));
+      expect(c.isSimilar, isFalse);
+    });
+
+    test('no testing without alpha', () {
+      final t = significanceTable(alpha: null);
+      final b = t.cell(t.groups.single, 1, 0);
+      expect(b.pValue, 1);
+      expect(b.isSimilar, isFalse);
+    });
   });
-  test('an infinite best score gives full and empty bars', () {
-    final t = Comparison(columns: [
-      'x'
-    ], groups: [
-      ComparisonGroup('g', [
-        ComparisonRow('instant', [fixed(0, size: 8)]),
-        ComparisonRow('slow', [fixed(1, size: 8)]),
+
+  group('warnings', () {
+    test('a run under 1 ns may have been optimized away', () {
+      final t = oneColumn(null, {'fast': fixed(0.0005)});
+      expect(t.warnings, [
+        '"g / fast" takes 0.5 ns per run in "x": its work may have been '
+            'optimized away. Return the result from run().',
+      ]);
+    });
+
+    test('a time that does not grow with the size', () {
+      final t = Comparison(columns: [
+        'small',
+        'large',
+        'skipped',
+      ], groups: [
+        ComparisonGroup('g', [
+          ComparisonRow('flat', [
+            fixed(10, size: 10),
+            fixed(11, size: 1000),
+            null,
+          ]),
+          ComparisonRow('ok', [
+            fixed(10, size: 10),
+            fixed(500, size: 1000),
+            null,
+          ]),
+          ComparisonRow('sizeless', [
+            fixed(10, size: 0),
+            fixed(10, size: 0),
+            null,
+          ]),
+        ]),
+      ]);
+      expect(t.warnings, [
+        '"g / flat" takes about as long for size 1000 as for size 10: check '
+            'that run() processes its whole input.',
+      ]);
+    });
+  });
+
+  group('toJson', () {
+    test('writes the headers, metric, baseline, columns and cells', () async {
+      final t = await runComparison(
+        title: 'Speed',
+        columns: ['small', 'large'],
+        groups: sampleGroups(),
+      );
+      final json = t.toJson();
+      expect(json['title'], 'Speed');
+      expect(json['metric'], 'Throughput');
+      expect(json['groupHeader'], 'Benchmark');
+      expect(json['rowHeader'], 'Variant');
+      expect(json['baseline'], 0);
+      expect(json['columns'], ['small', 'large']);
+      final groups = json['groups']! as List<Object?>;
+      final hash = groups.first! as Map<String, Object?>;
+      expect(hash['name'], 'Hash');
+      final rows = hash['rows']! as List<Object?>;
+      final c = rows[2]! as Map<String, Object?>;
+      expect(c['name'], 'C');
+      final cells = c['cells']! as List<Object?>;
+      expect(cells.first, isNull);
+      expect(cells.last, fixed(2).toJson());
+    });
+  });
+
+  group('Comparison.fromJson', () {
+    test('round trip, with a custom metric and the environment', () async {
+      final t = await runComparison(
+        title: 'Speed',
+        columns: ['small', 'large'],
+        groups: sampleGroups(),
+        metric: Metric.perSecond('chars'),
+        alpha: 0.01,
+      );
+      final back = Comparison.fromJson(
+          jsonDecode(jsonEncode(t.toJson())) as Map<String, Object?>);
+      expect(back.toJson(), t.toJson());
+      expect(back.metric.name, 'chars/s');
+      expect(back.environment['runtime'], t.environment['runtime']);
+    });
+
+    test('an unknown metric and no optional fields', () {
+      final t = Comparison.fromJson({
+        'metric': 'Custom',
+        'groupHeader': 'G',
+        'rowHeader': 'R',
+        'columns': ['x'],
+        'groups': [
+          {
+            'name': 'g',
+            'rows': [
+              {
+                'name': 'r',
+                'cells': [fixed(2).toJson()],
+              },
+            ],
+          },
+        ],
+      });
+      expect(t.title, isNull);
+      expect(t.baseline, isNull);
+      expect(t.alpha, isNull);
+      expect(t.environment, isEmpty);
+      final m = t.groups.single.rows.single.cells.single!;
+      // An unknown metric scores by rate and formats the runtime.
+      expect(t.metric.name, 'Custom');
+      expect(t.metric.score(m), m.rate);
+      expect(t.metric.format(m), '2 us');
+    });
+
+    test('filtered tables keep each group baseline, pretty or compact',
+        () async {
+      final filtered = await BenchmarkSettings(filter: RegExp('B|C')).apply(
+        () => runComparison(
+            columns: ['x'],
+            baseline: 1,
+            groups: {
+              'one': (_) => [
+                    for (final n in ['A', 'B', 'C'])
+                      FixedBenchmark(n, fixed(n == 'B' ? 2 : 1))
+                  ],
+              'two': (_) => [
+                    for (final n in ['B', 'A', 'C']) FixedBenchmark(n, fixed(1))
+                  ],
+            }),
+      );
+      final pretty =
+          const JsonEncoder.withIndent('  ').convert(filtered.toJson());
+      final compact = jsonEncode(filtered.toJson());
+      for (final parsed in [
+        filtered,
+        ...parseComparisons(pretty),
+        ...parseComparisons(compact),
+        ...parseComparisons('$compact\n$compact')
+      ]) {
+        expect(parsed.cell(parsed.groups.first, 0, 0).isBaseline, isTrue);
+        expect(parsed.cell(parsed.groups.first, 1, 0).ratio, 2);
+        for (var row = 0; row < 2; row++) {
+          final cell = parsed.cell(parsed.groups.last, row, 0);
+          expect(cell.isBaseline, isFalse);
+          expect(cell.ratio, isNull);
+        }
+      }
+    });
+  });
+
+  group('parseComparisons', () {
+    final one = jsonEncode(significanceTable().toJson());
+
+    test('one table per line, skipping blank lines', () {
+      expect(parseComparisons('$one\n\n$one\n'), hasLength(2));
+    });
+
+    test('a JSON array of tables', () {
+      expect(parseComparisons('[$one, $one]'), hasLength(2));
+    });
+
+    test('a single table', () {
+      expect(parseComparisons(one).single.title, 'T');
+    });
+
+    test('blank text: no tables', () {
+      expect(parseComparisons('  \n'), isEmpty);
+    });
+
+    test('a table with no groups', () {
+      final empty = jsonEncode({
+        'metric': 'Rate',
+        'columns': ['x'],
+        'groupHeader': 'G',
+        'rowHeader': 'R',
+        'groups': <Object?>[],
+      });
+      expect(parseComparisons(empty).single.groups, isEmpty);
+    });
+  });
+
+  group('parseComparisons rejection', () {
+    String tableOf(Object? groups) => jsonEncode({
+          'metric': 'Rate',
+          'columns': ['x'],
+          'groupHeader': 'G',
+          'rowHeader': 'R',
+          'groups': groups,
+        });
+    final measurement = fixed(1).toJson();
+
+    final bad = {
+      'malformed JSON': '{',
+      'not a table': '{"metric": "Rate"}',
+      'not an object': '[1]',
+      'not a group': tableOf([
+        {'name': 1}
       ]),
-    ]);
-    final g = t.groups.single;
-    expect(t.cell(g, 0, 0).fraction, 1);
-    expect(t.cell(g, 1, 0).fraction, 0);
-    expect(const MarkdownTableRenderer().render(t), contains('Infinity'));
+      'rows that are not a list': tableOf([
+        {'name': 'g', 'rows': 1}
+      ]),
+      'not a row': tableOf([
+        {
+          'name': 'g',
+          'rows': [
+            {'name': 'r'}
+          ]
+        }
+      ]),
+      // A cell saved by 0.4.0, which counted runs as `rounds`.
+      'a 0.4.0 cell with rounds for runs': tableOf([
+        {
+          'name': 'g',
+          'rows': [
+            {
+              'name': 'r',
+              'cells': [
+                {...measurement..remove('runs'), 'rounds': 1}
+              ]
+            }
+          ]
+        }
+      ]),
+    };
+    for (final MapEntry(key: what, value: text) in bad.entries) {
+      test('throws FormatException for $what', () {
+        expect(() => parseComparisons(text), throwsFormatException);
+      });
+    }
   });
 }

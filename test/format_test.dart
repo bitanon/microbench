@@ -14,11 +14,13 @@ void main() {
       expect(formatDecimal(100), '100');
       expect(formatDecimal(0), '0');
     });
-    test('rounds to the precision', () {
+
+    test('rounds to the precision, 2 by default', () {
       expect(formatDecimal(3.14159), '3.14');
       expect(formatDecimal(3.14159, 3), '3.142');
       expect(formatDecimal(7.4, 0), '7');
     });
+
     test('passes non-finite values through', () {
       expect(formatDecimal(double.infinity), 'Infinity');
     });
@@ -32,8 +34,13 @@ void main() {
       expect(formatSize(1 << 20), '1MB');
       expect(formatSize(5 * 1024 * 1024 * 1024), '5GB');
     });
+
     test('stops at the largest unit', () {
       expect(formatSize(math.pow(1024.0, 9)), '1024YB');
+    });
+
+    test('infinity stays readable', () {
+      expect(formatSize(double.infinity), 'InfinityB');
     });
   });
 
@@ -44,11 +51,17 @@ void main() {
       expect(formatBitRate(156.25), '1.25 Kbps');
       expect(formatBitRate(125000), '1 Mbps');
     });
-    test('rounds values of 100 or more', () {
+
+    test('rounds values of 100 or more to whole numbers', () {
       expect(formatBitRate(123456), '988 Kbps');
     });
+
     test('stops at the largest unit', () {
       expect(formatBitRate(1e30), '8000000 Ybps');
+    });
+
+    test('infinity stays readable', () {
+      expect(formatBitRate(double.infinity), 'Infinity bps');
     });
   });
 
@@ -58,8 +71,13 @@ void main() {
       expect(formatCount(1500), '1.5K');
       expect(formatCount(1234567), '1.23M');
     });
+
     test('stops at the largest unit', () {
       expect(formatCount(1e21), '1000E');
+    });
+
+    test('infinity stays readable', () {
+      expect(formatCount(double.infinity), 'Infinity');
     });
   });
 
@@ -71,9 +89,25 @@ void main() {
       expect(formatDuration(2.5e6), '2.5 s');
     });
   });
-  test('infinite values stay readable', () {
-    expect(formatSize(double.infinity), 'InfinityB');
-    expect(formatBitRate(double.infinity), 'Infinity bps');
-    expect(formatCount(double.infinity), 'Infinity');
+
+  group('ratioText', () {
+    test('says faster or slower by the ratio of the scores', () {
+      expect(ratioText(3, 1), '3x faster');
+      expect(ratioText(1, 4), '4x slower');
+    });
+
+    test('wraps the text in the given brackets', () {
+      expect(ratioText(3, 2, '(', ')'), '(1.5x faster)');
+    });
+
+    test('is empty when equal to two decimals', () {
+      expect(ratioText(1, 1), '');
+      expect(ratioText(1.001, 1), '');
+    });
+
+    test('is empty when a score is not positive', () {
+      expect(ratioText(0, 1), '');
+      expect(ratioText(1, 0), '');
+    });
   });
 }

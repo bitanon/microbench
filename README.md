@@ -223,8 +223,10 @@ diff warns that the times are not comparable.
 
 ## 🌍 Every runtime
 
-The runner defaults to native AOT. Select one target or a comma-separated
-list to measure the same file on several runtimes.
+The runner defaults to native AOT, because release and profile builds
+(Flutter release and profile mode, `dart compile exe`) are compiled ahead
+of time; the JIT is what debug builds and `dart run` use. Select one target
+or a comma-separated list to measure the same file on several runtimes.
 
 ```sh
 dart run microbench --target=jit,aot,js,wasm --quick benchmark/string_benchmark.dart

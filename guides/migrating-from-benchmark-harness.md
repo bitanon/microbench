@@ -112,8 +112,9 @@ Measure the old and new code again with microbench, side by side, instead.
 - `--save` and `--baseline`, to fail CI on a regression.
 - `dart run microbench --target=jit,aot,js,wasm`, to run on every
   runtime.
-- Run the file with `dart run microbench` (a native executable, the default)
-  rather than `dart run file.dart` (the JIT), unless the JIT is where your
+- Run the file with `dart run microbench` (a native AOT executable, the
+  default, like release and profile builds) rather than `dart run
+  file.dart` (the JIT, like debug builds), unless the JIT is where your
   code runs.
 
 [All guides](README.md) · Next: [How microbench measures](how-it-works.md)

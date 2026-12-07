@@ -56,40 +56,44 @@ void measureCell(ProgressReporter r) {
 }
 
 void main() {
-  test('selectProgressMode', () {
-    ProgressMode mode(String flag,
-            {bool web = false,
-            bool terminal = true,
-            bool ansi = true,
-            String? term = 'xterm',
-            bool ci = false}) =>
-        selectProgressMode(flag,
-            web: web, terminal: terminal, ansi: ansi, term: term, ci: ci);
+  group('selectProgressMode', () {
+    test('picks the mode from the flag and the terminal', () {
+      ProgressMode mode(String flag,
+              {bool web = false,
+              bool terminal = true,
+              bool ansi = true,
+              String? term = 'xterm',
+              bool ci = false}) =>
+          selectProgressMode(flag,
+              web: web, terminal: terminal, ansi: ansi, term: term, ci: ci);
 
-    expect(mode('auto'), ProgressMode.rich);
-    expect(mode('auto', term: null), ProgressMode.rich);
-    expect(mode('auto', ansi: false), ProgressMode.line);
-    expect(mode('auto', term: 'dumb'), ProgressMode.line);
-    expect(mode('auto', terminal: false), ProgressMode.plain);
-    expect(mode('auto', ci: true), ProgressMode.plain);
-    expect(mode('auto', web: true), ProgressMode.off);
-    // Asked for by name, whatever the terminal.
-    expect(mode('rich', terminal: false), ProgressMode.rich);
-    expect(mode('line', web: true), ProgressMode.line);
-    expect(mode('plain'), ProgressMode.plain);
-    expect(mode('off'), ProgressMode.off);
-    expect(() => mode('loud'), throwsFormatException);
-    expect(progressModes, ['auto', 'rich', 'line', 'plain', 'off']);
+      expect(mode('auto'), ProgressMode.rich);
+      expect(mode('auto', term: null), ProgressMode.rich);
+      expect(mode('auto', ansi: false), ProgressMode.line);
+      expect(mode('auto', term: 'dumb'), ProgressMode.line);
+      expect(mode('auto', terminal: false), ProgressMode.plain);
+      expect(mode('auto', ci: true), ProgressMode.plain);
+      expect(mode('auto', web: true), ProgressMode.off);
+      // Asked for by name, whatever the terminal.
+      expect(mode('rich', terminal: false), ProgressMode.rich);
+      expect(mode('line', web: true), ProgressMode.line);
+      expect(mode('plain'), ProgressMode.plain);
+      expect(mode('off'), ProgressMode.off);
+      expect(() => mode('loud'), throwsFormatException);
+      expect(progressModes, ['auto', 'rich', 'line', 'plain', 'off']);
+    });
   });
 
-  test('formatElapsed and formatRemaining', () {
-    expect(formatElapsed(0), '0:00');
-    expect(formatElapsed(65.9e6), '1:05');
-    expect(formatElapsed(3725e6), '1:02:05');
-    expect(formatRemaining(0), 'about 1 s');
-    expect(formatRemaining(45e6), 'about 45 s');
-    expect(formatRemaining(21 * 60e6), 'about 21 min');
-    expect(formatElapsedShort(310000), '0.31 s');
+  group('time formats', () {
+    test('elapsed, remaining and short elapsed time', () {
+      expect(formatElapsed(0), '0:00');
+      expect(formatElapsed(65.9e6), '1:05');
+      expect(formatElapsed(3725e6), '1:02:05');
+      expect(formatRemaining(0), 'about 1 s');
+      expect(formatRemaining(45e6), 'about 45 s');
+      expect(formatRemaining(21 * 60e6), 'about 21 min');
+      expect(formatElapsedShort(310000), '0.31 s');
+    });
   });
 
   group('remainingMicros', () {
@@ -171,85 +175,92 @@ void main() {
     });
   });
 
-  test('BenchProgress and ProgressState round-trip through JSON', () {
-    final r = reporter(ProgressMode.off, StringBuffer());
-    measureCell(r);
-    final json = jsonDecode(jsonEncode(r.state.toJson(Statistic.median)))
-        as Map<String, Object?>;
-    final copy = ProgressState('', 1)..apply(json);
-    expect(copy.where, 'T / g / c');
-    expect(copy.round, 1);
-    expect(copy.rounds, 2);
-    expect(copy.perRound, 2);
-    expect(copy.reversed, isTrue);
-    expect(copy.cells, 2);
-    expect(copy.lastCell, 'T / g / c / b');
-    final a = copy.benches.first;
-    expect(a.name, 'a');
-    expect(a.phase, Phase.done);
-    expect(a.firstWarm, 3);
-    expect(a.bestWarm, 2.5);
-    expect(a.warmMicros, 310000);
-    expect(a.taken, 3);
-    expect(a.estimate(Statistic.median), 2);
-    // Nothing measured yet: no estimate.
-    final fresh = BenchProgress('x');
-    expect(fresh.estimate(Statistic.median), isNull);
-    expect(fresh.toJson(Statistic.median).containsKey('e'), isFalse);
+  group('JSON state', () {
+    test('BenchProgress and ProgressState round-trip through JSON', () {
+      final r = reporter(ProgressMode.off, StringBuffer());
+      measureCell(r);
+      final json = jsonDecode(jsonEncode(r.state.toJson(Statistic.median)))
+          as Map<String, Object?>;
+      final copy = ProgressState('', 1)..apply(json);
+      expect(copy.where, 'T / g / c');
+      expect(copy.round, 1);
+      expect(copy.rounds, 2);
+      expect(copy.perRound, 2);
+      expect(copy.reversed, isTrue);
+      expect(copy.cells, 2);
+      expect(copy.lastCell, 'T / g / c / b');
+      final a = copy.benches.first;
+      expect(a.name, 'a');
+      expect(a.phase, Phase.done);
+      expect(a.firstWarm, 3);
+      expect(a.bestWarm, 2.5);
+      expect(a.warmMicros, 310000);
+      expect(a.taken, 3);
+      expect(a.estimate(Statistic.median), 2);
+      // Nothing measured yet: no estimate.
+      final fresh = BenchProgress('x');
+      expect(fresh.estimate(Statistic.median), isNull);
+      expect(fresh.toJson(Statistic.median).containsKey('e'), isFalse);
+    });
   });
 
-  test('off writes nothing', () {
-    final out = StringBuffer();
-    final r = reporter(ProgressMode.off, out)..startProcess(1);
-    measureCell(r);
-    r
-      ..endProcess(2)
-      ..tick()
-      ..redraw()
-      ..finish();
-    expect(out.toString(), isEmpty);
+  group('off mode', () {
+    test('off writes nothing', () {
+      final out = StringBuffer();
+      final r = reporter(ProgressMode.off, out)..startProcess(1);
+      measureCell(r);
+      r
+        ..endProcess(2)
+        ..tick()
+        ..redraw()
+        ..finish();
+      expect(out.toString(), isEmpty);
+    });
   });
 
-  test('plain: a line per cell and per process, in ASCII', () {
-    final out = StringBuffer();
-    final r = reporter(ProgressMode.plain, out, processes: 2)..startProcess(1);
-    measureCell(r);
-    r
-      ..endProcess(2)
-      ..startProcess(2)
-      ..childLine('{"b":[],"r":0,"R":0,"q":0,"v":false,"n":1,'
-          '"d":"T / g / c / a"}');
-    r.finish();
-    final lines = out.toString().split('\n');
-    expect(lines[0], 'microbench: full · 2 processes');
-    expect(lines[1], startsWith('[1/2] 1 T / g / c / a  '));
-    expect(lines[1], endsWith(' elapsed'));
-    expect(lines[2], startsWith('[1/2] 2 T / g / c / b  '));
-    expect(lines[3], startsWith('[1/2] process done: 2 cells in '));
-    // Now the total and the time left are known.
-    expect(lines[4], startsWith('[2/2] 1/2 T / g / c / a  '));
-    expect(lines[4], endsWith(' left'));
-    expect(lines[5], startsWith('microbench: 2 cells x 2 processes in '));
-    expect(lines[6], isEmpty);
-    for (final line in lines.skip(1)) {
-      expect(line.codeUnits.every((c) => c >= 0x20 && c < 0x7F), isTrue,
-          reason: line);
-    }
+  group('plain mode', () {
+    test('plain: a line per cell and per process, in ASCII', () {
+      final out = StringBuffer();
+      final r = reporter(ProgressMode.plain, out, processes: 2)
+        ..startProcess(1);
+      measureCell(r);
+      r
+        ..endProcess(2)
+        ..startProcess(2)
+        ..childLine('{"b":[],"r":0,"R":0,"q":0,"v":false,"n":1,'
+            '"d":"T / g / c / a"}');
+      r.finish();
+      final lines = out.toString().split('\n');
+      expect(lines[0], 'microbench: full · 2 processes');
+      expect(lines[1], startsWith('[1/2] 1 T / g / c / a  '));
+      expect(lines[1], endsWith(' elapsed'));
+      expect(lines[2], startsWith('[1/2] 2 T / g / c / b  '));
+      expect(lines[3], startsWith('[1/2] process done: 2 cells in '));
+      // Now the total and the time left are known.
+      expect(lines[4], startsWith('[2/2] 1/2 T / g / c / a  '));
+      expect(lines[4], endsWith(' left'));
+      expect(lines[5], startsWith('microbench: 2 cells x 2 processes in '));
+      expect(lines[6], isEmpty);
+      for (final line in lines.skip(1)) {
+        expect(line.codeUnits.every((c) => c >= 0x20 && c < 0x7F), isTrue,
+            reason: line);
+      }
+    });
+
+    test('plain with one process has no prefix', () {
+      final out = StringBuffer();
+      final r = reporter(ProgressMode.plain, out)..startProcess(1);
+      measureCell(r);
+      r
+        ..endProcess(2)
+        ..finish();
+      expect(out.toString(), contains('\n1 T / g / c / a  '));
+      expect(out.toString(), isNot(contains('process done')));
+      expect(out.toString(), contains('\nmicrobench: 2 cells in '));
+    });
   });
 
-  test('plain with one process has no prefix', () {
-    final out = StringBuffer();
-    final r = reporter(ProgressMode.plain, out)..startProcess(1);
-    measureCell(r);
-    r
-      ..endProcess(2)
-      ..finish();
-    expect(out.toString(), contains('\n1 T / g / c / a  '));
-    expect(out.toString(), isNot(contains('process done')));
-    expect(out.toString(), contains('\nmicrobench: 2 cells in '));
-  });
-
-  group('rich', () {
+  group('rich mode', () {
     test('shows what every benchmark is doing', () {
       final out = StringBuffer();
       final r = reporter(ProgressMode.rich, out, processes: 3)..startProcess(1);
@@ -534,7 +545,7 @@ void main() {
     });
   });
 
-  group('line', () {
+  group('line mode', () {
     test('says what is going on, in ASCII', () {
       final out = StringBuffer();
       final r = reporter(ProgressMode.line, out, processes: 2)..startProcess(1);
@@ -563,7 +574,7 @@ void main() {
     });
   });
 
-  group('child', () {
+  group('child mode', () {
     test('sends its state as prefixed JSON lines', () {
       final out = StringBuffer();
       final r = reporter(ProgressMode.child, out)..startProcess(1);

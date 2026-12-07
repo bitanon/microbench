@@ -1,0 +1,144 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// The native platform layer (lib/src/platform/platform_io.dart): the
+// terminal, clocks, timers, the progress isolate, other processes and the
+// environment. Its web twin is covered in platform_web_test.dart.
+
+@TestOn('vm')
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:microbench/io.dart' hide group;
+import 'package:microbench/src/platform/platform_io.dart' as io;
+import 'package:microbench/src/progress.dart' show ProgressMode;
+import 'package:test/test.dart';
+
+import '../io_utils.dart';
+
+void main() {
+  group('environment', () {
+    test('the VM runs tests on the JIT', () {
+      expect(detectRuntime(), 'jit');
+    });
+
+    test('runtime, Dart version, OS, CPUs and time, in that order', () {
+      final env = currentEnvironment();
+      expect(env.keys, ['runtime', 'dart', 'os', 'cpus', 'time']);
+      expect(env['dart'], Platform.version.split(' ').first);
+      expect(env['os'], Platform.operatingSystem);
+      expect(env['cpus'], '${Platform.numberOfProcessors}');
+    });
+  });
+
+  group('progress platform', () {
+    test('the terminal off a console: not the web, some size', () {
+      final t = io.progressTerminal();
+      expect(t.web, isFalse);
+      expect(t.columns, greaterThan(0));
+      expect(t.lines, greaterThan(0));
+    });
+
+    test('not a child process; progress goes to standard error', () {
+      expect(io.isProgressChild(), isFalse);
+      expect(io.progressSink(), same(stderr));
+    });
+
+    test('the clock moves forward', () async {
+      final clock = io.progressClock();
+      final before = clock();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(clock(), greaterThan(before));
+    });
+
+    test('everyQuarterSecond ticks until stopped', () async {
+      var ticks = 0;
+      final stop = io.everyQuarterSecond(() => ticks++);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      stop();
+      final seen = ticks;
+      expect(seen, greaterThanOrEqualTo(1));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(ticks, seen);
+    });
+
+    test('progress drawn in another isolate starts and finishes', () async {
+      final p = await io.progressElsewhere(
+        mode: ProgressMode.line,
+        label: 'test',
+        processes: 1,
+        statistic: Statistic.median,
+        columns: 80,
+        lines: 24,
+        color: false,
+      );
+      expect(p.drawsElsewhere, isTrue);
+      p
+        ..startProcess(1)
+        ..cellsStarting('T', 'g', 'c', ['a'])
+        ..measuring(['a'])
+        ..opening(0);
+      // Hold this isolate, as a long synchronous run does; the other one
+      // keeps drawing meanwhile.
+      final watch = Stopwatch()..start();
+      while (watch.elapsedMilliseconds < 300) {}
+      await p.finish(summary: false);
+    });
+  });
+
+  group('other processes', () {
+    final dir = buildDirPerTest('processes_');
+
+    test('selfCommand runs this program again on the JIT', () {
+      final self = io.selfCommand();
+      expect(self.executable, Platform.resolvedExecutable);
+      expect(self.prefix, isNotEmpty);
+    });
+
+    test('runAgain starts a program and returns what it saved', () async {
+      final script = writeIn(dir(), 'saver.dart', '''
+import 'dart:convert';
+import 'dart:convert';
+import 'dart:io';
+
+void main(List<String> args) {
+  if (args.contains('fail')) {
+    stderr.write('failed on purpose');
+    exitCode = 4;
+    return;
+  }
+  if (Platform.environment['MICROBENCH_PROGRESS'] == '1') {
+    stderr.writeln('\\u0001microbench-progress {"n":1}');
+    stdout.writeln('ignored');
+  }
+  final env = jsonDecode(Platform.environment['MICROBENCH_ARGS']!) as List;
+  final save = args.firstWhere((a) => a.startsWith('--save='));
+  File(save.substring(7)).writeAsStringSync(jsonEncode([args, env]));
+}
+''');
+      final command =
+          (executable: Platform.resolvedExecutable, prefix: [script]);
+      final states = <String>[];
+      final text = await io.runAgain(['--quick', '--', 'own'],
+          command: command, onProgress: states.add);
+      expect(states, ['{"n":1}']);
+      // Without a listener, the program is not asked for its progress.
+      await io.runAgain(['--quick'], command: command);
+      final [args as List, env as List] = jsonDecode(text) as List;
+      // --save goes before --, after which the program's own arguments are.
+      expect(args, hasLength(4));
+      expect(args[0], '--quick');
+      expect(args[1], startsWith('--save='));
+      expect(args.sublist(2), ['--', 'own']);
+      expect(env, args);
+
+      expect(
+        () => io.runAgain(['fail'], command: command),
+        throwsA(isA<StateError>().having(
+            (e) => e.message, 'message', contains('failed on purpose'))),
+      );
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  });
+}

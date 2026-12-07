@@ -1,10 +1,59 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:convert';
+
 import 'package:microbench/microbench.dart' hide group;
 import 'package:test/test.dart';
 
 import 'utils.dart';
+
+/// 2 us per run over 1000 bytes (4 Gbps) with a confidence margin of
+/// [margin] us.
+Comparison withMargin(double margin) => Comparison(
+    columns: ['c'],
+    title: 'T',
+    baseline: null,
+    groups: [
+      ComparisonGroup('g', [
+        ComparisonRow('r', [
+          Measurement(
+            runtimeMicros: 2,
+            bestMicros: 2,
+            worstMicros: 2,
+            deviationMicros: 0,
+            runs: 1,
+            samples: 1,
+            size: 1000,
+            marginMicros: margin,
+          ),
+        ]),
+      ]),
+    ]);
+
+/// A and B from the same samples (10 us per run, not significantly
+/// different), so B is marked similar; C is clearly faster.
+Comparison similarRows() => Comparison(
+      title: 'T',
+      columns: ['x'],
+      alpha: 0.05,
+      groups: [
+        ComparisonGroup('g', [
+          ComparisonRow('A', [
+            sampled([10, 11, 12, 13, 14])
+          ]),
+          ComparisonRow('B', [
+            sampled([10, 11, 12, 13, 14])
+          ]),
+          ComparisonRow('C', [
+            sampled([1, 1.1, 1.2, 1.3, 1.4])
+          ]),
+        ]),
+      ],
+    );
+
+/// One row of 0.5 ns per run, which warns.
+Comparison warned() => oneColumn(null, {'fast': fixed(0.0005)});
 
 void main() {
   late Comparison table;
@@ -18,8 +67,7 @@ void main() {
     );
   });
 
-  Comparison retitled(String? title) => Comparison(
-        title: title,
+  Comparison untitled() => Comparison(
         columns: table.columns,
         groups: table.groups,
         groupHeader: table.groupHeader,
@@ -27,7 +75,7 @@ void main() {
       );
 
   group('HtmlTableRenderer', () {
-    test('full table', () {
+    test('the full table: heading, rowspans, bars, marks and ratios', () {
       expect(const HtmlTableRenderer().render(table), '''
 ### Speed
 
@@ -69,7 +117,7 @@ void main() {
 ''');
     });
 
-    test('no bars, no heading', () {
+    test('no bars and no heading, with a custom best mark', () {
       const r = HtmlTableRenderer(
         style: CellStyle(barWidth: 0, bestMark: '*'),
         headingLevel: 0,
@@ -81,10 +129,8 @@ void main() {
     });
 
     test('no heading without a title', () {
-      expect(
-        const HtmlTableRenderer().render(retitled(null)),
-        startsWith('<table>\n'),
-      );
+      expect(const HtmlTableRenderer().render(untitled()),
+          startsWith('<table>\n'));
     });
 
     test('escapes labels', () {
@@ -106,7 +152,7 @@ void main() {
   });
 
   group('MarkdownTableRenderer', () {
-    test('full table', () {
+    test('the full table: heading, bars, marks and ratios', () {
       expect(const MarkdownTableRenderer().render(table), '''
 ### Speed
 
@@ -143,10 +189,22 @@ void main() {
       expect(md, contains(r'| a\|b |'));
       expect(md, contains(r'| x y | p\|q |  |'));
     });
+
+    test('an infinite rate stays readable', () {
+      final t = Comparison(columns: [
+        'x'
+      ], groups: [
+        ComparisonGroup('g', [
+          ComparisonRow('instant', [fixed(0, size: 8)]),
+          ComparisonRow('slow', [fixed(1, size: 8)]),
+        ]),
+      ]);
+      expect(const MarkdownTableRenderer().render(t), contains('Infinity'));
+    });
   });
 
   group('TextTableRenderer', () {
-    test('full table', () {
+    test('the full table: one block per group, aligned', () {
       expect(
         const TextTableRenderer().render(table),
         'Speed\n'
@@ -163,10 +221,22 @@ void main() {
       );
     });
 
-    test('custom separator, no title', () {
-      final text =
-          const TextTableRenderer(separator: ' | ').render(retitled(null));
+    test('a custom separator and no title', () {
+      final text = const TextTableRenderer(separator: ' | ').render(untitled());
       expect(text, startsWith('Hash | small'));
+    });
+  });
+
+  group('JsonTableRenderer', () {
+    test('writes the table as one line of JSON, nothing per group', () {
+      final t = similarRows();
+      const r = JsonTableRenderer();
+      expect(r.header(t), '');
+      expect(r.group(t, t.groups.single), '');
+      final text = r.render(t);
+      expect(text, endsWith('}\n'));
+      expect(text.trim(), isNot(contains('\n')));
+      expect(jsonDecode(text), t.toJson());
     });
   });
 
@@ -178,13 +248,16 @@ void main() {
       isBaseline: false,
       ratio: 1.001,
     );
+
     test('a measured bar fills at least one block', () {
       expect(const CellStyle(barWidth: 4).bar(cell), '█░░░');
     });
-    test(
-        'a ratio that rounds to 1 keeps its arrow, or shows noise, never the best mark',
-        () {
+
+    test('a ratio that rounds to 1 keeps its arrow', () {
       expect(const CellStyle().marks(cell), '🔺1x');
+    });
+
+    test('a similar cell shows noise, never the best mark', () {
       final best = ComparisonCell(
         measurement: fixed(1),
         score: 1,
@@ -198,73 +271,66 @@ void main() {
     });
   });
 
-  group('confidence margins', () {
-    // 2 us per run over 1000 bytes is 4 Gbps; a margin of 0.03 us is 1.5%.
-    final table = Comparison(
-        columns: ['c'],
-        title: 'T',
-        baseline: null,
-        groups: [
-          ComparisonGroup('g', [
-            ComparisonRow('r', [
-              const Measurement(
-                runtimeMicros: 2,
-                bestMicros: 2,
-                worstMicros: 2,
-                deviationMicros: 0,
-                runs: 1,
-                samples: 1,
-                size: 1000,
-                marginMicros: 0.03,
-              ),
-            ]),
-          ]),
-        ]);
+  group('similar cells', () {
+    test('are marked in every format', () {
+      final t = similarRows();
+      // 10 us per run, from one process: no confidence margin.
+      expect(const MarkdownTableRenderer().render(t),
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 〰️ |'));
+      expect(const HtmlTableRenderer().render(t),
+          contains('800 Mbps &#12336;&#65039;'));
+      expect(
+          const TextTableRenderer().render(t), contains('800 Mbps (≈ same)'));
+    });
+  });
 
+  group('confidence margins', () {
     test('follow the time in every format', () {
-      expect(const MarkdownTableRenderer().render(table),
+      final t = withMargin(0.03); // 1.5%
+      expect(const MarkdownTableRenderer().render(t),
           contains('<br> **4 Gbps** ±1.5% 🌟 |'));
-      expect(const HtmlTableRenderer().render(table),
+      expect(const HtmlTableRenderer().render(t),
           contains('<small><b>4 Gbps</b> ±1.5% &#127775;</small>'));
-      expect(const TextTableRenderer().render(table),
+      expect(const TextTableRenderer().render(t),
           contains('  r  4 Gbps ±1.5% [best]'));
     });
 
     test('a margin that rounds to 0 shows as 0%', () {
-      final tiny = Comparison(
-          columns: ['c'],
-          baseline: null,
-          groups: [
-            ComparisonGroup('g', [
-              ComparisonRow('r', [
-                const Measurement(
-                  runtimeMicros: 2,
-                  bestMicros: 2,
-                  worstMicros: 2,
-                  deviationMicros: 0,
-                  runs: 1,
-                  samples: 1,
-                  size: 1000,
-                  marginMicros: 0.0005,
-                ),
-              ]),
-            ]),
-          ]);
-      expect(const TextTableRenderer().render(tiny),
+      expect(const TextTableRenderer().render(withMargin(0.0005)),
           contains('4 Gbps ±0% [best]'));
     });
 
-    test('can be turned off', () {
+    test('can be turned off in every format', () {
+      final t = withMargin(0.03);
       expect(
           const MarkdownTableRenderer(style: CellStyle(margins: false))
-              .render(table),
+              .render(t),
           isNot(contains('±')));
       expect(
-          const HtmlTableRenderer(style: CellStyle(margins: false))
-              .render(table),
+          const HtmlTableRenderer(style: CellStyle(margins: false)).render(t),
           isNot(contains('±')));
-      expect(const TextTableRenderer(margins: false).render(table),
+      expect(const TextTableRenderer(margins: false).render(t),
           isNot(contains('±')));
+    });
+  });
+
+  group('warnings in the footer', () {
+    test('listed by every format', () {
+      final t = warned();
+      final w = t.warnings.single;
+      expect(const HtmlTableRenderer().footer(t),
+          '</tbody>\n</table>\n\n> **Warning:** $w\n\n');
+      expect(
+          const MarkdownTableRenderer().footer(t), '\n> **Warning:** $w\n\n');
+      expect(const TextTableRenderer().footer(t), 'Warning: $w\n\n');
+    });
+
+    test('left out when told not to', () {
+      final t = warned();
+      expect(const HtmlTableRenderer(showWarnings: false).footer(t),
+          '</tbody>\n</table>\n\n');
+      expect(const MarkdownTableRenderer(showWarnings: false).footer(t), '\n');
+      expect(const TextTableRenderer(showWarnings: false).footer(t), '');
     });
   });
 }

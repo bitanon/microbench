@@ -1,6 +1,9 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+// Helpers shared by the tests. Web-safe: no `dart:io` here (see
+// `io_utils.dart` for the VM-only ones).
+
 import 'package:microbench/microbench.dart';
 
 /// Short timing, so measuring tests finish quickly: 6 samples of 1 ms
@@ -27,8 +30,17 @@ const single = BenchmarkOptions(
 /// Runs a benchmark makes with [single] options.
 const singleRuns = 4;
 
+/// One-run batches, no warmup, one sample in each of two rounds.
+const twoRounds = BenchmarkOptions(
+  warmup: Duration.zero,
+  batchTarget: Duration.zero,
+  samples: 2,
+  rounds: 2,
+  duration: Duration.zero,
+);
+
 /// A measurement of [runtimeMicros] per run over [size] bytes, with no
-/// spread.
+/// spread and no samples.
 Measurement fixed(double runtimeMicros, {int size = 1000}) => Measurement(
       runtimeMicros: runtimeMicros,
       bestMicros: runtimeMicros,
@@ -37,6 +49,23 @@ Measurement fixed(double runtimeMicros, {int size = 1000}) => Measurement(
       runs: 1,
       samples: 1,
       size: size,
+    );
+
+/// A measurement of [micros] summarized by the 10th percentile, so its
+/// time is (close to) its lowest sample.
+Measurement sampled(List<double> micros, {int size = 1000}) =>
+    Measurement.fromSamples(micros, size: size, statistic: Statistic.p10);
+
+/// A one-column table: group `g` with one row per entry of [rows].
+Comparison oneColumn(String? title, Map<String, Measurement?> rows) =>
+    Comparison(
+      title: title,
+      columns: ['x'],
+      groups: [
+        ComparisonGroup('g', [
+          for (final e in rows.entries) ComparisonRow(e.key, [e.value]),
+        ]),
+      ],
     );
 
 /// A benchmark that returns a preset measurement without running anything.
@@ -59,7 +88,8 @@ class FixedBenchmark extends Benchmark {
 }
 
 /// Hash: A [1us, 4us], B [2us, 1us], C [skipped, 2us]; Solo: X [1us, skipped].
-/// With 1000 bytes per run, 1us is 8 Gbps.
+/// With 1000 bytes per run, 1us is 8 Gbps. Each call of a group's factory is
+/// added to [calls] as `'<group> <column>'`.
 Map<String, List<Benchmark> Function(int)> sampleGroups([
   List<String>? calls,
 ]) {
@@ -79,4 +109,32 @@ Map<String, List<Benchmark> Function(int)> sampleGroups([
       ];
     },
   };
+}
+
+/// One group `g` with one row `r` of [micros] per run, for [runComparison].
+Map<String, List<Benchmark> Function(int)> oneRow(double micros) => {
+      'g': (_) => [FixedBenchmark('r', fixed(micros))],
+    };
+
+/// A renderer of one's own, to check that `--format` and `--out` can name
+/// it: a CSV header and nothing else.
+class CsvRenderer extends TableRenderer {
+  const CsvRenderer();
+
+  @override
+  String header(Comparison table) => 'group,row,column\n';
+
+  @override
+  String group(Comparison table, ComparisonGroup group) => '';
+
+  @override
+  String footer(Comparison table) => '';
+}
+
+/// Busy-waits [micros] microseconds and returns 1: longer than any clock
+/// tick, so no batch of such runs times as zero.
+int spin(int micros) {
+  final watch = Stopwatch()..start();
+  while (watch.elapsedMicroseconds < micros) {}
+  return 1;
 }

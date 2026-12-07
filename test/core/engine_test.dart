@@ -12,16 +12,7 @@ import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/observer.dart';
 import 'package:test/test.dart';
 
-import 'utils.dart';
-
-/// One-run batches, no warmup, one sample in each of two rounds.
-const twoRounds = BenchmarkOptions(
-  warmup: Duration.zero,
-  batchTarget: Duration.zero,
-  samples: 2,
-  rounds: 2,
-  duration: Duration.zero,
-);
+import '../utils.dart';
 
 class _Logged extends SyncBenchmark {
   _Logged(super.name, this.log,
@@ -36,7 +27,7 @@ class _Logged extends SyncBenchmark {
   @override
   Object? run() {
     if (runs++ == failOnRun) throw StateError('boom');
-    _spin(2); // longer than any clock tick, so no batch times as zero
+    spin(2); // longer than any clock tick, so no batch times as zero
     log.add(name);
     return result;
   }
@@ -60,7 +51,7 @@ class _AsyncLogged extends AsyncBenchmark {
   @override
   Future<Object?> run() async {
     if (fail) throw StateError('boom');
-    _spin(2);
+    spin(2);
     log.add(name);
     return 1;
   }
@@ -70,20 +61,6 @@ class _AsyncLogged extends AsyncBenchmark {
 
   @override
   Future<void> teardown() async => log.add('$name.teardown');
-}
-
-class _Plain extends SyncBenchmark {
-  const _Plain() : super('plain');
-
-  @override
-  Object? run() => null;
-}
-
-class _PlainAsync extends AsyncBenchmark {
-  const _PlainAsync() : super('plain');
-
-  @override
-  Future<Object?> run() async => null;
 }
 
 /// Writes every event to [events].
@@ -124,15 +101,8 @@ class _Recorder implements RunObserver {
   void cellDone(String row) => events.add('done $row');
 }
 
-/// Busy-waits [micros] microseconds and returns 1.
-int _spin(int micros) {
-  final watch = Stopwatch()..start();
-  while (watch.elapsedMicroseconds < micros) {}
-  return 1;
-}
-
 void main() {
-  group('phases', () {
+  group('measureAll phases', () {
     test('setup, first runs, warmup, then rounds in A B, B A order', () async {
       final log = <String>[];
       await measureAll([_Logged('A', log), _Logged('B', log)],
@@ -219,7 +189,7 @@ void main() {
     });
   });
 
-  group('samples', () {
+  group('sampling', () {
     test('exactly the requested samples, one run each', () {
       final m = SyncBenchmark.from('one', () => 1).measureSync(
           const BenchmarkOptions(
@@ -267,7 +237,7 @@ void main() {
     });
 
     test('a run slower than the duration gets one sample per round', () {
-      final m = SyncBenchmark.from('slow', () => _spin(3000)).measureSync(
+      final m = SyncBenchmark.from('slow', () => spin(3000)).measureSync(
           const BenchmarkOptions(
               warmup: Duration.zero,
               batchTarget: Duration(milliseconds: 1),
@@ -281,8 +251,8 @@ void main() {
     test('slow benchmarks do not multiply each other\'s rounds', () async {
       final watch = Stopwatch()..start();
       await measureAll([
-        SyncBenchmark.from('a', () => _spin(2000)),
-        SyncBenchmark.from('b', () => _spin(2000)),
+        SyncBenchmark.from('a', () => spin(2000)),
+        SyncBenchmark.from('b', () => spin(2000)),
       ],
           options: const BenchmarkOptions(
               warmup: Duration.zero,
@@ -311,7 +281,7 @@ void main() {
       // stop there and the samples would drift.
       var calls = 0;
       SyncBenchmark.from('speeds up', () {
-        if (++calls <= 4) _spin(2000);
+        if (++calls <= 4) spin(2000);
         return 1;
       }).measureSync(const BenchmarkOptions(
           warmup: Duration(microseconds: 1),
@@ -325,7 +295,7 @@ void main() {
       var calls = 0;
       SyncBenchmark.from('slow', () {
         calls++;
-        return _spin(5000);
+        return spin(5000);
       }).measureSync(const BenchmarkOptions(
           warmup: Duration(milliseconds: 1),
           batchTarget: Duration(milliseconds: 1),
@@ -393,7 +363,7 @@ void main() {
       final watch = Stopwatch()..start();
       SyncBenchmark.from('ever faster', () {
         if (cost > 200) cost -= 30;
-        return _spin(cost);
+        return spin(cost);
       }).measureSync(const BenchmarkOptions(
           warmup: Duration.zero,
           batchTarget: Duration(microseconds: 100),
@@ -403,7 +373,7 @@ void main() {
     });
   });
 
-  group('failures', () {
+  group('failures tear down', () {
     test('tear down every opened benchmark and keep the first failure',
         () async {
       for (final failRun in [true, false]) {
@@ -442,70 +412,6 @@ void main() {
           _AsyncLogged('a', log, fail: true).measure(single), throwsStateError);
       expect(down, 1);
       expect(log, ['a.setup', 'a.teardown']);
-    });
-  });
-
-  group('benchmark kinds', () {
-    test('sync and async classes with default hooks', () async {
-      expect(const _Plain().measureSync(single).samples, 1);
-      expect((await const _Plain().measure(single)).samples, 1);
-      expect((await const _PlainAsync().measure(single)).samples, 1);
-    });
-
-    test('from wraps closures and hooks', () async {
-      var runs = 0, setups = 0, teardowns = 0;
-      final s = SyncBenchmark.from('fn', () => _spin(2) + ++runs,
-          size: 3, setup: () => setups++, teardown: () => teardowns++);
-      expect(s.measureSync(single).size, 3);
-      expect([runs, setups, teardowns], [singleRuns, 1, 1]);
-
-      runs = setups = teardowns = 0;
-      final a = AsyncBenchmark.from('fn', () async => _spin(2) + ++runs,
-          size: 3,
-          setup: () async => setups++,
-          teardown: () async => teardowns++);
-      expect((await a.measure(single)).size, 3);
-      expect([runs, setups, teardowns], [singleRuns, 1, 1]);
-      expect(AsyncBenchmark.from('x', () async => 1).size, 0);
-    });
-
-    test('closures are measured as sync or async by their first result',
-        () async {
-      var syncRuns = 0, asyncRuns = 0;
-      final table = await compare(
-        'mixed',
-        {
-          'sync': () => _spin(2) + ++syncRuns,
-          'async': () async => _spin(2) + ++asyncRuns,
-        },
-        options: twoRounds,
-        out: StringBuffer(),
-      );
-      expect([syncRuns, asyncRuns], [5, 5]);
-      for (final row in table.groups.single.rows) {
-        expect(row.cells.single!.samples, 2);
-      }
-    });
-
-    test('a closure async only on its first run is measured as async',
-        () async {
-      var i = 0;
-      await compare(
-          'sometimes async', {'x': () => i++ == 0 ? Future.value(1) : _spin(2)},
-          options: twoRounds, out: StringBuffer());
-      expect(i, 5);
-    });
-
-    test('skipped and custom benchmarks', () async {
-      final custom = FixedBenchmark('custom', fixed(3));
-      final r = await measureAll(
-        [const SkippedBenchmark('s'), custom, SyncBenchmark.from('x', () => 1)],
-        options: single,
-      );
-      expect(r[0], isNull);
-      expect(r[1], same(custom.result));
-      expect(custom.lastOptions, same(single));
-      expect(r[2]!.samples, 1);
     });
   });
 }

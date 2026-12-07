@@ -1,0 +1,149 @@
+// Copyright (c) 2026, Sudipto Chandra
+// All rights reserved. Check LICENSE file for details.
+
+// The runner behind the `microbench` executable: what it plans for each
+// target, which files it finds, and how it runs them.
+
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:microbench/src/cli/runner.dart';
+import 'package:test/test.dart';
+
+import 'io_utils.dart';
+
+void main() {
+  final temp = tempDirPerTest();
+
+  group('planRun', () {
+    test('jit: dart run with the arguments', () {
+      expect(
+          planRun('b/x_benchmark.dart', 'jit', arguments: ['-q']).single,
+          isA<RunCommand>().having((s) => s.arguments, 'arguments',
+              ['run', 'b/x_benchmark.dart', '-q']));
+    });
+
+    test('aot: compile to an executable in the output folder, then run it', () {
+      final aot =
+          planRun(r'b\x.dart', 'aot', outputDir: 'o').cast<RunCommand>();
+      expect(aot[0].executable, Platform.resolvedExecutable);
+      expect(aot[0].arguments.last, Platform.isWindows ? 'o/x.exe' : 'o/x');
+      expect(aot[1].arguments, isEmpty);
+    });
+
+    test('js: a runner with `self`, dart2js with the args define, node', () {
+      final [runner as WriteFile, compile as RunCommand, node] =
+          planRun('x.dart', 'js', arguments: ['a b']);
+      expect(runner.path, 'build/microbench/x.run.cjs');
+      // dart2js output needs the browser's `self` for its timers.
+      expect(runner.content, startsWith('globalThis.self = globalThis;'));
+      expect(runner.content, contains("require('./x.js')"));
+      expect(compile.arguments, contains('-Dmicrobench.args=["a b"]'));
+      expect(node.toString(), 'node build/microbench/x.run.cjs');
+    });
+
+    test('wasm: a module runner, dart2wasm, node', () {
+      final [runner as WriteFile, compile as RunCommand, node] =
+          planRun('x.dart', 'wasm');
+      expect(runner.path, 'build/microbench/x.run.mjs');
+      expect(runner.content, contains("'x.wasm'"));
+      expect(runner.toString(), 'write build/microbench/x.run.mjs');
+      expect(compile.arguments, contains('wasm'));
+      expect((node as RunCommand).arguments, ['build/microbench/x.run.mjs']);
+    });
+
+    test('rejects an unknown target', () {
+      expect(() => planRun('x.dart', 'native'), throwsArgumentError);
+    });
+  });
+
+  group('findBenchmarks', () {
+    test('*_benchmark.dart in folders, recursively, and named files', () {
+      final a = writeIn(temp(), 'b/a_benchmark.dart', '');
+      final c = writeIn(temp(), 'b/sub/c_benchmark.dart', '');
+      writeIn(temp(), 'b/helper.dart', '');
+      final file = writeIn(temp(), 'other.dart', '');
+      expect(findBenchmarks([pathIn(temp(), 'b'), file]), [a, c, file]);
+    });
+
+    test('rejects a missing path', () {
+      expect(() => findBenchmarks([pathIn(temp(), 'missing')]),
+          throwsA(isA<FileSystemException>()));
+    });
+  });
+
+  group('runBenchmarks', () {
+    test('runs each program in order and reports failures', () async {
+      writeIn(temp(), 'b/ok_benchmark.dart', okScript);
+      writeIn(temp(), 'b/env_benchmark.dart', '''
+import 'dart:io';
+void main() {
+  exitCode = Platform.environment['MICROBENCH_ARGS'] == '["--","x"]' ? 0 : 7;
+}
+''');
+      writeIn(temp(), 'b/fail_benchmark.dart',
+          'import "dart:io";\nvoid main() { exitCode = 3; }\n');
+      final lines = <String>[];
+      final code = await runBenchmarks(
+        [pathIn(temp(), 'b')],
+        targets: ['jit'],
+        arguments: ['--', 'x'],
+        outputDir: pathIn(temp(), 'out'),
+        log: lines.add,
+      );
+      expect(code, 1);
+      expect(lines, hasLength(4));
+      expect(lines[0], contains('env_benchmark.dart (jit)'));
+      expect(lines[1], contains('fail_benchmark.dart (jit)'));
+      expect(lines[2], startsWith('Failed with exit code 3: '));
+      expect(lines[3], contains('ok_benchmark.dart (jit)'));
+    });
+
+    test('reports a process that fails to start, for each program', () async {
+      final first = writeIn(temp(), 'first.dart', 'void main() {}');
+      final second = writeIn(temp(), 'second.dart', 'void main() {}');
+      final lines = <String>[];
+      // Past the OS command-line limit, without depending on installed tools.
+      final code = await runBenchmarks([first, second],
+          targets: ['jit'],
+          arguments: ['x' * (4 << 20)],
+          outputDir: pathIn(temp(), 'out'),
+          log: lines.add);
+      expect(code, 1);
+      expect(lines.where((s) => s.startsWith('Failed to start')), hasLength(2));
+    });
+
+    test('a missing node still runs the next target', () async {
+      final script = writeIn(
+          temp(), 'portable.dart', "void main() => print('ran portable');");
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'bin/microbench.dart',
+        '--target=js,jit',
+        '--out-dir=${pathIn(temp(), 'out')}',
+        script,
+      ], environment: {
+        'PATH': temp().path
+      });
+      expect(result.exitCode, 1);
+      expect(result.stdout, contains('Failed to start node'));
+      expect(result.stdout, contains('ran portable'));
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('writes the wasm runner first', () async {
+      final script = writeIn(temp(), 'ok_benchmark.dart', okScript);
+      // Compiling needs Dart 3.3 and running Node.js 22; only the runner
+      // file, written first, is checked.
+      await runBenchmarks(
+        [script],
+        targets: ['wasm'],
+        arguments: ['x'],
+        outputDir: pathIn(temp(), 'out'),
+        log: (_) {},
+      );
+      expect(File(pathIn(temp(), 'out/ok_benchmark.run.mjs')).existsSync(),
+          isTrue);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+}

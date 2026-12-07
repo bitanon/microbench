@@ -1,10 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'dart:async';
-
 import 'package:microbench/microbench.dart' hide group;
-import 'package:microbench/src/pool.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -12,7 +9,7 @@ import 'utils.dart';
 Measurement _m(List<double> samples) => Measurement.fromSamples(samples);
 
 /// A table titled [title] with group `g` and rows `a` (in both columns) and
-/// `b` (skipped in the second).
+/// `b` (skipped in the second), all samples offset by [base].
 Comparison _table(String? title, double base) => Comparison(
       title: title,
       columns: ['x', 'y'],
@@ -37,12 +34,11 @@ Comparison _table(String? title, double base) => Comparison(
 void main() {
   group('poolComparisons', () {
     test('pools every cell with the same place in the other runs', () {
-      final pooled = poolComparisons([
+      final t = poolComparisons([
         [_table('T', 1)],
         [_table('T', 10)],
         [_table('T', 20)],
-      ]);
-      final t = pooled.single;
+      ]).single;
       expect(t.title, 'T');
       expect(t.columns, ['x', 'y']);
       expect(t.baseline, 1);
@@ -86,23 +82,18 @@ void main() {
       expect(pooled.groups.single.rows[0].cells[0]!.sampleMicros, [1, 2]);
     });
 
-    test('one run or none', () {
+    test('no runs give no tables; one run is kept as it is', () {
       expect(poolComparisons([]), isEmpty);
       final alone = poolComparisons([
         [_table('T', 1)]
       ]).single;
       expect(alone.groups.single.rows[0].cells[0]!.sampleMicros, [1, 2]);
     });
+  });
 
-    test('needs samples to pool', () {
-      final bare = Comparison(
-          columns: ['x'],
-          title: 'T',
-          groups: [
-            ComparisonGroup('g', [
-              ComparisonRow('a', [fixed(1)]),
-            ]),
-          ]);
+  group('poolComparisons rejection', () {
+    test('cells without samples cannot be pooled', () {
+      final bare = oneColumn('T', {'a': fixed(1)});
       expect(
           () => poolComparisons([
                 [bare],
@@ -111,69 +102,4 @@ void main() {
           throwsArgumentError);
     });
   });
-
-  test('runComparison pools with the runs in its zone', () async {
-    final other = Comparison(
-        columns: ['c'],
-        title: 'T',
-        groups: [
-          ComparisonGroup('g', [
-            ComparisonRow('r', [
-              _m([100, 200])
-            ]),
-          ]),
-        ]);
-    final seen = <Measurement?>[];
-    final table = await runZoned(
-      () => runComparison(
-        title: 'T',
-        columns: ['c'],
-        groups: {
-          'g': (_) => [
-                FixedBenchmark('r', _m([1, 2]))
-              ],
-          'h': (_) => [
-                FixedBenchmark('r', _m([3]))
-              ],
-        },
-        onMeasure: (_, __, ___, m) => seen.add(m),
-      ),
-      zoneValues: {
-        pooledRunsZoneKey: PooledRuns([
-          [other]
-        ]),
-      },
-    );
-    final g = table.groups[0].rows.single.cells.single!;
-    expect(g.sampleMicros, [1, 2, 100, 200]);
-    expect(seen.first, same(g));
-    // Nothing to pool with: measured alone.
-    expect(table.groups[1].rows.single.cells.single!.sampleMicros, [3]);
-  });
-
-  test('on the web, --processes measures in one process', () async {
-    final printed = <String>[];
-    var ran = 0;
-    await runZoned(
-      () => runMain(['--processes=2'], () => ran++),
-      zoneSpecification: ZoneSpecification(
-        print: (_, __, ___, line) => printed.add(line),
-      ),
-    );
-    expect(ran, 1);
-    expect(
-        printed,
-        contains(
-            '--processes needs a native runtime; measuring in one process.'));
-    // The --full default of 3 is silent.
-    printed.clear();
-    await runZoned(
-      () => runMain(['--full'], () => ran++),
-      zoneSpecification: ZoneSpecification(
-        print: (_, __, ___, line) => printed.add(line),
-      ),
-    );
-    expect(ran, 2);
-    expect(printed, isEmpty);
-  }, testOn: '!vm');
 }
