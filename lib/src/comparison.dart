@@ -85,7 +85,8 @@ final class Comparison {
   final int? baseline;
 
   /// The significance level: a difference from the baseline with a p-value
-  /// at or above it is shown as not significant. `null` disables the test.
+  /// at or above it sets [ComparisonCell.isSimilar], which the built-in
+  /// renderers do not show. `null` disables the test.
   final double? alpha;
 
   /// Where the table was measured (see [currentEnvironment]).
@@ -321,7 +322,8 @@ final class ComparisonCell {
   final double? pValue;
 
   /// Whether the difference from the baseline is not significant, so the
-  /// [ratio] is likely noise.
+  /// [ratio] is likely noise. The built-in renderers show the [ratio]
+  /// regardless; a custom one can use this.
   final bool isSimilar;
 
   /// Whether this cell was skipped.

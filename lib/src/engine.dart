@@ -334,6 +334,20 @@ class _Session {
     }
   }
 
+  /// About how long [rounds] rounds of up to [perRound] batches, each
+  /// stopping once [budget] is spent, will take once warmed up: batches of
+  /// the size and per-run time warmup settled on, plus the batch discarded
+  /// first. 0 when warmup timed nothing.
+  double plannedMicros(int rounds, int perRound, double budget) {
+    final batch = _batch * _best;
+    if (!batch.isFinite || batch <= 0) return 0;
+    final byBudget = (budget / batch).ceil();
+    final perRoundBatches = perRound < byBudget ? perRound : byBudget;
+    return (rounds * (perRoundBatches < 1 ? 1 : perRoundBatches) +
+            (_discard ? 1 : 0)) *
+        batch;
+  }
+
   /// Starts a round that records up to [batches] samples, and stops early
   /// once [micros] have been spent and at least one sample is recorded.
   void startRound(int batches, double micros) {
@@ -465,6 +479,7 @@ Future<List<Measurement?>> measureAll(
   bool verify = false,
   bool Function(Object? a, Object? b) equals = deepEquals,
 }) async {
+  if (Zone.current[cellCountZoneKey] != null) throw const CountingStopped();
   final observer = currentRunObserver();
   observer?.measuring([for (final b in benchmarks) b.name]);
   final sessions = [
@@ -497,6 +512,13 @@ Future<List<Measurement?>> measureAll(
       }
     }
     final (:rounds, :perRound, :budget) = _schedule(options);
+    if (observer != null) {
+      var planned = 0.0;
+      for (final s in open) {
+        planned += s.plannedMicros(rounds, perRound, budget);
+      }
+      observer.planned(planned);
+    }
     for (var r = 0; r < rounds; r++) {
       observer?.round(r, rounds, perRound, r.isOdd);
       for (final s in r.isEven ? open : open.reversed) {
@@ -558,6 +580,7 @@ Measurement measureSyncBenchmark(
     _padSyncSites(s._watch);
     s.driveSync();
     final (:rounds, :perRound, :budget) = _schedule(options);
+    observer?.planned(s.plannedMicros(rounds, perRound, budget));
     for (var r = 0; r < rounds; r++) {
       observer?.round(r, rounds, perRound, false);
       s.startRound(perRound, budget);

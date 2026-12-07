@@ -104,8 +104,9 @@ final class CellStyle {
   /// Precedes the ratio of a cell slower than the baseline.
   final String slowerMark;
 
-  /// Replaces the ratio of a cell whose difference from the baseline is not
-  /// significant.
+  /// No longer shown: every cell shows its ratio to the baseline, and none
+  /// when it is 1 to two decimals.
+  @Deprecated('No longer shown; cells always show their ratio')
   final String similarMark;
 
   /// Whether non-baseline cells show their ratio to the baseline.
@@ -124,17 +125,17 @@ final class CellStyle {
     return barFilled * filled + barEmpty * (barWidth - filled);
   }
 
-  /// The ratio to the baseline after its mark, such as `🔻2.5x`, or only
-  /// [similarMark] when the difference is not significant; otherwise
-  /// [bestMark] for the best cell; otherwise empty. So with a baseline and
-  /// [ratios], only the baseline cell can get [bestMark].
+  /// The ratio to the baseline after its mark, such as `🔻2.5x`, or empty
+  /// when it is 1 to two decimals; otherwise [bestMark] for the best cell;
+  /// otherwise empty. So with a baseline and [ratios], only the baseline
+  /// cell can get [bestMark].
   String marks(ComparisonCell cell) {
     final ratio = cell.ratio;
     if (ratios && ratio != null && ratio > 0) {
-      if (cell.isSimilar) return similarMark;
       final faster = ratio >= 1;
-      final mark = faster ? fasterMark : slowerMark;
-      return '$mark${formatDecimal(faster ? ratio : 1 / ratio)}x';
+      final text = formatDecimal(faster ? ratio : 1 / ratio);
+      if (text == '1') return '';
+      return '${faster ? fasterMark : slowerMark}${text}x';
     }
     return cell.isBest ? bestMark : '';
   }
@@ -336,9 +337,7 @@ class TextTableRenderer extends TableRenderer {
     if (margins) text += _margin(m);
     if (cell.isBest) text += ' [best]';
     final ratio = cell.ratio;
-    if (ratio != null) {
-      text += cell.isSimilar ? ' (≈ same)' : ratioText(ratio, 1, ' (', ')');
-    }
+    if (ratio != null) text += ratioText(ratio, 1, ' (', ')');
     return text;
   }
 

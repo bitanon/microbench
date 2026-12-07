@@ -152,7 +152,8 @@ Future<void> main(List<String> args) async {
       expect(result.exitCode, 0, reason: '${result.stderr}');
       // Standard error is not a terminal: plain progress lines.
       expect(result.stderr, contains('microbench: quick, 2 processes'));
-      expect(result.stderr, contains('[1/2] 1 Benchmarks / Rate / kept'));
+      // Counted before the first process, the total shows from the start.
+      expect(result.stderr, contains('[1/2] 1/1 Benchmarks / Rate / kept'));
       expect(result.stderr, contains('[1/2] process done: 1 cells in'));
       expect(result.stderr, contains('[2/2] 1/1 Benchmarks / Rate / kept'));
       expect(result.stderr, contains('microbench: 1 cells x 2 processes in'));
@@ -227,12 +228,13 @@ Future<void> main(List<String> args) async {
     });
 
     test('a failing process stops before measuring, exit code 1', () async {
-      var ran = false;
+      var runs = 0;
       await quiet(() => runZoned(
-            () => runMain(['--processes=2'], () => ran = true),
+            () => runMain(['--processes=2'], () => runs++),
             zoneValues: {runAgainZoneKey: failingProcess},
           ));
-      expect(ran, isFalse);
+      // Only to count its cells, before the other process.
+      expect(runs, 1);
       expect(exitCode, 1);
     });
 
@@ -380,8 +382,72 @@ Future<void> main(List<String> args) async {
             zoneValues: {progressZoneKey: platform(progress)},
           ));
       final text = progress.toString();
-      expect(text, contains('\rcell 1 g / x'));
+      // Counted first, the total shows before the cell is measured.
+      expect(text, startsWith('cell 1/1 '));
+      expect(text, contains('\rcell 1/1 g / x'));
       expect(text, isNot(contains('\x1b')));
+    });
+
+    group('counting cells first', () {
+      /// The line progress of `runMain` with [args] and [body], whose
+      /// prints go to [onPrint].
+      Future<String> lineProgress(
+        List<String> args,
+        FutureOr<void> Function() body, [
+        void Function(String line)? onPrint,
+      ]) async {
+        final progress = StringBuffer();
+        await quiet(() => runZoned(
+              () => BenchmarkSettings(out: StringBuffer())
+                  .apply(() => runMain(['--progress=line', ...args], body)),
+              zoneValues: {progressZoneKey: platform(progress)},
+              zoneSpecification: ZoneSpecification(
+                  print: (_, __, ___, line) => onPrint?.call(line)),
+            ));
+        return progress.toString();
+      }
+
+      test('counts rows the filter keeps, times columns, and prints nothing',
+          () async {
+        final printed = <String>[];
+        final text = await lineProgress(['--filter=keep'], () async {
+          print('heading');
+          await runComparison(columns: [
+            'x',
+            'y'
+          ], groups: {
+            'g': (_) => [
+                  FixedBenchmark('keep', fixed(1)),
+                  FixedBenchmark('drop', fixed(1)),
+                ],
+          });
+        }, printed.add);
+        expect(text, startsWith('cell 1/2 '));
+        // Printed by the measuring pass only.
+        expect(printed, ['heading']);
+      });
+
+      test('a body that measures on its own leaves the total unknown',
+          () async {
+        final text = await lineProgress([], () async {
+          await measureAll([ClosureBenchmark('m', () => 1)], options: single);
+          await runComparison(columns: ['x'], groups: oneRow(1));
+        });
+        // Known only once the process ends.
+        expect(text, startsWith('cell 1  '));
+        expect(text, contains('\rcell 1 g / x'));
+      });
+
+      test('a body that throws while counting leaves the total unknown',
+          () async {
+        var calls = 0;
+        final text = await lineProgress([], () async {
+          if (calls++ == 0) throw StateError('only while counting');
+          await runComparison(columns: ['x'], groups: oneRow(1));
+        });
+        expect(calls, 2);
+        expect(text, contains('\rcell 1 g / x'));
+      });
     });
 
     for (final (flag, expected) in [

@@ -96,9 +96,16 @@ Each benchmark shows its samples so far, its time per run, how much its
 samples vary (`±`: half their middle 50%, relative to their median;
 yellow above 2%) and how it compares with the cell's first benchmark so
 far. That `±` tells a noisy run early; it is not the table's margin,
-which needs every process. The time left, and when the run should end,
-are known once the first process has finished, since only then is the
-number of cells known. On a terminal, the display is drawn
+which needs every process. Before measuring, `runMain` runs the program
+once without measuring, to count its cells, so the cell count and the bar
+show from the start; code outside the benchmarks runs twice, and its
+prints are dropped the first time. A program that throws then, or that
+measures with `measure` or `measureAll` itself, gets its count when the
+first process ends. With the count, the time left and when the run should
+end show as soon as the first benchmarks have warmed up: their batches
+then tell how long their samples will take. Until the first process ends,
+the cells after them go at the pace of the cells done so far; after it,
+following how long each cell took in it. On a terminal, the display is drawn
 by a separate isolate, so its clock keeps moving even while one call of a
 synchronous benchmark takes many seconds. `--progress=MODE` picks how
 progress shows:

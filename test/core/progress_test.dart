@@ -97,8 +97,64 @@ void main() {
   });
 
   group('remainingMicros', () {
-    test('is unknown until a process has finished', () {
+    test('is unknown without the number of cells', () {
       expect(remainingMicros(ProgressState('', 3)..cells = 5, 1e6), isNull);
+    });
+
+    test('in the first process, unknown until its first cell is done', () {
+      final state = ProgressState('', 3)..totalCells = 10;
+      expect(remainingMicros(state, 5e6), isNull);
+    });
+
+    test('in the first process, from the plan once warmed up', () {
+      // 10 cells, measured 2 at a time; the first 2 planned to end at 20 s.
+      final state = ProgressState('', 2)
+        ..totalCells = 10
+        ..benches = [BenchProgress('a'), BenchProgress('b')]
+        ..planEnd = 20e6;
+      // 15 s in: 5 s left of these, then 8 cells at 10 s each, then one
+      // process as long as this one.
+      expect(remainingMicros(state, 15e6), 85e6 + (15e6 + 85e6));
+      // Past the plan: only the cells after these.
+      expect(remainingMicros(state, 25e6), 80e6 + (25e6 + 80e6));
+      // With cells done, the cells after these go at their pace.
+      state
+        ..cells = 2
+        ..cellEnd = 30e6
+        ..planEnd = 40e6;
+      expect(remainingMicros(state, 35e6), (5e6 + 6 * 15e6) * 2 + 35e6);
+      // Measured together, done one after another: the first done says
+      // nothing of the second, measured already.
+      state
+        ..cells = 3
+        ..benchesDone = 1
+        ..cellEnd = 40e6;
+      expect(remainingMicros(state, 40e6), 6 * (40e6 / 3) * 2 + 40e6);
+    });
+
+    test('in the first process, the cells left at its pace so far', () {
+      // 10 cells; 4 done in 40 s, the last at 40 s.
+      final state = ProgressState('', 3)
+        ..totalCells = 10
+        ..cells = 4
+        ..cellEnd = 40e6;
+      // 6 cells at 10 s, then 2 processes of 100 s.
+      expect(remainingMicros(state, 40e6), 60e6 + 200e6);
+      // 5 s into the fifth cell: it counts down, the whole run stays.
+      expect(remainingMicros(state, 45e6), 55e6 + 200e6);
+      // Overrun, it still counts the cells after this one.
+      expect(remainingMicros(state, 70e6), 50e6 + 2 * 120e6);
+      // One process: nothing after it.
+      final one = ProgressState('', 1)
+        ..totalCells = 2
+        ..cells = 1
+        ..cellEnd = 3e6;
+      expect(remainingMicros(one, 3e6), 3e6);
+      // Every cell done: only the later processes.
+      state
+        ..cells = 10
+        ..cellEnd = 100e6;
+      expect(remainingMicros(state, 100e6), 200e6);
     });
 
     test('the cells left at this pace, then the processes left', () {
@@ -173,6 +229,52 @@ void main() {
       expect(r.state.cellEnd, end);
       expect(ends, hasLength(2));
     });
+
+    test('a plan holds until the next measuring, and reaches the parent', () {
+      var now = 0;
+      final r = ProgressReporter(
+        mode: ProgressMode.child,
+        out: StringBuffer(),
+        state: ProgressState('', 1),
+        statistic: Statistic.median,
+        clock: () => now,
+      )..startProcess(1);
+      r.measuring(['a']);
+      now = 4000000;
+      r.planned(6e6);
+      expect(r.state.planEnd, 10e6);
+      // Read by the parent 3 s into its own process: 6 s from then.
+      final json = jsonEncode(r.state.toJson(Statistic.median, 4e6));
+      final parent = ProgressState('', 1)
+        ..apply(jsonDecode(json) as Map<String, Object?>, 3e6);
+      expect(parent.planEnd, 9e6);
+      r.cellDone('a');
+      expect(r.state.planEnd, 10e6);
+      expect(r.state.pending, 0);
+      final done = jsonEncode(r.state.toJson(Statistic.median, 4e6));
+      parent.apply(jsonDecode(done) as Map<String, Object?>, 3e6);
+      expect(parent.benchesDone, 1);
+      r.measuring(['b', 'c']);
+      expect(r.state.planEnd, isNull);
+      expect(r.state.pending, 2);
+    });
+
+    test(
+        'a count before the first process gives the total, which the '
+        'first process corrects', () {
+      final r = reporter(ProgressMode.off, StringBuffer(), processes: 3)
+        ..plannedCells(5);
+      expect(r.state.totalCells, 5);
+      r
+        ..startProcess(1)
+        ..endProcess(4);
+      expect(r.state.totalCells, 4);
+      // A later process does not change it.
+      r
+        ..startProcess(2)
+        ..endProcess(3);
+      expect(r.state.totalCells, 4);
+    });
   });
 
   group('JSON state', () {
@@ -245,6 +347,18 @@ void main() {
         expect(line.codeUnits.every((c) => c >= 0x20 && c < 0x7F), isTrue,
             reason: line);
       }
+    });
+
+    test('plain: with the cells counted, the time left from the first cell',
+        () {
+      final out = StringBuffer();
+      final r = reporter(ProgressMode.plain, out, processes: 2)
+        ..plannedCells(2)
+        ..startProcess(1);
+      measureCell(r);
+      final lines = out.toString().split('\n');
+      expect(lines[1], startsWith('[1/2] 1/2 T / g / c / a  '));
+      expect(lines[1], endsWith(' left'));
     });
 
     test('plain with one process has no prefix', () {
@@ -336,7 +450,7 @@ void main() {
           ..sample(0, 2)
           ..sample(1, 1)
           ..sample(2, i.isEven ? 3.9 : 4.1)
-          ..sample(3, 2.01);
+          ..sample(3, 2.001);
       }
       return r;
     }
@@ -356,8 +470,8 @@ void main() {
           text,
           contains(
               '   ○ c  ██████████      8/8  4 us/run     ±2.4%  2× slower'));
-      expect(text,
-          contains('   ● d  ██████████      8/8  2.01 us/run  ±0%    ≈ same'));
+      // Equal to two decimals: no ratio at all.
+      expect(text, contains('   ● d  ██████████      8/8  2 us/run     ±0%'));
       final colored = panel.join('\n');
       // Yellow when the samples vary by more than 2%; the ratio colored by
       // which way it goes.
@@ -365,7 +479,7 @@ void main() {
       expect(colored, contains('\x1b[90m±0%\x1b[0m'));
       expect(colored, contains('\x1b[32m2× faster\x1b[0m'));
       expect(colored, contains('\x1b[31m2× slower\x1b[0m'));
-      expect(colored, contains('\x1b[90m≈ same\x1b[0m'));
+      expect(colored, isNot(contains('≈')));
     });
 
     test('on a narrow terminal, the ratio goes first, then the spread', () {
@@ -509,12 +623,14 @@ void main() {
       expect(p.drawsElsewhere, isTrue);
       void tell(Progress r) {
         r
+          ..plannedCells(1)
           ..startProcess(1)
           ..cellsStarting('T', 'g', 'c', ['a'])
           ..measuring(['a'])
           ..opening(0)
           ..warming(0, 2, 1)
           ..warmed(0, 5)
+          ..planned(7)
           ..round(0, 1, 1, false)
           ..sample(0, 1)
           ..finished(0)

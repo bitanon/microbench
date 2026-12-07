@@ -269,15 +269,17 @@ up to 30% with it.
 
 ## Deciding whether a difference is real
 
-Two benchmarks rarely measure exactly the same. To tell a real difference
-from noise, microbench compares the two sets of samples with a
+Two benchmarks rarely measure exactly the same. A table always shows the
+ratio to the baseline, and nothing only when it is 1 to two decimals; the
+95% margins tell how much of a small ratio may be noise. To tell a real
+difference from noise, microbench compares the two sets of samples with a
 **Mann-Whitney U test**, which assumes nothing about their distribution.
-When the test cannot rule out chance at the 5% level (`alpha`), the cell
-shows `≈ same` instead of a ratio.
+Its result is in `ComparisonCell.isSimilar` (at the 5% level, `alpha`),
+for reports of your own.
 
-A regression check (`--baseline` or `diff`) uses the same test, and
-reports a change only when it is both significant and larger than the
-threshold (5% by default). Small but real changes are not regressions,
+A regression check (`--baseline` or `diff`) uses the test, and reports a
+change only when it is both significant and larger than the threshold (5%
+by default). Small but real changes are not regressions,
 and large but noisy ones are not either.
 
 Saved runs record the runtime, Dart version, operating system and

@@ -311,6 +311,34 @@ int _cellCount(List<Comparison> tables) => [
         for (final g in t.groups) g.rows.length * t.columns.length,
     ].fold(0, (a, b) => a + b);
 
+/// The cells that [body] and the benchmarks it declares would measure with
+/// [filter], counted without measuring them: [body] runs with its tables and
+/// prints discarded, and every builder for column 0 is called once. `null`
+/// when [body] throws or measures something itself (see [CountingStopped]).
+Future<int?> _countCells(
+  FutureOr<void> Function() body,
+  RegExp? filter,
+) async {
+  var cells = 0;
+  final settings = BenchmarkSettings(filter: filter, out: StringBuffer());
+  try {
+    await runZoned(
+      () => countingDeclared(() => settings.apply(() async {
+            await body();
+            await runDeclared();
+          })),
+      zoneValues: {
+        runMainZoneKey: true,
+        cellCountZoneKey: (int n) => cells += n,
+      },
+      zoneSpecification: ZoneSpecification(print: (_, __, ___, ____) {}),
+    );
+  } on Object {
+    return null;
+  }
+  return cells;
+}
+
 /// The display `--progress` asks for, or `null` for none. A rich or line
 /// display on a real terminal is drawn by another isolate, whose clock
 /// keeps moving while a synchronous benchmark holds this one.
@@ -516,6 +544,12 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     console.write('Invalid option: ${e.message}: ${e.source}\n\n$_usage');
     platform.setExitCode(64);
     return;
+  }
+  // Counted first, the cells give progress a total from the first process
+  // on. A process of another's `--processes` has its parent show progress.
+  if (progress != null && !values.containsKey('--process-share')) {
+    final cells = await _countCells(body, parsed.filter ?? outer.filter);
+    if (cells != null) progress.plannedCells(cells);
   }
   PooledRuns? pooled;
   try {

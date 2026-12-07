@@ -8,7 +8,6 @@ import 'format.dart';
 import 'measurement.dart';
 import 'metric.dart';
 import 'options.dart';
-import 'stats.dart';
 
 /// A named piece of code to measure.
 ///
@@ -55,8 +54,8 @@ abstract class Benchmark {
   /// prints one line per benchmark comparing it with this one.
   ///
   /// The best result is marked `[best]`. Each of [others] shows how many
-  /// times faster or slower it is than this benchmark, or `≈ same` when the
-  /// difference is not significant.
+  /// times faster or slower it is than this benchmark, and nothing when the
+  /// two are equal to two decimals.
   ///
   /// Parameters:
   /// - [others]: the benchmarks to compare with this one.
@@ -64,8 +63,7 @@ abstract class Benchmark {
   /// - [metric]: what to compare: throughput when [size] is set, otherwise
   ///   runs per second.
   /// - [verify]: first check that all benchmarks return equal results.
-  /// - [alpha]: the significance level: a difference whose p-value is at or
-  ///   above it is shown as `≈ same`.
+  /// - [alpha]: unused; every ratio is shown.
   /// - [log]: where the lines go, [print] by default.
   ///
   /// Throws:
@@ -75,7 +73,7 @@ abstract class Benchmark {
     BenchmarkOptions options = BenchmarkOptions.standard,
     Metric? metric,
     bool verify = false,
-    double alpha = 0.05,
+    @Deprecated('Unused; every ratio is shown') double alpha = 0.05,
     void Function(String line) log = print,
   }) async {
     final all = [this, ...others];
@@ -93,15 +91,7 @@ abstract class Benchmark {
     for (var i = 0; i < all.length; i++) {
       var line = '${all[i].name}: ${m.format(results[i])}';
       if (scores[i] == best) line += ' [best]';
-      if (i > 0) {
-        final p = mannWhitneyP(
-          results.first.sampleMicros,
-          results[i].sampleMicros,
-        );
-        line += p != null && p >= alpha
-            ? ' (≈ same)'
-            : ratioText(scores[i], scores.first, ' (', ')');
-      }
+      if (i > 0) line += ratioText(scores[i], scores.first, ' (', ')');
       log(line);
     }
     return results;

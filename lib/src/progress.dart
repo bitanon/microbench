@@ -189,7 +189,8 @@ final class ProgressState {
   /// The name of the cell measured last.
   String? lastCell;
 
-  /// Cells per process, once the first process has finished.
+  /// Cells per process: counted before the first process starts, when the
+  /// program could be counted, and set by the first process to finish.
   int? totalCells;
 
   /// How long each finished process took, in microseconds.
@@ -204,6 +205,19 @@ final class ProgressState {
   /// from its start; 0 before the first.
   double cellEnd = 0;
 
+  /// When the benchmarks being measured should be done, planned once they
+  /// have warmed up, in microseconds from the start of the current
+  /// process; `null` until then.
+  double? planEnd;
+
+  /// The cells of the benchmarks being measured that are done. They are
+  /// measured together and done one after another at the end, so the
+  /// others are measured already.
+  int benchesDone = 0;
+
+  /// Cells of the benchmarks being measured that are not done yet.
+  int get pending => math.max(0, benches.length - benchesDone);
+
   /// The cell being measured: `title / group / column`.
   String get where => [
         if (title != null) title!,
@@ -211,8 +225,13 @@ final class ProgressState {
         if (column != null) column!,
       ].join(' / ');
 
-  /// The cell state as JSON, for the parent process.
-  Map<String, Object?> toJson(Statistic statistic) => {
+  /// The cell state as JSON, for the parent process, [now] microseconds
+  /// into the current process. [planEnd] goes as how long the measuring
+  /// should still take (`L`), which the parent counts from when it reads
+  /// it: the two processes started at different times.
+  Map<String, Object?> toJson(Statistic statistic, [double now = 0]) => {
+        if (planEnd case final end?) 'L': end - now,
+        'm': benchesDone,
         if (title != null) 't': title,
         if (group != null) 'g': group,
         if (column != null) 'c': column,
@@ -225,8 +244,12 @@ final class ProgressState {
         if (lastCell != null) 'd': lastCell,
       };
 
-  /// Takes over the cell state in [json], sent by a child process.
-  void apply(Map<String, Object?> json) {
+  /// Takes over the cell state in [json], sent by a child process, read
+  /// [now] microseconds into the current process.
+  void apply(Map<String, Object?> json, [double now = 0]) {
+    final left = (json['L'] as num?)?.toDouble();
+    planEnd = left == null ? null : now + left;
+    benchesDone = (json['m'] as num?)?.toInt() ?? 0;
     title = json['t'] as String?;
     group = json['g'] as String?;
     column = json['c'] as String?;
@@ -245,20 +268,50 @@ final class ProgressState {
 
 /// Microseconds left in the run, [processMicros] into the current process:
 /// what is left of it, plus the processes left at the average time of the
-/// finished ones; `null` until a process has finished.
+/// finished ones; `null` while the number of cells is unknown, and in the
+/// first process until its first cell is done.
 ///
-/// What is left of this process follows how long each cell took in the
+/// What is left of a later process follows how long each cell took in the
 /// first ([ProgressState.firstCellEnds]), scaled by how this process
 /// compares so far. So a slow cell counts down like any other, instead of
 /// slowing the pace of every cell left; and the estimate never drops below
 /// the cells after the current one.
+///
+/// In the first process, with no profile yet, every later process takes
+/// as long as this one should. Once the benchmarks being measured have
+/// warmed up, they should be done when planned
+/// ([ProgressState.planEnd]); the cells after them go at the pace of the
+/// cells done so far, or before the first, at the planned pace of these.
+/// Otherwise the cells left go at the pace of the cells done so far, less
+/// the time already spent in the current one, but never below the cells
+/// after it.
 double? remainingMicros(ProgressState state, double processMicros) {
   final total = state.totalCells;
   final finished = state.processMicros;
-  if (total == null || finished.isEmpty) return null;
+  if (total == null) return null;
+  final cells = math.min(state.cells, total);
+  if (finished.isEmpty) {
+    final planEnd = state.planEnd;
+    final pending = state.pending;
+    if (planEnd != null && planEnd > 0) {
+      final pace = cells > 0 && state.cellEnd > 0
+          ? state.cellEnd / cells
+          : planEnd / math.max(1, state.benches.length);
+      final here = math.max(0.0, planEnd - processMicros) +
+          math.max(0, total - cells - pending) * pace;
+      return here + (state.processes - state.process) * (processMicros + here);
+    }
+    if (cells == 0 || state.cellEnd <= 0) return null;
+    final pace = state.cellEnd / cells;
+    final inCell = processMicros - state.cellEnd;
+    final here = math.max(
+      (total - cells) * pace - inCell,
+      math.max(0, total - cells - math.max(1, pending)) * pace,
+    );
+    return here + (state.processes - state.process) * (processMicros + here);
+  }
   final perProcess = finished.reduce((a, b) => a + b) / finished.length;
   final later = (state.processes - state.process) * perProcess;
-  final cells = math.min(state.cells, total);
   final ends = state.firstCellEnds;
   if (ends.length != total || ends.last <= 0) {
     // No profile: the cells left at this process's pace so far.
@@ -301,6 +354,9 @@ abstract interface class Progress implements RunObserver {
   /// Whether the display is drawn in another isolate, which then also
   /// writes the console text ([console]), so the two take turns.
   bool get drawsElsewhere;
+
+  /// Each process will measure [cells] cells, as counted before the first.
+  void plannedCells(int cells);
 
   /// Process [process] (from 1) starts.
   void startProcess(int process);
@@ -409,6 +465,12 @@ final class ProgressReporter implements Progress {
   // ---- What `runMain` tells it.
 
   @override
+  void plannedCells(int cells) {
+    state.totalCells = cells;
+    _update(force: true);
+  }
+
+  @override
   void startProcess(int process) {
     state
       ..process = process
@@ -420,16 +482,19 @@ final class ProgressReporter implements Progress {
       ..rounds = 0;
     _printedCells = 0;
     _processStart = _now;
-    state.cellEnd = 0;
+    state
+      ..cellEnd = 0
+      ..planEnd = null
+      ..benchesDone = 0;
     _update(force: true);
   }
 
   @override
   void endProcess(int cells) {
     final took = _now - _processStart;
-    state
-      ..processMicros.add(took)
-      ..totalCells ??= cells;
+    // What the first process measured beats what was counted before it.
+    if (state.processMicros.isEmpty) state.totalCells = cells;
+    state.processMicros.add(took);
     if (mode == ProgressMode.plain && state.processes > 1) {
       _writeLine('${_prefix}process done: $cells cells in '
           '${formatElapsed(took)}');
@@ -440,7 +505,7 @@ final class ProgressReporter implements Progress {
   @override
   void childLine(String json) {
     final before = state.cells;
-    state.apply(jsonDecode(json) as Map<String, Object?>);
+    state.apply(jsonDecode(json) as Map<String, Object?>, _now - _processStart);
     _cellsEnded(state.cells - before);
     _update();
   }
@@ -491,7 +556,15 @@ final class ProgressReporter implements Progress {
   void measuring(List<String> names) {
     state
       ..benches = [for (final n in names) BenchProgress(n)]
-      ..rounds = 0;
+      ..rounds = 0
+      ..planEnd = null
+      ..benchesDone = 0;
+    _update(force: true);
+  }
+
+  @override
+  void planned(double micros) {
+    state.planEnd = _now - _processStart + micros;
     _update(force: true);
   }
 
@@ -555,7 +628,8 @@ final class ProgressReporter implements Progress {
   void cellDone(String row) {
     state
       ..cells += 1
-      ..lastCell = [state.where, row].where((s) => s.isNotEmpty).join(' / ');
+      ..lastCell = [state.where, row].where((s) => s.isNotEmpty).join(' / ')
+      ..benchesDone += 1;
     _cellsEnded(1);
     _update(force: true);
   }
@@ -590,8 +664,8 @@ final class ProgressReporter implements Progress {
     }
   }
 
-  void _emit() =>
-      out.write('$childLinePrefix${jsonEncode(state.toJson(statistic))}\n');
+  void _emit() => out.write('$childLinePrefix'
+      '${jsonEncode(state.toJson(statistic, _now - _processStart))}\n');
 
   void _writeLine(String line) => out.write('$line\n');
 
@@ -816,18 +890,20 @@ final class ProgressReporter implements Progress {
   }
 
   /// How [b] compares with the cell's first benchmark so far:
-  /// `1.41× faster`; `null` for the first, or before both have samples.
+  /// `1.41× faster`; `null` for the first, before both have samples, or
+  /// when the two are equal to two decimals.
   String? _ratio(BenchProgress b) {
     final first = state.benches.first;
     if (identical(b, first)) return null;
     final base = first.estimate(statistic);
     final mine = b.estimate(statistic);
-    if (base == null || mine == null) return null;
-    final ratio = base / mine;
-    if ((ratio - 1).abs() < 0.01) return _grey('≈ same');
-    return ratio > 1
-        ? _paint('32', '${formatDecimal(ratio)}× faster')
-        : _paint('31', '${formatDecimal(1 / ratio)}× slower');
+    if (base == null || mine == null || base <= 0 || mine <= 0) return null;
+    final faster = base >= mine;
+    final text = formatDecimal(faster ? base / mine : mine / base);
+    if (text == '1') return null;
+    return faster
+        ? _paint('32', '$text× faster')
+        : _paint('31', '$text× slower');
   }
 
   /// [spread] as `±0.4%`, yellow above 2%, padded so ratios line up.
@@ -879,6 +955,9 @@ final class ProgressMessages implements Progress {
   bool get drawsElsewhere => true;
 
   @override
+  void plannedCells(int cells) => _send(['plannedCells', cells]);
+
+  @override
   void startProcess(int process) => _send(['startProcess', process]);
 
   @override
@@ -926,6 +1005,9 @@ final class ProgressMessages implements Progress {
   void warmed(int index, double micros) => _send(['warmed', index, micros]);
 
   @override
+  void planned(double micros) => _send(['planned', micros]);
+
+  @override
   void round(int round, int rounds, int perRound, bool reversed) =>
       _send(['round', round, rounds, perRound, reversed]);
 
@@ -946,6 +1028,8 @@ final class ProgressMessages implements Progress {
 /// - [ArgumentError] if [message] is not one [ProgressMessages] sends.
 void applyProgressMessage(ProgressReporter reporter, List<Object?> message) {
   switch (message) {
+    case ['plannedCells', final int cells]:
+      reporter.plannedCells(cells);
     case ['startProcess', final int process]:
       reporter.startProcess(process);
     case ['endProcess', final int cells]:
@@ -974,6 +1058,8 @@ void applyProgressMessage(ProgressReporter reporter, List<Object?> message) {
       reporter.warming(index, perRun, best);
     case ['warmed', final int index, final double micros]:
       reporter.warmed(index, micros);
+    case ['planned', final double micros]:
+      reporter.planned(micros);
     case [
         'round',
         final int round,

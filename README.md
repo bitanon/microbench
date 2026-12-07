@@ -34,8 +34,7 @@ executables, on the Dart VM, or as JavaScript and WebAssembly on Node.js.
 - **Fair comparisons.** Variants warm up in turns and are timed in
   alternating rounds through one shared timing loop.
 - **Honest numbers.** `--full` gives each time a 95% confidence margin,
-  `≈ same` marks a difference that is not significant, and a table warns
-  when the machine was too busy to trust.
+  and a table warns when the machine was too busy to trust.
 - **Regression checks.** Save a run, compare the next one with it, and fail
   CI on a significant slowdown.
 - **Every runtime.** The same file runs AOT, JIT, as JavaScript, or as
@@ -189,10 +188,11 @@ published numbers: it repeats the measurement in 3 processes and pools
 them, so one lucky or unlucky process cannot decide the result, and shows
 each time with its 95% confidence margin, such as `±0.5%`.
 
-`[best]` marks the best measured score in a column. A row can also show
-`≈ same` when its samples do not differ significantly from the baseline
-at the configured level. Check that both variants do equivalent work with
-`--verify`, and repeat close comparisons on representative inputs.
+`[best]` marks the best measured score in a column. Every other row shows
+how many times faster or slower it is than the baseline, and nothing when
+the two are equal to two decimals. A small ratio can still be noise:
+compare it with the margins. Check that both variants do equivalent work
+with `--verify`, and repeat close comparisons on representative inputs.
 [Reading the results](guides/reading-results.md) ·
 [How microbench measures](guides/how-it-works.md)
 

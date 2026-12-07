@@ -32,7 +32,7 @@ Comparison withMargin(double margin) => Comparison(
     ]);
 
 /// A and B from the same samples (10 us per run, not significantly
-/// different), so B is marked similar; C is clearly faster.
+/// different), so B shows no ratio; C is clearly faster.
 Comparison similarRows() => Comparison(
       title: 'T',
       columns: ['x'],
@@ -253,11 +253,11 @@ void main() {
       expect(const CellStyle(barWidth: 4).bar(cell), '█░░░');
     });
 
-    test('a ratio that rounds to 1 keeps its arrow', () {
-      expect(const CellStyle().marks(cell), '🔺1x');
+    test('a ratio that rounds to 1 shows no mark', () {
+      expect(const CellStyle().marks(cell), '');
     });
 
-    test('a similar cell shows noise, never the best mark', () {
+    test('a best cell whose ratio rounds to 1 shows no mark either', () {
       final best = ComparisonCell(
         measurement: fixed(1),
         score: 1,
@@ -267,20 +267,33 @@ void main() {
         isSimilar: true,
       );
       expect(best.isBest, isTrue);
-      expect(const CellStyle().marks(best), '〰️');
+      expect(const CellStyle().marks(best), '');
+    });
+
+    test('a similar cell still shows its ratio', () {
+      final similar = ComparisonCell(
+        measurement: fixed(1),
+        score: 1,
+        best: 2,
+        isBaseline: false,
+        ratio: 0.8,
+        isSimilar: true,
+      );
+      expect(const CellStyle().marks(similar), '🔻1.25x');
     });
   });
 
-  group('similar cells', () {
-    test('are marked in every format', () {
+  group('equal cells', () {
+    test('show no ratio in any format', () {
       final t = similarRows();
       // 10 us per run, from one process: no confidence margin.
       expect(const MarkdownTableRenderer().render(t),
-          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 〰️ |'));
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps |'));
       expect(const HtmlTableRenderer().render(t),
-          contains('800 Mbps &#12336;&#65039;'));
-      expect(
-          const TextTableRenderer().render(t), contains('800 Mbps (≈ same)'));
+          contains('<small>800 Mbps</small>'));
+      final text = const TextTableRenderer().render(t);
+      expect(text, contains('  B  800 Mbps\n'));
+      expect(text, isNot(contains('≈')));
     });
   });
 

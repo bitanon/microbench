@@ -256,8 +256,8 @@ void valueHelpers() {
 void rendererStyles() {
   section('Renderer styles');
   final style = CellStyle.html;
-  check('CellStyle.html', [style.bestMark, style.similarMark],
-      ['&#127775;', '&#12336;&#65039;']);
+  check('CellStyle.html', [style.bestMark, style.fasterMark],
+      ['&#127775;', '&#128314;']);
   final custom = CellStyle(barWidth: 0, ratios: false, margins: false);
   check('CellStyle custom', [custom.barWidth, custom.ratios, custom.margins],
       [0, false, false]);

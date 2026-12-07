@@ -39,7 +39,8 @@ import 'settings.dart';
 /// - [groupHeader], [rowHeader]: headers of the two label columns.
 /// - [metric]: what the cells rank by.
 /// - [baseline]: row index others are compared with; `null` for no ratios.
-/// - [alpha]: the significance level for ratios; `null` to show all ratios.
+/// - [alpha]: the significance level that sets
+///   [ComparisonCell.isSimilar]; `null` for no test.
 /// - [options]: timing parameters for every benchmark.
 /// - [verify]: check that the rows of each group and column return equal
 ///   results before measuring them.
@@ -81,6 +82,18 @@ Future<Comparison> runComparison({
     alpha: alpha,
     environment: currentEnvironment(),
   );
+  // Counting: the rows column 0 would measure, times the columns. Every
+  // column has the same rows, so only column 0 is built.
+  if (Zone.current[cellCountZoneKey] case final void Function(int) count) {
+    if (columns.isEmpty) return table;
+    for (final entry in groups.entries) {
+      final kept = entry
+          .value(0)
+          .where((b) => settings.includes(title, entry.key, b.name));
+      count(kept.length * columns.length);
+    }
+    return table;
+  }
   // Under `runMain --processes`, the other processes' cells to pool with.
   final pool = Zone.current[pooledRunsZoneKey] as PooledRuns?;
   final occurrence = pool?.table(title) ?? 0;

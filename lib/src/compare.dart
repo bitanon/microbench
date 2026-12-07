@@ -15,8 +15,8 @@ import 'settings.dart';
 /// Compares closures that do the same work, and prints a table.
 ///
 /// The first entry of [variants] is the baseline; the others show how many
-/// times faster or slower they are, or `≈` when the difference is not
-/// significant. A closure that returns a [Future] is awaited on every run.
+/// times faster or slower they are, and nothing when equal to two
+/// decimals. A closure that returns a [Future] is awaited on every run.
 ///
 /// ```dart
 /// await compare('join', {
@@ -36,7 +36,8 @@ import 'settings.dart';
 /// - [metric]: throughput when [size] is set, otherwise runs per second.
 /// - [options]: timing parameters.
 /// - [verify]: check first that all closures return equal results.
-/// - [alpha]: the significance level; `null` to show every ratio.
+/// - [alpha]: the significance level that sets
+///   [ComparisonCell.isSimilar]; `null` for no test.
 /// - [out]: where the table goes.
 /// - [renderer]: the output format.
 ///

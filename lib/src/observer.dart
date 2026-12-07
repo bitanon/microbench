@@ -7,6 +7,19 @@ import 'dart:async';
 /// reporting.
 const runObserverKey = #microbench.runObserver;
 
+/// The zone key of a function that `runMain` sets to count cells before
+/// measuring them: inside it, `runComparison` measures and writes nothing,
+/// and passes it the number of cells it would measure, and `measureAll`
+/// throws [CountingStopped].
+const cellCountZoneKey = #microbench.countCells;
+
+/// Thrown by `measureAll` while cells are being counted: what the program
+/// does with a measurement cannot be known without measuring.
+final class CountingStopped implements Exception {
+  /// Creates the exception.
+  const CountingStopped();
+}
+
 /// The [RunObserver] of the current zone, if any.
 RunObserver? currentRunObserver() =>
     Zone.current[runObserverKey] as RunObserver?;
@@ -35,6 +48,10 @@ abstract class RunObserver {
 
   /// The benchmark at [index] finished warming up after [micros].
   void warmed(int index, double micros);
+
+  /// Every benchmark has warmed up; recording their samples should take
+  /// about [micros], from how long each batch took in warmup.
+  void planned(double micros);
 
   /// Round [round] (from 0) of [rounds] starts, each recording up to
   /// [perRound] samples per benchmark, in reverse order when [reversed].

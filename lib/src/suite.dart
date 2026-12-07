@@ -7,6 +7,7 @@ import 'benchmark.dart';
 import 'comparison.dart';
 import 'deep_equals.dart';
 import 'metric.dart';
+import 'observer.dart';
 import 'renderers.dart';
 import 'run_comparison.dart';
 import 'run_main.dart';
@@ -89,6 +90,18 @@ void benchmark(
   });
 }
 
+/// Runs [body], which counts cells (see [cellCountZoneKey]), and then
+/// forgets the benchmarks it declared, keeping those declared before it:
+/// the body declares them again when it runs for real.
+Future<void> countingDeclared(Future<void> Function() body) async {
+  final before = _declared.length;
+  try {
+    await body();
+  } finally {
+    _declared.removeRange(before, _declared.length);
+  }
+}
+
 /// Measures every benchmark declared so far, and returns the tables.
 ///
 /// Groups that use the same metric and the same columns share a table; a
@@ -100,7 +113,8 @@ void benchmark(
 ///   column.
 Future<List<Comparison>> runDeclared() async {
   final declared = List.of(_declared);
-  _declared.clear();
+  // Counting cells first, they are measured after: keep them.
+  if (Zone.current[cellCountZoneKey] == null) _declared.clear();
   // Group name -> its declarations, in order.
   final byGroup = <String, List<_Declared>>{};
   for (final d in declared) {

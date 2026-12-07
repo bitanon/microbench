@@ -199,24 +199,14 @@ void main() {
       expect(lines, ['mine: 500K ops/s [best]']);
     });
 
-    test('marks differences that are not significant', () async {
+    test('shows no ratio for equal results', () async {
       // The representative time is the mean of the samples, 3 us here
       // (five samples are too few to trim one).
       final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
       final lines = <String>[];
       await FixedBenchmark('mine', same)
           .measureDiff([FixedBenchmark('other', same)], log: lines.add);
-      expect(lines.last, 'other: 2.67 Gbps [best] (≈ same)');
-    });
-
-    test('alpha sets what counts as the same', () async {
-      // Identical samples give p = 1; an alpha above 1 calls that different.
-      final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
-      final lines = <String>[];
-      await FixedBenchmark('mine', same).measureDiff(
-          [FixedBenchmark('other', same)],
-          alpha: 2, log: lines.add);
-      expect(lines.last, isNot(contains('≈ same')));
+      expect(lines.last, 'other: 2.67 Gbps [best]');
     });
 
     test('a size known only after setup still shows throughput', () async {

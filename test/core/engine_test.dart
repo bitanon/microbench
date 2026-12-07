@@ -69,6 +69,15 @@ class _Recorder implements RunObserver {
 
   final List<String> events;
 
+  /// What [planned] was told, in order.
+  final plans = <double>[];
+
+  @override
+  void planned(double micros) {
+    events.add('planned');
+    plans.add(micros);
+  }
+
   @override
   void cellsStarting(
           String? title, String group, String column, List<String> names) =>
@@ -127,7 +136,7 @@ void main() {
       );
       expect(events, [
         'measuring [A, B]', 'opening 0', 'opening 1', //
-        'warming 0', 'warmed 0', 'warming 1', 'warmed 1',
+        'warming 0', 'warmed 0', 'warming 1', 'warmed 1', 'planned',
         'round 0/2 x1 false', 'sample 0', 'sample 1',
         'round 1/2 x1 true', 'sample 1', 'finished 1', 'sample 0', //
         'finished 0',
@@ -139,7 +148,7 @@ void main() {
         zoneValues: {runObserverKey: _Recorder(events)},
       );
       expect(events, [
-        'measuring [S]', 'opening 0', 'warming 0', 'warmed 0', //
+        'measuring [S]', 'opening 0', 'warming 0', 'warmed 0', 'planned', //
         'round 0/2 x1 false', 'sample 0', 'round 1/2 x1 false', 'sample 0',
         'finished 0',
       ]);
@@ -310,6 +319,7 @@ void main() {
       // warmup batch and no settling batch, only the first run and a
       // sample per round.
       final events = <String>[];
+      final recorder = _Recorder(events);
       var calls = 0;
       int count() => ++calls;
       const options =
@@ -323,10 +333,12 @@ void main() {
         ], options: options),
         zoneValues: {
           engineClockKey: _SecondsClock.new,
-          runObserverKey: _Recorder(events),
+          runObserverKey: recorder,
         },
       );
       expect(calls, 4 * (1 + 3));
+      // Planned from warmup: 4 benchmarks of 3 rounds of one 3 s sample.
+      expect(recorder.plans, [4 * 3 * 3e6]);
       for (final r in m) {
         expect(r!.samples, 3);
         expect(r.runtimeMicros, 3e6);

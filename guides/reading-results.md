@@ -36,19 +36,19 @@ microsecond is a millionth of a second.
 `benchmark`, `compare` and `matrix` show Rate unless you give a `size`,
 which switches to Throughput.
 
-## When the table shows `≈ same`
+## Close results
 
 ```text
 Same work twice  Rate
   first          109.51K ops/s
-  second         109.66K ops/s [best] (≈ same)
+  second         109.66K ops/s
+  third          110.71K ops/s [best] (1.01x faster)
 ```
 
-The second row has the higher measured rate. The sample comparison did
-not detect a significant difference at the configured level (0.05 by
-default). The mark alone cannot establish that the implementations perform
-equally. If the difference matters, repeat the run on representative inputs.
-Markdown and HTML show 〰️ instead of the ratio.
+A row always shows its ratio to the baseline, and nothing when the two are
+equal to two decimals, as for `second`. A small ratio such as `1.01x` can
+be noise: with `--full`, compare it with the `±` margins, and if the
+difference matters, repeat the run on representative inputs.
 
 ## Markdown and HTML tables
 
