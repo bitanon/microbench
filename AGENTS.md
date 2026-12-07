@@ -35,17 +35,17 @@ dart run tool/check_integration_api.dart  # test_integration uses every API elem
 
 | Skill       | Use when                                                                |
 | ----------- | ----------------------------------------------------------------------- |
-| `preflight` (shared: [`dart-libs:preflight`](https://github.com/bitanon/agent-skills/blob/main/skills/preflight/SKILL.md)) | before any commit or "is this ready?": every CI gate and coverage |
-| `bug-fix` (shared: [`dart-libs:bug-fix`](https://github.com/bitanon/agent-skills/blob/main/skills/bug-fix/SKILL.md)) | any bug, wrong output or crash: repro, regression test that fails before, root cause, siblings |
-| `prove-correctness` (shared: [`dart-libs:prove-correctness`](https://github.com/bitanon/agent-skills/blob/main/skills/prove-correctness/SKILL.md)) | a new algorithm, a refactor, an audit or "is this correct?": cited vectors, differential, paths, platforms, mutations |
-| `release` (shared: [`dart-libs:release`](https://github.com/bitanon/agent-skills/blob/main/skills/release/SKILL.md)) | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
-| `commit-and-changelog` (shared: [`dart-libs:commit-and-changelog`](https://github.com/bitanon/agent-skills/blob/main/skills/commit-and-changelog/SKILL.md)) | a change is done: split it into commits, CHANGELOG entry under `# _next_`, propose the titles |
-| `integration` (shared: [`dart-libs:integration`](https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md)) | any public API change: call it from `test_integration/`, check API coverage |
+| `preflight` (shared: [`bitanon:preflight`](https://github.com/bitanon/agent-skills/blob/main/skills/preflight/SKILL.md)) | before any commit or "is this ready?": every CI gate and coverage |
+| `bug-fix` (shared: [`bitanon:bug-fix`](https://github.com/bitanon/agent-skills/blob/main/skills/bug-fix/SKILL.md)) | any bug, wrong output or crash: repro, regression test that fails before, root cause, siblings |
+| `testing` (shared: [`bitanon:testing`](https://github.com/bitanon/agent-skills/blob/main/skills/testing/SKILL.md)) | writing or fixing tests, every platform, closing coverage; a new algorithm, a large refactor, an audit or "is this correct?" |
+| `release` (shared: [`bitanon:release`](https://github.com/bitanon/agent-skills/blob/main/skills/release/SKILL.md)) | version, CHANGELOG, tag, publish, then the sibling dev-dependency bumps |
+| `commit-and-changelog` (shared: [`bitanon:commit-and-changelog`](https://github.com/bitanon/agent-skills/blob/main/skills/commit-and-changelog/SKILL.md)) | a change is done: split it into commits, CHANGELOG entry under `# _next_`, propose the titles |
+| `integration` (shared: [`bitanon:integration`](https://github.com/bitanon/agent-skills/blob/main/skills/integration/SKILL.md)) | any public API change: call it from `test_integration/`, check API coverage |
 
 Shared skills live in [bitanon/agent-skills](https://github.com/bitanon/agent-skills).
-Claude Code loads them as the `dart-libs` plugin (enabled in
+Claude Code loads them as the `bitanon` plugin (enabled in
 `.claude/settings.json`; once per clone run
-`claude plugin install dart-libs@bitanon --scope project`). Other agents read
+`claude plugin install bitanon@bitanon --scope project`). Other agents read
 `skills/<name>/SKILL.md` there, or in a sibling checkout at `../agent-skills`.
 Each shared skill reads this repository's notes in
 `.claude/<skill>-notes.md`, such as `.claude/preflight-notes.md`.
