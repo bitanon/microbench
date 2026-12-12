@@ -1,36 +1,33 @@
-# _next_
+# 0.9.0
 
-`--update` measures again only part of a saved run and writes the whole
-report, so a long report no longer has to be measured in full for a few
-changed benchmarks; Markdown and HTML reports now name the machine they
-were measured on.
+`--update` measures again only part of a saved run, and Markdown and HTML
+reports name the machine they were measured on.
 
+- 💥 **Breaking Changes**
+  - A class that implements `TableRenderer`, instead of extending it, must
+    add the new `trailer`.
 - ✨ **New**
   - `--update=FILE` measures again only the groups `--filter` matches and
-    those FILE lacks, keeps FILE's cells for every other group, and writes
-    the whole report: the program's own text, such as its headings, and
-    every table. `--save=FILE` writes the merged results back. A group is
-    always measured whole, every row in every column, so its rows still
-    compare fairly; groups the program no longer has are dropped.
-    `--merge=pool` pools a group measured again with the saved samples
+    those FILE lacks, keeps FILE's cells for the other groups, and writes
+    the whole report, the program's own text included. `--save=FILE`
+    writes the merged run back. A group is always measured whole, so its
+    rows still compare fairly; groups the program no longer has are
+    dropped. `--merge=pool` pools a group's new samples with the saved ones
     instead of replacing them. FILE must come from the same runtime, Dart
-    version, operating system and processor count; `--force` uses it
-    anyway.
-  - Every measured cell records when it finished: `measuredAt` in the JSON
-    that `--save` writes, and `Measurement.measuredAt`. `microbench diff`
-    and `--baseline` leave out the cells with the same time in both runs
-    (the ones `--update` kept) and count them as "not measured again";
-    `BenchmarkChange.isKept` tells them apart.
-  - A Markdown or HTML report that `runMain` writes (`--out=BENCHMARK.md`,
-    `--format=html`) ends with `> Measured on ...`: the processor's model
-    and its logical processors, the operating system, and the Dart version
-    and runtime. The model comes from the operating system on Linux, macOS
-    and Windows, and is left out where it cannot be read; nothing is
-    written on the web. `showEnvironment: false` on
-    `MarkdownTableRenderer` or `HtmlTableRenderer` leaves the line out, and
-    the new `TableRenderer.trailer` lets a renderer of your own write one.
-    A class that implements `TableRenderer` instead of extending it must
-    add `trailer`.
+    version, operating system and processor count, unless `--force` is
+    given.
+  - Every cell records when it was measured: `measuredAt` in the JSON of
+    `--save`, and `Measurement.measuredAt`. `microbench diff` and
+    `--baseline` count the cells with the same time in both runs (the ones
+    `--update` kept) as "not measured again"; `BenchmarkChange.isKept`
+    tells them apart.
+  - A Markdown or HTML report that `runMain` writes ends with
+    `> Measured on ...`: the processor's model, its logical processors, the
+    operating system, and the Dart version and runtime. The model comes
+    from the operating system on Linux, macOS and Windows, and is left out
+    where it cannot be read. `showEnvironment: false` on
+    `MarkdownTableRenderer` or `HtmlTableRenderer` leaves the line out;
+    `TableRenderer.trailer` lets your own renderer write one.
   - `environmentSummary()` starts with the processor's model name and ends
     with the runtime, `JIT` or `AOT`.
 - 🐛 **Fixes**
