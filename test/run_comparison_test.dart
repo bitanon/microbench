@@ -312,7 +312,8 @@ void main() {
                 ],
           },
         ),
-        throwsArgumentError,
+        throwsWith<ArgumentError>('Invalid argument(s) (groups): '
+            'Group "g" has 2 benchmarks in column 1 but 1 in column 0'),
       );
     });
   });

@@ -224,7 +224,8 @@ void main() {
           verify: true,
           log: (_) {},
         ),
-        throwsA(isA<OutputMismatchError>()),
+        throwsWith<OutputMismatchError>(
+            'OutputMismatchError: "B" returned 2, but "A" returned 1'),
       );
     });
   });

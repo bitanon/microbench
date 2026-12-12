@@ -166,7 +166,10 @@ void main() {
     });
 
     test('rejects a define that is not a JSON list', () {
-      expect(() => effectiveArgs([], '{"b": 1}'), throwsFormatException);
+      expect(
+          () => effectiveArgs([], '{"b": 1}'),
+          throwsWith<FormatException>(
+              'FormatException: Expected a JSON list\n{"b": 1}'));
     });
   });
 

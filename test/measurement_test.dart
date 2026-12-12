@@ -51,7 +51,8 @@ void main() {
     test('keeps the samples in the order measured, unmodifiable', () {
       final m = sampled([3, 1, 2]);
       expect(m.sampleMicros, [3, 1, 2]);
-      expect(() => m.sampleMicros.add(4), throwsUnsupportedError);
+      expect(() => m.sampleMicros.add(4),
+          throwsWith<UnsupportedError>(startsWith('Unsupported operation: ')));
     });
 
     test('does not reorder the input list', () {
@@ -273,39 +274,58 @@ void main() {
     });
   });
 
+  // An empty or mismatched list is written by the platform after the
+  // message, differently on the VM and the web.
   group('rejection', () {
     test('fromSamples rejects no samples', () {
-      expect(() => Measurement.fromSamples([]), throwsArgumentError);
+      expect(
+          () => Measurement.fromSamples([]),
+          throwsWith<ArgumentError>(
+              startsWith('Invalid argument (perRunMicros): is empty: ')));
     });
 
     test('roundSizes must add up to the samples', () {
-      expect(() => Measurement.fromSamples([1, 2], roundSizes: [1]),
-          throwsArgumentError);
+      expect(
+          () => Measurement.fromSamples([1, 2], roundSizes: [1]),
+          throwsWith<ArgumentError>(startsWith('Invalid argument (roundSizes): '
+              'does not add up to the samples: ')));
     });
 
     test('processRounds must add up to the rounds', () {
       expect(
           () => Measurement.fromSamples([1, 2, 3, 10, 11, 12],
               roundSizes: [2, 1, 1, 2], processRounds: [2, 1]),
-          throwsArgumentError);
+          throwsWith<ArgumentError>(
+              startsWith('Invalid argument (processRounds): '
+                  'does not add up to the rounds: ')));
     });
 
     test('pooled needs measurements with samples', () {
-      expect(() => Measurement.pooled([]), throwsArgumentError);
-      expect(() => Measurement.pooled([fixed(1)]), throwsArgumentError);
+      expect(
+          () => Measurement.pooled([]),
+          throwsWith<ArgumentError>(
+              startsWith('Invalid argument (measurements): is empty: ')));
+      expect(
+          () => Measurement.pooled([fixed(1)]),
+          throwsWith<ArgumentError>('Invalid argument (measurements): '
+              "has no samples: Instance of 'Measurement'"));
     });
 
     test('fromJson rejects an unknown statistic', () {
       final json = Measurement.fromSamples([1, 2, 3]).toJson();
       json['statistic'] = 'mode';
-      expect(() => Measurement.fromJson(json), throwsFormatException);
+      expect(
+          () => Measurement.fromJson(json),
+          throwsWith<FormatException>(
+              'FormatException: Unknown statistic\nmode'));
     });
 
     test('fromJson rejects a time that is not ISO 8601', () {
       expect(
           () => Measurement.fromJson(
               {...fixed(1).toJson(), 'measuredAt': 'yesterday'}),
-          throwsFormatException);
+          throwsWith<FormatException>(
+              'FormatException: Invalid date format\nyesterday'));
     });
   });
 }

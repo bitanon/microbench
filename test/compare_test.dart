@@ -110,7 +110,8 @@ void main() {
           verify: true,
           out: StringBuffer(),
         ),
-        throwsA(isA<OutputMismatchError>()),
+        throwsWith<OutputMismatchError>(
+            'OutputMismatchError: "double" returned 2, but "id" returned 1'),
       );
     });
   });

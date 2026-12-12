@@ -329,42 +329,60 @@ void main() {
         });
     final measurement = fixed(1).toJson();
 
-    final bad = {
-      'malformed JSON': '{',
-      'not a table': '{"metric": "Rate"}',
-      'not an object': '[1]',
-      'not a group': tableOf([
-        {'name': 1}
-      ]),
-      'rows that are not a list': tableOf([
-        {'name': 'g', 'rows': 1}
-      ]),
-      'not a row': tableOf([
-        {
-          'name': 'g',
-          'rows': [
-            {'name': 'r'}
-          ]
-        }
-      ]),
+    // What each input is, the input, and the text of its FormatException.
+    final bad = <String, (String, Object)>{
+      // The platform's JSON parser writes this one, differently on the web.
+      'malformed JSON': ('{', startsWith('FormatException: ')),
+      'not a table': (
+        '{"metric": "Rate"}',
+        'FormatException: Not a comparison table',
+      ),
+      'not an object': ('[1]', 'FormatException: Expected a JSON object'),
+      'not a group': (
+        tableOf([
+          {'name': 1}
+        ]),
+        'FormatException: Not a comparison group',
+      ),
+      'rows that are not a list': (
+        tableOf([
+          {'name': 'g', 'rows': 1}
+        ]),
+        'FormatException: Not a comparison group',
+      ),
+      'not a row': (
+        tableOf([
+          {
+            'name': 'g',
+            'rows': [
+              {'name': 'r'}
+            ]
+          }
+        ]),
+        'FormatException: Not a comparison row',
+      ),
       // A cell saved by 0.4.0, which counted runs as `rounds`.
-      'a 0.4.0 cell with rounds for runs': tableOf([
-        {
-          'name': 'g',
-          'rows': [
-            {
-              'name': 'r',
-              'cells': [
-                {...measurement..remove('runs'), 'rounds': 1}
-              ]
-            }
-          ]
-        }
-      ]),
+      'a 0.4.0 cell with rounds for runs': (
+        tableOf([
+          {
+            'name': 'g',
+            'rows': [
+              {
+                'name': 'r',
+                'cells': [
+                  {...measurement..remove('runs'), 'rounds': 1}
+                ]
+              }
+            ]
+          }
+        ]),
+        'FormatException: Not a measurement',
+      ),
     };
-    for (final MapEntry(key: what, value: text) in bad.entries) {
+    for (final MapEntry(key: what, value: (text, message)) in bad.entries) {
       test('throws FormatException for $what', () {
-        expect(() => parseComparisons(text), throwsFormatException);
+        expect(
+            () => parseComparisons(text), throwsWith<FormatException>(message));
       });
     }
   });

@@ -195,7 +195,8 @@ void main() {
                 [bare],
                 [bare],
               ]),
-          throwsArgumentError);
+          throwsWith<ArgumentError>('Invalid argument (measurements): '
+              "has no samples: Instance of 'Measurement'"));
     });
   });
 }

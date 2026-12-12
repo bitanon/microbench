@@ -112,7 +112,10 @@ void main() {
 
     test('rejects a cell that appears twice in one run', () {
       final t = oneColumn('T', {'r': fixed(1)});
-      expect(() => BenchmarkDiff([t, t], []), throwsFormatException);
+      expect(
+          () => BenchmarkDiff([t, t], []),
+          throwsWith<FormatException>(
+              'FormatException: Duplicate benchmark cell: T / g / r / x'));
     });
   });
 

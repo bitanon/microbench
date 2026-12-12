@@ -7,6 +7,8 @@ import 'package:microbench/microbench.dart' show Statistic;
 import 'package:microbench/src/progress.dart';
 import 'package:test/test.dart';
 
+import '../utils.dart';
+
 /// A reporter on [out] whose clock moves 0.3 s per reading, so every
 /// update is due.
 ProgressReporter reporter(
@@ -79,7 +81,10 @@ void main() {
       expect(mode('line', web: true), ProgressMode.line);
       expect(mode('plain'), ProgressMode.plain);
       expect(mode('off'), ProgressMode.off);
-      expect(() => mode('loud'), throwsFormatException);
+      expect(
+          () => mode('loud'),
+          throwsWith<FormatException>(
+              'FormatException: invalid --progress\nloud'));
       expect(progressModes, ['auto', 'rich', 'line', 'plain', 'off']);
     });
   });
@@ -657,7 +662,11 @@ void main() {
 
     test('an unknown message is an error', () {
       final r = reporter(ProgressMode.rich, StringBuffer());
-      expect(() => applyProgressMessage(r, ['nonsense']), throwsArgumentError);
+      expect(
+          () => applyProgressMessage(r, ['nonsense']),
+          // The platform writes the list after the message.
+          throwsWith<ArgumentError>(startsWith(
+              'Invalid argument (message): not a progress message: ')));
     });
   });
 

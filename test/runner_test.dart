@@ -13,6 +13,7 @@ import 'package:microbench/src/cli/runner.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
+import 'utils.dart';
 
 void main() {
   final temp = tempDirPerTest();
@@ -55,7 +56,10 @@ void main() {
     });
 
     test('rejects an unknown target', () {
-      expect(() => planRun('x.dart', 'native'), throwsArgumentError);
+      expect(
+          () => planRun('x.dart', 'native'),
+          throwsWith<ArgumentError>('Invalid argument (target): '
+              'not one of [jit, aot, js, wasm]: "native"'));
     });
   });
 
@@ -69,8 +73,11 @@ void main() {
     });
 
     test('rejects a missing path', () {
-      expect(() => findBenchmarks([pathIn(temp(), 'missing')]),
-          throwsA(isA<FileSystemException>()));
+      final missing = pathIn(temp(), 'missing');
+      expect(
+          () => findBenchmarks([missing]),
+          throwsWith<FileSystemException>(
+              "FileSystemException: No such file or directory, path = '$missing'"));
     });
   });
 

@@ -131,7 +131,8 @@ void main() {
           benchmark('a', () => 1, column: 'x');
           benchmark('a', () => 2, column: 'x');
         }),
-        throwsArgumentError,
+        throwsWith<ArgumentError>('Invalid argument (benchmark): '
+            'is declared twice: "Benchmarks / a / x"'),
       );
     });
   });

@@ -9,8 +9,13 @@ import 'dart:async';
 import 'package:microbench/microbench.dart';
 import 'package:microbench/src/run_main.dart'
     show ProgressPlatform, progressZoneKey;
+import 'package:test/test.dart';
 
 import 'quiet_web.dart' if (dart.library.io) 'quiet_io.dart';
+
+/// Matches a call that throws a [T] whose `toString()` matches [message].
+Matcher throwsWith<T>(Object message) =>
+    throwsA(isA<T>().having((e) => '$e', 'toString()', message));
 
 /// A display that is not a terminal, writing its progress lines to [sink].
 ProgressPlatform plainProgress(StringSink sink) => (

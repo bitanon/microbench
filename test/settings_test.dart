@@ -39,7 +39,8 @@ void main() {
                         SyncBenchmark.from('b', () => 2),
                       ],
                 })),
-        throwsA(isA<OutputMismatchError>()),
+        throwsWith<OutputMismatchError>(
+            'OutputMismatchError: "b" returned 2, but "a" returned 1'),
       );
     });
   });

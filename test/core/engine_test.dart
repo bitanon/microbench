@@ -173,7 +173,8 @@ void main() {
           options: twoRounds,
           verify: true,
         ),
-        throwsA(isA<OutputMismatchError>()),
+        throwsWith<OutputMismatchError>(
+            'OutputMismatchError: "B" returned 2, but "A" returned 1'),
       );
       expect(log, [
         'A.setup', 'A', 'B.setup', 'B', //
@@ -408,7 +409,7 @@ void main() {
           setup: () => throw StateError('setup'));
       await expectLater(
           measureAll([_Logged('A', log), failing], options: twoRounds),
-          throwsStateError);
+          throwsWith<StateError>('Bad state: setup'));
       expect(log, ['A.setup', 'A', 'A.teardown']);
     });
 
@@ -417,11 +418,11 @@ void main() {
       expect(
         () => SyncBenchmark.from('s', () => throw StateError('x'),
             teardown: () => down++).measureSync(single),
-        throwsStateError,
+        throwsWith<StateError>('Bad state: x'),
       );
       final log = <String>[];
-      await expectLater(
-          _AsyncLogged('a', log, fail: true).measure(single), throwsStateError);
+      await expectLater(_AsyncLogged('a', log, fail: true).measure(single),
+          throwsWith<StateError>('Bad state: boom'));
       expect(down, 1);
       expect(log, ['a.setup', 'a.teardown']);
     });
