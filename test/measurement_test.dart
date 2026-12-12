@@ -224,7 +224,13 @@ void main() {
     test('keeps when it was measured, written only when known', () {
       final at = DateTime.utc(2026, 12, 12, 8, 30, 1, 2, 3);
       final m = Measurement.fromSamples([1, 2], measuredAt: at);
-      expect(m.toJson()['measuredAt'], '2026-12-12T08:30:01.002003Z');
+      // Dart 3.0 keeps only milliseconds on the web; newer SDKs keep the
+      // microseconds there too.
+      expect(
+          m.toJson()['measuredAt'],
+          at.microsecond == 3
+              ? '2026-12-12T08:30:01.002003Z'
+              : '2026-12-12T08:30:01.002Z');
       expect(Measurement.fromJson(m.toJson()).measuredAt, at);
       expect(
           Measurement.fromSamples([1]).toJson(), isNot(contains('measuredAt')));
