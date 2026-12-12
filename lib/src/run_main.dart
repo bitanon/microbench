@@ -536,6 +536,10 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// system and processor count, unless `--force` is given; otherwise, as
 /// when FILE cannot be read, nothing is measured and the exit code is 1.
 ///
+/// When `--format` or `--out` picks the renderer, the report ends with its
+/// `TableRenderer.trailer`: in Markdown and HTML, a line naming the
+/// processor, operating system and Dart version (see `environmentSummary`).
+///
 /// Files (`--out`, `--save`, `--baseline`, `--update`) and `--processes`
 /// need `dart:io`; on the web, redirect the output instead. An invalid
 /// option prints the usage and sets exit code 64; a regression against
@@ -660,6 +664,14 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       },
     );
     progress?.endProcess(saved?.measuredCells ?? _cellCount(tables));
+    // Where the report was measured, below its last table. A process of
+    // another's `--processes` writes no tables.
+    final renderer = settings.renderer;
+    if (renderer != null && !child && tables.isNotEmpty) {
+      if (platform.describeEnvironment() case final environment?) {
+        out.write(renderer.trailer(environment));
+      }
+    }
     // Read before `--save` writes, which may be the same file.
     final baseline = values['--baseline'];
     final before =

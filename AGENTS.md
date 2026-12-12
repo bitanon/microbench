@@ -75,7 +75,9 @@ Each shared skill reads this repository's notes in
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
   - `cli/`: native only. `command.dart` (`run`, `diff`, `pool`, `help`),
-    `runner.dart` (discover, compile, run targets), `report_file.dart`.
+    `runner.dart` (discover, compile, run targets), `report_file.dart`,
+    `machine.dart` (the processor's model name, from each operating
+    system).
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.

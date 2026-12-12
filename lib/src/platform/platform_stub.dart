@@ -13,6 +13,9 @@ String runtimeName() => identical(0, 0.0) ? 'js' : 'wasm';
 /// Nothing is known without `dart:io`.
 Map<String, String> describe() => const {};
 
+/// Nothing describes the machine without `dart:io`.
+String? describeEnvironment() => null;
+
 /// No environment variables on the web.
 String? environmentArgs() => null;
 

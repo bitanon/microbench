@@ -24,6 +24,10 @@ void main() {
       expect(detectRuntime(), 'jit');
     });
 
+    test('the machine is described by environmentSummary', () {
+      expect(io.describeEnvironment(), environmentSummary());
+    });
+
     test('runtime, Dart version, OS, CPUs and time, in that order', () {
       final env = currentEnvironment();
       expect(env.keys, ['runtime', 'dart', 'os', 'cpus', 'time']);

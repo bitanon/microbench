@@ -31,6 +31,10 @@ Future<String> failingProcess(
         List<String> args, void Function(String json)? onProgress) async =>
     throw StateError('boom');
 
+/// The line that ends a Markdown or HTML report of `runMain` on this
+/// machine.
+final measuredOn = '> Measured on ${environmentSummary()}\n';
+
 /// Runs [script] with `dart run` and [environment].
 Future<ProcessResult> dartRun(String script, Map<String, String> environment) =>
     Process.run(Platform.resolvedExecutable, ['run', script],
@@ -320,7 +324,7 @@ Future<void> main(List<String> args) async {
       expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
       expect(out.toString(), isNot(contains('\x1b')));
       expect(out.toString(), contains('| g | r |'));
-      expect(out.toString(), endsWith('note\n1,2!'));
+      expect(out.toString(), endsWith('note\n1,2!$measuredOn'));
     });
 
     group('drawn as in another isolate', () {
@@ -357,7 +361,8 @@ Future<void> main(List<String> args) async {
         final progress = StringBuffer();
         await run(['--out=$path'], progress);
         expect(File(path).readAsStringSync(), contains('| g | r |'));
-        expect(File(path).readAsStringSync(), endsWith('note\n1,2!'));
+        expect(
+            File(path).readAsStringSync(), endsWith('note\n1,2!$measuredOn'));
         expect(progress.toString(), contains('| g | r |'));
         expect(progress.toString(), contains('note\n'));
       });
@@ -513,13 +518,13 @@ Future<void> main(List<String> args) async {
   });
 
   group('report files', () {
-    for (final (ext, start) in [
-      ('md', '### T'),
-      ('html', '<table>'),
-      ('htm', '<table>'),
-      ('json', '{'),
-      ('jsonl', '{'),
-      ('txt', 'T\n='),
+    for (final (ext, start, end) in [
+      ('md', '### T', '|\n\n$measuredOn'),
+      ('html', '<table>', '</table>\n\n$measuredOn'),
+      ('htm', '<table>', '</table>\n\n$measuredOn'),
+      ('json', '{', '}\n'),
+      ('jsonl', '{', '}\n'),
+      ('txt', 'T\n=', '\n\n'),
     ]) {
       test('--out=report.$ext writes that format', () async {
         final out = pathIn(temp(), 'report.$ext');
@@ -530,8 +535,39 @@ Future<void> main(List<String> args) async {
         final text = File(out).readAsStringSync();
         expect(
             text, ext.startsWith('htm') ? contains(start) : startsWith(start));
+        expect(text, endsWith(end));
       });
     }
+
+    test('the machine follows the last table only, once', () async {
+      final out = StringBuffer();
+      await quiet(() => BenchmarkSettings(out: out).apply(() => runMain(
+            ['--format=md'],
+            () async {
+              await runComparison(columns: ['x'], groups: oneRow(1));
+              await runComparison(columns: ['x'], groups: oneRow(2));
+            },
+          )));
+      expect(out.toString(), endsWith('|\n\n$measuredOn'));
+      expect('Measured on'.allMatches(out.toString()), hasLength(1));
+    });
+
+    test('nothing names the machine without a chosen format, or a table',
+        () async {
+      final out = StringBuffer();
+      await quiet(() => BenchmarkSettings(out: out).apply(() => runMain(
+            [],
+            () => runComparison(columns: ['x'], groups: oneRow(1)),
+          )));
+      expect(out.toString(), contains('| g | r |'));
+      expect(out.toString(), isNot(contains('Measured on')));
+      out.clear();
+      await quiet(() => BenchmarkSettings(out: out).apply(() => runMain(
+            ['--format=md'],
+            () => BenchmarkSettings.current.out!.write('no benchmarks\n'),
+          )));
+      expect(out.toString(), 'no benchmarks\n');
+    });
 
     test('--out and --format reach a renderer of BenchmarkSettings.formats',
         () async {
@@ -629,8 +665,10 @@ Future<void> main(List<String> args) async {
       expect(newH.sampleMicros, [20]);
       expect(newH.measuredAt!.isAfter(g.measuredAt!), true);
       final table = parseComparisons(File(file).readAsStringSync()).single;
-      expect(File(out).readAsStringSync(),
-          '# Header\n\n${const MarkdownTableRenderer().render(table)}');
+      expect(
+          File(out).readAsStringSync(),
+          '# Header\n\n${const MarkdownTableRenderer().render(table)}'
+          '$measuredOn');
     });
 
     test('--merge=pool pools a group measured again with the saved one',

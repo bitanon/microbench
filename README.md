@@ -242,9 +242,10 @@ require a native runtime.
 
 ## 📝 Report files (VM only)
 
-Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table.
-For a report with your own headings or environment details, use `ReportFile`
-and `environmentSummary()`. [Report example](example/report_example.dart) ·
+Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table,
+ending with the processor, operating system and Dart version it ran on.
+For a report with your own headings, use `ReportFile` and
+`environmentSummary()`. [Report example](example/report_example.dart) ·
 [Custom tables and reports](guides/custom-reports.md)
 
 To refresh part of a saved report, measure only the groups that changed:

@@ -32,6 +32,18 @@ void main() {
     });
   });
 
+  group('trailer', () {
+    test('nothing names the machine on the web', () async {
+      final out = StringBuffer();
+      await BenchmarkSettings(out: out).apply(() => runMain(
+            ['--format=md'],
+            () => compare('t', {'a': () => 1}, options: BenchmarkOptions.quick),
+          ));
+      expect(out.toString(), contains('| t | a |'));
+      expect(out.toString(), isNot(contains('Measured on')));
+    });
+  });
+
   group('--processes', () {
     test('measures in one process, and says so', () async {
       var ran = 0;

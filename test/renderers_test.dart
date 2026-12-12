@@ -346,4 +346,25 @@ void main() {
       expect(const TextTableRenderer(showWarnings: false).footer(t), '');
     });
   });
+
+  group('trailer', () {
+    test('Markdown and HTML quote where the benchmarks ran', () {
+      expect(const MarkdownTableRenderer().trailer('a CPU; Dart'),
+          '> Measured on a CPU; Dart\n');
+      expect(const HtmlTableRenderer().trailer('a CPU; Dart'),
+          '> Measured on a CPU; Dart\n');
+    });
+
+    test('left out when told not to', () {
+      expect(
+          const MarkdownTableRenderer(showEnvironment: false).trailer('x'), '');
+      expect(const HtmlTableRenderer(showEnvironment: false).trailer('x'), '');
+    });
+
+    test('text, JSON and a renderer of your own write nothing', () {
+      expect(const TextTableRenderer().trailer('x'), '');
+      expect(const JsonTableRenderer().trailer('x'), '');
+      expect(const CsvRenderer().trailer('x'), '');
+    });
+  });
 }

@@ -34,6 +34,21 @@ Future<void> extending() async {
   check('TextTableRenderer.separator',
       const TextTableRenderer(separator: ' | ').separator, ' | ');
 
+  // After the last table, runMain writes the renderer's trailer: where the
+  // benchmarks ran, in Markdown and HTML unless showEnvironment is false.
+  check('MarkdownTableRenderer.trailer',
+      const MarkdownTableRenderer().trailer('here'), '> Measured on here\n');
+  check('HtmlTableRenderer.trailer', const HtmlTableRenderer().trailer('here'),
+      '> Measured on here\n');
+  check(
+      'MarkdownTableRenderer.showEnvironment',
+      const MarkdownTableRenderer(showEnvironment: false).showEnvironment,
+      false);
+  check('HtmlTableRenderer.showEnvironment: false',
+      const HtmlTableRenderer(showEnvironment: false).trailer('here'), '');
+  check('a user renderer writes no trailer',
+      const CsvRenderer().trailer('here'), '');
+
   // A user renderer works wherever the built-in ones do.
   final out = StringBuffer();
   await compare('csv', {'a': () => _sum(10)},

@@ -2,7 +2,8 @@
 
 `--update` measures again only part of a saved run and writes the whole
 report, so a long report no longer has to be measured in full for a few
-changed benchmarks.
+changed benchmarks; Markdown and HTML reports now name the machine they
+were measured on.
 
 - ✨ **New**
   - `--update=FILE` measures again only the groups `--filter` matches and
@@ -20,6 +21,18 @@ changed benchmarks.
     and `--baseline` leave out the cells with the same time in both runs
     (the ones `--update` kept) and count them as "not measured again";
     `BenchmarkChange.isKept` tells them apart.
+  - A Markdown or HTML report that `runMain` writes (`--out=BENCHMARK.md`,
+    `--format=html`) ends with `> Measured on ...`: the processor's model
+    and its logical processors, the operating system, and the Dart version
+    and runtime. The model comes from the operating system on Linux, macOS
+    and Windows, and is left out where it cannot be read; nothing is
+    written on the web. `showEnvironment: false` on
+    `MarkdownTableRenderer` or `HtmlTableRenderer` leaves the line out, and
+    the new `TableRenderer.trailer` lets a renderer of your own write one.
+    A class that implements `TableRenderer` instead of extending it must
+    add `trailer`.
+  - `environmentSummary()` starts with the processor's model name and ends
+    with the runtime, `JIT` or `AOT`.
 - 🐛 **Fixes**
   - `--save` and `--baseline` naming the same file compared the run with
     itself, because `--save` wrote the file before `--baseline` read it.

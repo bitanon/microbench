@@ -3,6 +3,9 @@
 
 import 'dart:io';
 
+import '../environment.dart' show detectRuntime;
+import 'machine.dart';
+
 /// A [StringSink] that writes to a file, and optionally echoes to stdout.
 ///
 /// Every write goes to disk at once, so a long benchmark run that is
@@ -56,11 +59,15 @@ final class ReportFile implements StringSink {
   void close() => _file.closeSync();
 }
 
-/// One line describing where the benchmarks ran, for a report's footer: the
-/// Dart version, operating system and processor count. Benchmark numbers
-/// mean little without it.
-String environmentSummary() {
-  return 'Dart ${Platform.version}; ${Platform.operatingSystem} '
-      '${Platform.operatingSystemVersion}; '
-      '${Platform.numberOfProcessors} logical processors';
-}
+/// One line describing where the benchmarks ran, for a report's footer:
+/// the processor's model name, when the operating system reports it, and
+/// its number of logical processors; the operating system; the Dart
+/// version and runtime (see [detectRuntime]). Benchmark numbers mean little
+/// without it. Without a model name, the line starts with the count.
+///
+/// ```text
+/// AMD Ryzen 7 5800X 8-Core Processor, 16 logical processors; windows
+/// "Windows 10 Pro" 10.0 (Build 19045); Dart 3.10.4 (stable) (...) on
+/// "windows_x64", AOT
+/// ```
+String environmentSummary() => summarizeEnvironment(processorName);

@@ -55,6 +55,18 @@ Future<void> main(List<String> args) => runMain(args, () {
   check('--save table title',
       tables.isEmpty ? null : tables.first.groups.single.name, 'Strings');
 
+  // --out=<file>.md writes the tables, then the machine they ran on.
+  final markdown = path('report.md');
+  final written = await Process.run(
+    Platform.resolvedExecutable,
+    ['run', script.path, '--quick', '--out=$markdown'],
+  );
+  check('--out exits 0', written.exitCode, 0);
+  final reportText =
+      File(markdown).existsSync() ? File(markdown).readAsStringSync() : '';
+  check('--out ends with the machine', reportText.split('\n\n').last,
+      '> Measured on ${environmentSummary()}\n');
+
   // The same script under the runner, which compiles it to an executable,
   // with the ordinary options and a custom argument after --.
   final custom = File(path('custom_benchmark.dart'))..writeAsStringSync('''

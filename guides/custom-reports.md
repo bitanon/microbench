@@ -91,6 +91,7 @@ const MarkdownTableRenderer(
   style: CellStyle(barWidth: 0, bestMark: '*'), // no bars, a plain mark
   headingLevel: 2,                              // "## title"
   showWarnings: false,
+  showEnvironment: false,                       // no "Measured on" line
 );
 ```
 
@@ -100,7 +101,10 @@ better on GitHub.
 ## Write your own renderer
 
 A `TableRenderer` returns text in three parts, so a long run can be written
-while it is measured: `header`, one `group` per group, and `footer`. The
+while it is measured: `header`, one `group` per group, and `footer`. A
+report that `runMain` writes ends with its `trailer`, given one line
+describing the machine (`environmentSummary`): nothing by default, and
+`> Measured on ...` in Markdown and HTML. The
 [CSV renderer example](../example/custom_renderer_example.dart) is a
 complete one.
 
@@ -151,10 +155,14 @@ Future<void> main(List<String> args) => runMain(args, () async {
 - `ReportFile(path)`: a `StringSink` that writes through to a file and
   echoes to the console. Each write reaches the disk at once, so an
   interrupted run keeps what it measured.
-- `environmentSummary()`: one line naming the Dart version, operating
-  system and processor count, for the report's footer.
+- `environmentSummary()`: one line naming the processor's model and its
+  logical processors, the operating system, and the Dart version and
+  runtime, for the report's footer. On Linux, macOS and Windows the model
+  comes from the operating system; where it cannot be read, the line
+  starts with the processor count.
 
-From the command line, `--out` writes the tables alone:
+From the command line, `--out` writes the tables, and a Markdown or HTML
+file ends with that line, as `> Measured on ...`:
 
 ```sh
 dart run microbench --full --format=html --out=BENCHMARK.md benchmark/report.dart

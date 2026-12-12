@@ -9,7 +9,7 @@ import 'measurement.dart';
 
 /// Turns a [Comparison] into text, in three parts so a table can be written
 /// while it is still being measured: [header], one [group] per group, then
-/// [footer].
+/// [footer]. A report that `runMain` writes ends with [trailer].
 abstract class TableRenderer {
   /// Creates a renderer.
   const TableRenderer();
@@ -22,6 +22,13 @@ abstract class TableRenderer {
 
   /// The text after the last group.
   String footer(Comparison table);
+
+  /// The text after the last table of a report that `runMain` writes,
+  /// given [environment]: one line describing where the benchmarks ran,
+  /// such as the processor (see `environmentSummary` in
+  /// `package:microbench/io.dart`). Not written on the web, where nothing
+  /// describes the machine. Nothing by default.
+  String trailer(String environment) => '';
 
   /// The whole [table] at once.
   String render(Comparison table) {
@@ -43,6 +50,11 @@ String _warnings(Comparison table, bool show, String prefix) {
   if (out.isNotEmpty) out.writeln();
   return out.toString();
 }
+
+/// `> Measured on ...`: [environment] in a Markdown quote, or nothing when
+/// not [show]n.
+String _measuredOn(String environment, bool show) =>
+    show ? '> Measured on $environment\n' : '';
 
 String _heading(String? title, int level) {
   if (title == null || level <= 0) return '';
@@ -150,6 +162,7 @@ class MarkdownTableRenderer extends TableRenderer {
     this.style = const CellStyle(),
     this.headingLevel = 3,
     this.showWarnings = true,
+    this.showEnvironment = true,
   });
 
   /// How cells show their ranking.
@@ -160,6 +173,10 @@ class MarkdownTableRenderer extends TableRenderer {
 
   /// Whether to list [Comparison.warnings] below the table.
   final bool showWarnings;
+
+  /// Whether a report that `runMain` writes ends with the machine the
+  /// benchmarks ran on (see [trailer]).
+  final bool showEnvironment;
 
   @override
   String header(Comparison table) {
@@ -200,6 +217,11 @@ class MarkdownTableRenderer extends TableRenderer {
   @override
   String footer(Comparison table) =>
       '\n${_warnings(table, showWarnings, '> **Warning:** ')}';
+
+  /// `> Measured on ` and [environment], unless not [showEnvironment].
+  @override
+  String trailer(String environment) =>
+      _measuredOn(environment, showEnvironment);
 }
 
 /// Renders an HTML `<table>`, with each group name spanning its rows. HTML
@@ -211,6 +233,7 @@ class HtmlTableRenderer extends TableRenderer {
     this.style = CellStyle.html,
     this.headingLevel = 3,
     this.showWarnings = true,
+    this.showEnvironment = true,
   });
 
   /// How cells show their ranking.
@@ -221,6 +244,10 @@ class HtmlTableRenderer extends TableRenderer {
 
   /// Whether to list [Comparison.warnings] below the table.
   final bool showWarnings;
+
+  /// Whether a report that `runMain` writes ends with the machine the
+  /// benchmarks ran on (see [trailer]).
+  final bool showEnvironment;
 
   @override
   String header(Comparison table) {
@@ -273,6 +300,11 @@ class HtmlTableRenderer extends TableRenderer {
   @override
   String footer(Comparison table) => '</tbody>\n</table>\n\n'
       '${_warnings(table, showWarnings, '> **Warning:** ')}';
+
+  /// `> Measured on ` and [environment], unless not [showEnvironment].
+  @override
+  String trailer(String environment) =>
+      _measuredOn(environment, showEnvironment);
 }
 
 /// Renders aligned plain text for a terminal. Each group is a small table
