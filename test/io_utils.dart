@@ -4,6 +4,7 @@
 // VM-only helpers: temporary folders and the scripts tests run as other
 // processes.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:microbench/microbench.dart';
@@ -48,6 +49,30 @@ String writeIn(Directory dir, String name, String text) {
     ..parent.createSync(recursive: true)
     ..writeAsStringSync(text);
   return path;
+}
+
+/// What [body] writes to standard output.
+Future<String> standardOutputOf(FutureOr<void> Function() body) async {
+  final out = _Capture();
+  await IOOverrides.runZoned(() async => body(), stdout: () => out);
+  return out.text.toString();
+}
+
+/// A standard output that keeps what is written and is not a terminal.
+class _Capture implements Stdout {
+  final text = StringBuffer();
+
+  @override
+  bool get hasTerminal => false;
+
+  @override
+  bool get supportsAnsiEscapes => false;
+
+  @override
+  void write(Object? object) => text.write(object);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 /// The only cell of the only table saved at [path].

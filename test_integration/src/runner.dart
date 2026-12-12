@@ -91,6 +91,21 @@ Future<void> main(List<String> args) => runMain(args, () {
   show('--baseline output', _lastLine(baseline.stdout));
   check('--baseline exit code', baseline.exitCode, 0);
 
+  // --update measures again only the groups --filter matches and those the
+  // file lacks, and keeps the other cells: here none, so every cell keeps
+  // its saved measurement and time.
+  final updated = path('updated.jsonl');
+  final update = await Process.run(
+    Platform.resolvedExecutable,
+    ['run', script.path, '--quick', '--update=$saved', '--save=$updated'],
+  );
+  check('--update exit code', update.exitCode, 0);
+  final updatedTables = parseComparisons(
+      File(updated).existsSync() ? File(updated).readAsStringSync() : '');
+  final kept = BenchmarkDiff(tables, updatedTables);
+  check('--update kept every cell', [for (final c in kept.changes) c.isKept],
+      [true, true]);
+
   // An invalid option prints the usage and exits 64.
   final invalid = await Process.run(
     Platform.resolvedExecutable,

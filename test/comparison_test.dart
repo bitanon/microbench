@@ -200,7 +200,10 @@ void main() {
       expect(c['name'], 'C');
       final cells = c['cells']! as List<Object?>;
       expect(cells.first, isNull);
-      expect(cells.last, fixed(2).toJson());
+      // A measured cell also records when it finished, in UTC.
+      final last = {...cells.last! as Map<String, Object?>};
+      expect(DateTime.parse(last.remove('measuredAt')! as String).isUtc, true);
+      expect(last, fixed(2).toJson());
     });
   });
 

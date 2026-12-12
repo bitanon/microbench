@@ -30,7 +30,13 @@ import 'settings.dart';
 /// as it finishes.
 ///
 /// Arguments left `null` come from [BenchmarkSettings.current], which also
-/// filters rows and receives the finished table.
+/// filters rows and receives the finished table. Each measured cell records
+/// when it finished (see [Measurement.measuredAt]).
+///
+/// Under `runMain --update`, the filter picks groups rather than rows: a
+/// group is measured whole when the filter matches one of its rows or the
+/// saved run lacks one of its cells, and every other group shows its saved
+/// cells without being measured.
 ///
 /// Parameters:
 /// - [columns]: the column headers.
@@ -82,14 +88,24 @@ Future<Comparison> runComparison({
     alpha: alpha,
     environment: currentEnvironment(),
   );
+  // Under `runMain --update`, the saved run to bring up to date.
+  final saved = Zone.current[savedRunZoneKey] as SavedRun?;
+  final savedOccurrence = saved?.table(title) ?? 0;
+  bool remeasures(String group, List<String> rows) =>
+      (settings.filter != null &&
+          rows.any((row) => settings.includes(title, group, row))) ||
+      saved!.lacks(title, savedOccurrence, group, rows, columns);
   // Counting: the rows column 0 would measure, times the columns. Every
   // column has the same rows, so only column 0 is built.
   if (Zone.current[cellCountZoneKey] case final void Function(int) count) {
     if (columns.isEmpty) return table;
     for (final entry in groups.entries) {
-      final kept = entry
-          .value(0)
-          .where((b) => settings.includes(title, entry.key, b.name));
+      final names = [for (final b in entry.value(0)) b.name];
+      final kept = saved == null
+          ? names.where((name) => settings.includes(title, entry.key, name))
+          : remeasures(entry.key, names)
+              ? names
+              : const <String>[];
       count(kept.length * columns.length);
     }
     return table;
@@ -100,16 +116,34 @@ Future<Comparison> runComparison({
   final observer = currentRunObserver();
   sink?.write(format.header(table));
   for (final entry in groups.entries) {
+    // Under `--update`, a group not measured again keeps its saved cells,
+    // or is left out by a process of another's `--processes`.
+    List<Benchmark>? first;
+    if (saved != null && columns.isNotEmpty) {
+      first = entry.value(0);
+      final rows = [for (final b in first) b.name];
+      if (!remeasures(entry.key, rows)) {
+        if (saved.keepSaved) {
+          final group = saved.group(
+              title, savedOccurrence, entry.key, rows, columns, opts.statistic);
+          table.groups.add(group);
+          sink?.write(format.group(table, group));
+        }
+        continue;
+      }
+      saved.measuredCells += rows.length * columns.length;
+    }
     var keep = <int>[];
     var cells = <List<Measurement?>>[];
     var names = <String>[];
     for (var c = 0; c < columns.length; c++) {
-      final benchmarks = entry.value(c);
+      final benchmarks = c == 0 ? first ?? entry.value(0) : entry.value(c);
       if (c == 0) {
         names = [for (final b in benchmarks) b.name];
         keep = [
           for (var r = 0; r < benchmarks.length; r++)
-            if (settings.includes(title, entry.key, names[r])) r,
+            if (saved != null || settings.includes(title, entry.key, names[r]))
+              r,
         ];
         cells = [
           for (final _ in keep) List<Measurement?>.filled(columns.length, null),
@@ -126,14 +160,24 @@ Future<Comparison> runComparison({
       observer?.cellsStarting(
           title, entry.key, columns[c], [for (final r in keep) names[r]]);
       final results = await measureAll(picked, options: opts, verify: check);
+      final at = DateTime.now().toUtc();
       for (var i = 0; i < picked.length; i++) {
-        final m = pool == null
-            ? results[i]
-            : pool.cell(title, occurrence, entry.key, names[keep[i]],
-                columns[c], results[i]);
+        final row = names[keep[i]];
+        final measured = switch (results[i]) {
+          final m? => measuredAtTime(m, at),
+          null => null,
+        };
+        var m = pool == null
+            ? measured
+            : pool.cell(
+                title, occurrence, entry.key, row, columns[c], measured);
+        if (saved != null && saved.keepSaved) {
+          m = saved.merged(
+              title, savedOccurrence, entry.key, row, columns[c], m);
+        }
         cells[i][c] = m;
         onMeasure?.call(entry.key, picked[i], c, m);
-        observer?.cellDone(names[keep[i]]);
+        observer?.cellDone(row);
       }
     }
     if (keep.isEmpty && names.isNotEmpty) continue;

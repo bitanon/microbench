@@ -65,6 +65,11 @@ dart run microbench diff --threshold=10 before.jsonl after.jsonl
 If the runs used a different runtime, Dart version or operating system, the
 diff says so in a `Warning:` line: such times are not comparable.
 
+Cells that the new run kept from the old one, as
+[`--update`](running-benchmarks.md#updating-part-of-a-report) keeps the
+groups it does not measure again, are left out of the table and counted
+as "not measured again".
+
 ## Keep names stable
 
 Cells are matched by table title, group, row and column. Renaming any of

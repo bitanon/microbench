@@ -152,6 +152,9 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--save=FILE`        | save every result as JSON lines                                    |
 | `--baseline=FILE`    | compare with saved results; exit code 1 on a regression            |
 | `--threshold=PCT`    | smallest change `--baseline` reports (default 5)                   |
+| `--update=FILE`      | measure again only some groups of a saved run; report them all     |
+| `--merge=MODE`       | how `--update` merges a group: `replace` (default) or `pool`       |
+| `--force`            | let `--update` use a file saved in another environment             |
 | `--target=LIST`      | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)            |
 
 A plain `main()` receives options from the runner, whether it declares
@@ -243,6 +246,17 @@ Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table.
 For a report with your own headings or environment details, use `ReportFile`
 and `environmentSummary()`. [Report example](example/report_example.dart) ·
 [Custom tables and reports](guides/custom-reports.md)
+
+To refresh part of a saved report, measure only the groups that changed:
+
+```sh
+dart run microbench --full --filter=join --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
+```
+
+`--update` measures again only the groups `--filter` matches and those the
+saved file lacks, keeps the saved cells of every other group, and writes
+the whole report, including your program's own headings.
+[Updating part of a report](guides/running-benchmarks.md#updating-part-of-a-report)
 
 ## 🍳 Examples
 

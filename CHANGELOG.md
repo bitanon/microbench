@@ -1,7 +1,25 @@
 # _next_
 
-`--save` and `--baseline` can name the same file.
+`--update` measures again only part of a saved run and writes the whole
+report, so a long report no longer has to be measured in full for a few
+changed benchmarks.
 
+- ✨ **New**
+  - `--update=FILE` measures again only the groups `--filter` matches and
+    those FILE lacks, keeps FILE's cells for every other group, and writes
+    the whole report: the program's own text, such as its headings, and
+    every table. `--save=FILE` writes the merged results back. A group is
+    always measured whole, every row in every column, so its rows still
+    compare fairly; groups the program no longer has are dropped.
+    `--merge=pool` pools a group measured again with the saved samples
+    instead of replacing them. FILE must come from the same runtime, Dart
+    version, operating system and processor count; `--force` uses it
+    anyway.
+  - Every measured cell records when it finished: `measuredAt` in the JSON
+    that `--save` writes, and `Measurement.measuredAt`. `microbench diff`
+    and `--baseline` leave out the cells with the same time in both runs
+    (the ones `--update` kept) and count them as "not measured again";
+    `BenchmarkChange.isKept` tells them apart.
 - 🐛 **Fixes**
   - `--save` and `--baseline` naming the same file compared the run with
     itself, because `--save` wrote the file before `--baseline` read it.

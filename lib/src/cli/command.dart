@@ -29,7 +29,8 @@ $programOptionsUsage
 
 diff
   Compares two files written by --save, and exits with code 1 on a
-  regression bigger than --threshold percent (default: 5).
+  regression bigger than --threshold percent (default: 5). Cells that
+  --update kept rather than measured again are counted, not listed.
 
 pool
   Pools files written by --save in separate runs of the same program: each
@@ -41,6 +42,7 @@ Examples
   dart run microbench --target=jit,aot,js --quick benchmark/string_benchmark.dart
   dart run microbench --save=before.jsonl
   dart run microbench diff before.jsonl after.jsonl
+  dart run microbench --filter=utf8 --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md
   dart run microbench pool --out=BENCHMARK.md run1.jsonl run2.jsonl run3.jsonl
 ''';
 

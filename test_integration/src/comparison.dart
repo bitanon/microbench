@@ -219,6 +219,15 @@ Future<void> comparisons() async {
   final change = diff.changes.single;
   checkThat('BenchmarkChange.before and after',
       change.before != null && change.after != null);
+  // Every measured cell records when it finished. A cell with the same time
+  // in both runs was kept, as `--update` keeps the groups it does not
+  // measure again: unchanged, and only counted by render().
+  checkThat('Measurement.measuredAt', change.after!.measuredAt != null);
+  check('a cell measured again is not kept', change.isKept, false);
+  final same = BenchmarkDiff(saved, saved);
+  check('BenchmarkChange.isKept', same.changes.single.isKept, true);
+  checkThat('render counts the kept cells',
+      same.render().contains('1 not measured again'), same.render());
 
   // A cell only in one run is added or removed, not compared.
   final removed = BenchmarkDiff(saved, <Comparison>[]);

@@ -438,6 +438,19 @@ Future<void> main(List<String> args) async {
         expect(text, contains('\rcell 1 g / x'));
       });
 
+      test('with --update, counts only the groups measured again', () async {
+        final file = pathIn(temp(), 'counted.jsonl');
+        Future<void> body() => runComparison(
+            title: 'T',
+            columns: ['x', 'y'],
+            groups: {...oneRow(1), 'h': oneRow(1)['g']!});
+        await quiet(() => runMain(['--save=$file'], body));
+        final text =
+            await lineProgress(['--update=$file', '--filter=^T / h'], body);
+        expect(text, startsWith('cell 1/2 '));
+        expect(text, isNot(contains('/4')));
+      });
+
       test('a body that throws while counting leaves the total unknown',
           () async {
         var calls = 0;
@@ -571,6 +584,185 @@ Future<void> main(List<String> args) async {
     });
   });
 
+  group('--update', () {
+    late String file;
+    var micros = 10.0;
+
+    /// A header line, then table T: groups g and h of one row r, each
+    /// measuring [micros] per run.
+    Future<void> body() async {
+      BenchmarkSettings.current.out!.write('# Header\n\n');
+      await runComparison(title: 'T', columns: [
+        'x'
+      ], groups: {
+        for (final g in ['g', 'h'])
+          g: (_) => [
+                FixedBenchmark('r', Measurement.fromSamples([micros]))
+              ],
+      });
+    }
+
+    List<Measurement> savedCells() => [
+          for (final g
+              in parseComparisons(File(file).readAsStringSync()).single.groups)
+            g.rows.single.cells.single!,
+        ];
+
+    setUp(() async {
+      file = pathIn(temp(), 'all.jsonl');
+      micros = 10;
+      await quiet(() => runMain(['--save=$file'], body));
+      micros = 20;
+    });
+
+    test('measures what --filter matches, and writes the whole report',
+        () async {
+      final [g, _] = savedCells();
+      final out = pathIn(temp(), 'report.md');
+      await quiet(() => runMain(
+          ['--update=$file', '--filter=^T / h', '--save=$file', '--out=$out'],
+          body));
+      expect(exitCode, 0);
+      final [keptG, newH] = savedCells();
+      expect(keptG.sampleMicros, [10]);
+      expect(keptG.measuredAt, g.measuredAt);
+      expect(newH.sampleMicros, [20]);
+      expect(newH.measuredAt!.isAfter(g.measuredAt!), true);
+      final table = parseComparisons(File(file).readAsStringSync()).single;
+      expect(File(out).readAsStringSync(),
+          '# Header\n\n${const MarkdownTableRenderer().render(table)}');
+    });
+
+    test('--merge=pool pools a group measured again with the saved one',
+        () async {
+      await quiet(() => runMain(
+          ['--update=$file', '--filter=h', '--merge=pool', '--save=$file'],
+          body));
+      expect([
+        for (final m in savedCells()) m.sampleMicros
+      ], [
+        [10],
+        [20, 10]
+      ]);
+    });
+
+    test('--baseline of the same file compares with what it held', () async {
+      final out = pathIn(temp(), 'compared.txt');
+      await quiet(() => runMain([
+            '--update=$file',
+            '--filter=h',
+            '--save=$file',
+            '--baseline=$file',
+            '--out=$out',
+          ], body));
+      expect(exitCode, 1);
+      expect(File(out).readAsStringSync(),
+          contains('1 regression, 1 not measured again'));
+    });
+
+    test('the other processes measure the same groups, and this one merges',
+        () async {
+      final calls = <List<String>>[];
+      Future<String> other(
+          List<String> args, void Function(String json)? onProgress) async {
+        calls.add(args);
+        final table = Comparison(title: 'T', columns: [
+          'x'
+        ], groups: [
+          ComparisonGroup('h', [
+            ComparisonRow('r', [
+              Measurement.fromSamples([100])
+            ]),
+          ]),
+        ]);
+        return '${jsonEncode(table.toJson())}\n';
+      }
+
+      await quiet(() => runZoned(
+            () => runMain([
+              '--processes=2',
+              '--update=$file',
+              '--filter=h',
+              '--merge=pool',
+              '--force',
+              '--save=$file',
+            ], body),
+            zoneValues: {runAgainZoneKey: other},
+          ));
+      expect(calls.single, [
+        '--update=$file',
+        '--filter=h',
+        '--processes=1',
+        '--format=json',
+        '--process-share=2',
+      ]);
+      expect([
+        for (final m in savedCells()) m.sampleMicros
+      ], [
+        [10],
+        [20, 100, 10]
+      ]);
+    });
+
+    test('refuses a file from another environment, unless --force', () async {
+      final other = Comparison(
+        title: 'T',
+        columns: ['x'],
+        environment: {...currentEnvironment(), 'dart': '0.0.1', 'cpus': '1'},
+        groups: [
+          ComparisonGroup('g', [
+            ComparisonRow('r', [
+              Measurement.fromSamples([10])
+            ]),
+          ]),
+        ],
+      );
+      final cpus = currentEnvironment()['cpus'];
+      final dart = currentEnvironment()['dart'];
+      writeIn(temp(), 'all.jsonl', '${jsonEncode(other.toJson())}\n');
+      var runs = 0;
+      final output = await quiet(() => standardOutputOf(
+          () => runMain(['--update=$file', '--save=$file'], () async {
+                runs++;
+                await body();
+              })));
+      expect(runs, 0);
+      expect(exitCode, 1);
+      expect(
+          output,
+          'Cannot update $file: the runs differ in dart (0.0.1 -> $dart), '
+          '${cpus == '1' ? '' : 'cpus (1 -> $cpus), '}so their times are not '
+          'comparable. Measure everything again, or pass --force to mix '
+          'them.\n');
+
+      exitCode = 0;
+      await quiet(() =>
+          runMain(['--update=$file', '--force', '--save=$file'], () async {
+            runs++;
+            await body();
+          }));
+      expect(exitCode, 0);
+      // Only h was missing; g kept from the other environment.
+      expect([
+        for (final m in savedCells()) m.sampleMicros
+      ], [
+        [10],
+        [20]
+      ]);
+    });
+
+    test('a file that cannot be read sets exit code 1, measuring nothing',
+        () async {
+      var runs = 0;
+      final missing = pathIn(temp(), 'missing.jsonl');
+      final output = await quiet(() =>
+          standardOutputOf(() => runMain(['--update=$missing'], () => runs++)));
+      expect(runs, 0);
+      expect(exitCode, 1);
+      expect(output, startsWith('Cannot read --update=$missing: '));
+    });
+  });
+
   group('runMain rejection', () {
     for (final args in [
       ['--bogus'],
@@ -585,6 +777,7 @@ Future<void> main(List<String> args) async {
       ['--progress=loud'],
       ['--process-share=0'],
       ['--process-share=x'],
+      ['--merge=keep'],
     ]) {
       test('${args.single} sets exit code 64 and does not run the body',
           () async {

@@ -29,6 +29,7 @@ final class Measurement {
     this.marginMicros = 0,
     this.roundSizes = const [],
     this.processRounds = const [],
+    this.measuredAt,
   });
 
   /// Summarizes per-run times in microseconds, one per measured batch.
@@ -42,6 +43,7 @@ final class Measurement {
   ///   [roundSizes]); empty when unknown.
   /// - [processRounds]: how many consecutive rounds each process recorded
   ///   (see [processRounds]); empty for one process.
+  /// - [measuredAt]: when it was measured (see [measuredAt]).
   ///
   /// [marginMicros] comes from resampling the processes and their rounds
   /// (see [marginMicros]).
@@ -57,6 +59,7 @@ final class Measurement {
     Statistic statistic = Statistic.trimmedMean,
     List<int> roundSizes = const [],
     List<int> processRounds = const [],
+    DateTime? measuredAt,
   }) {
     if (perRunMicros.isEmpty) {
       throw ArgumentError.value(perRunMicros, 'perRunMicros', 'is empty');
@@ -87,12 +90,13 @@ final class Measurement {
       marginMicros: _margin(perRunMicros, roundSizes, processRounds, statistic),
       roundSizes: List.unmodifiable(roundSizes),
       processRounds: List.unmodifiable(processRounds),
+      measuredAt: measuredAt,
     );
   }
 
   /// Pools [measurements] of the same benchmark, such as one per process,
   /// into one: their samples together, summarized by the first one's
-  /// statistic.
+  /// statistic, measured at the latest of their [measuredAt]s.
   ///
   /// Throws:
   /// - [ArgumentError] if [measurements] is empty, or one of them has no
@@ -105,9 +109,14 @@ final class Measurement {
     final samples = <double>[];
     final rounds = <int>[];
     final processes = <int>[];
+    DateTime? latest;
     for (final m in measurements) {
       if (m.sampleMicros.isEmpty) {
         throw ArgumentError.value(m, 'measurements', 'has no samples');
+      }
+      if (m.measuredAt case final at?
+          when latest == null || at.isAfter(latest)) {
+        latest = at;
       }
       runs += m.runs;
       samples.addAll(m.sampleMicros);
@@ -124,7 +133,8 @@ final class Measurement {
         size: first.size,
         statistic: first.statistic,
         roundSizes: rounds,
-        processRounds: processes);
+        processRounds: processes,
+        measuredAt: latest);
   }
 
   /// Restores a measurement written by [toJson]. A measurement saved before
@@ -163,6 +173,10 @@ final class Measurement {
         marginMicros: (json['marginMicros'] as num?)?.toDouble() ?? 0,
         roundSizes: _ints(json['roundSizes']),
         processRounds: _ints(json['processRounds']),
+        measuredAt: switch (json['measuredAt']) {
+          String time => DateTime.parse(time),
+          _ => null,
+        },
       );
     }
     throw FormatException('Not a measurement', json);
@@ -225,6 +239,16 @@ final class Measurement {
   /// How many consecutive [roundSizes] each process recorded, in order,
   /// when this measurement pools several processes; empty for one.
   final List<int> processRounds;
+
+  /// When this was measured, in UTC: `runComparison` records it as each
+  /// column of a group finishes, and a pooled measurement takes the latest
+  /// of its parts. `null` when unknown, such as for a measurement made
+  /// some other way or saved by an earlier version.
+  ///
+  /// A cell that `runMain --update` kept from the saved run keeps its time,
+  /// so `microbench diff` can tell it from the cells measured again (see
+  /// `BenchmarkChange.isKept`).
+  final DateTime? measuredAt;
 
   /// The number of processes this measurement pools: at least 1.
   int get processes => processRounds.isEmpty ? 1 : processRounds.length;
@@ -292,6 +316,7 @@ final class Measurement {
         'marginMicros': marginMicros,
         'roundSizes': roundSizes,
         'processRounds': processRounds,
+        if (measuredAt case final at?) 'measuredAt': at.toIso8601String(),
       };
 
   @override
@@ -302,6 +327,36 @@ final class Measurement {
         '($runs runs, $samples samples)';
   }
 }
+
+/// [m] with [Measurement.measuredAt] set to [at].
+Measurement measuredAtTime(Measurement m, DateTime at) => Measurement(
+      runtimeMicros: m.runtimeMicros,
+      bestMicros: m.bestMicros,
+      worstMicros: m.worstMicros,
+      deviationMicros: m.deviationMicros,
+      runs: m.runs,
+      samples: m.samples,
+      size: m.size,
+      sampleMicros: m.sampleMicros,
+      statistic: m.statistic,
+      marginMicros: m.marginMicros,
+      roundSizes: m.roundSizes,
+      processRounds: m.processRounds,
+      measuredAt: at,
+    );
+
+/// [m] summarized by [statistic] from its samples, keeping its rounds,
+/// processes and time; [m] itself when it already is, or has no samples.
+Measurement summarizedBy(Measurement m, Statistic statistic) =>
+    m.statistic == statistic || m.sampleMicros.isEmpty
+        ? m
+        : Measurement.fromSamples(m.sampleMicros,
+            runs: m.runs,
+            size: m.size,
+            statistic: statistic,
+            roundSizes: m.roundSizes,
+            processRounds: m.processRounds,
+            measuredAt: m.measuredAt);
 
 List<int> _ints(Object? json) => switch (json) {
       List<Object?> xs => [for (final x in xs) (x! as num).toInt()],

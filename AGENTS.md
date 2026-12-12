@@ -66,7 +66,8 @@ Each shared skill reads this repository's notes in
     loop, warmup and rounds: **the product**);
   - tables: `comparison.dart` (models, ranking, warnings, JSON parsing),
     `run_comparison.dart`, `renderers.dart`, `diff.dart`, `pool.dart`
-    (pooling the cells of several processes or saved runs);
+    (pooling the cells of several processes or saved runs, and the saved
+    run `--update` brings up to date);
   - entry points: `compare.dart` (`compare`/`matrix`), `suite.dart`
     (`benchmark`/`group`), `settings.dart` (zone-scoped
     `BenchmarkSettings`), `run_main.dart` (options parsing, `runMain`);

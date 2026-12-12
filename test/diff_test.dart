@@ -206,5 +206,57 @@ void main() {
         '',
       ]);
     });
+
+    test('leaves out the cells kept, and counts them', () {
+      final kept = Measurement.fromSamples([5], measuredAt: DateTime.utc(2026));
+      final diff = BenchmarkDiff(
+        [
+          oneColumn(null, {'a': fixed(10), 'k1': kept, 'k2': kept})
+        ],
+        [
+          oneColumn(null, {'a': fixed(12), 'k1': kept, 'k2': kept})
+        ],
+      );
+      expect(diff.changes, hasLength(3));
+      expect(diff.render().split('\n'), [
+        'Benchmark  Before  After  Change  Verdict',
+        'g / a / x  10 us   12 us  +20%    regression',
+        '',
+        '1 regression, 2 not measured again',
+        '',
+      ]);
+    });
+  });
+
+  group('BenchmarkChange.isKept', () {
+    final early = DateTime.utc(2026, 1, 1);
+    final late = DateTime.utc(2026, 1, 2);
+    Measurement at(DateTime? time, [Statistic s = Statistic.trimmedMean]) =>
+        Measurement.fromSamples([1, 2, 3], statistic: s, measuredAt: time);
+    BenchmarkChange change(Measurement? before, Measurement? after) =>
+        BenchmarkDiff([
+          oneColumn(null, {if (before != null) 'r': before})
+        ], [
+          oneColumn(null, {if (after != null) 'r': after})
+        ]).changes.single;
+
+    test('the same time: kept, and unchanged', () {
+      final c = change(at(early), at(early));
+      expect(c.isKept, true);
+      expect(c.kind, ChangeKind.unchanged);
+      expect(c.ratio, 1);
+    });
+
+    test('kept even when the old result is summarized again', () {
+      expect(change(at(early, Statistic.median), at(early)).isKept, true);
+    });
+
+    test('another time, an unknown one, or one side only: not kept', () {
+      expect(change(at(early), at(late)).isKept, false);
+      expect(change(at(null), at(null)).isKept, false);
+      expect(change(at(early), at(null)).isKept, false);
+      expect(change(null, at(early)).isKept, false);
+      expect(change(at(early), null).isKept, false);
+    });
   });
 }

@@ -175,6 +175,9 @@ void main(List<String> args) => runMain(args, () {
 | `--save=FILE`            | save every result as JSON lines                                                                                                                                                               |
 | `--baseline=FILE`        | compare with saved results; exit code 1 on a regression                                                                                                                                       |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                              |
+| `--update=FILE`          | measure again only the groups `--filter` matches and those FILE lacks, keep FILE's other cells, and report them all ([more](#updating-part-of-a-report))                                      |
+| `--merge=MODE`           | how `--update` merges a group measured again: `replace` (default), or `pool` its samples with the saved ones                                                                                  |
+| `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                       |
 | `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)                                                                                                                                       |
 | `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                             |
 
@@ -196,6 +199,48 @@ dart run microbench pool --out=BENCHMARK.md run1.jsonl run2.jsonl
 Pool runs of the same program on the same machine, SDK and target, and
 report the pooled result rather than the best run: picking the best of
 several runs favors whichever side got lucky.
+
+## Updating part of a report
+
+A full report can take long to measure. After changing a few benchmarks,
+measure only those, and keep the rest of the saved run:
+
+```sh
+dart run microbench --full --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
+# later, after changing the code that joins strings
+dart run microbench --full --filter=join --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
+```
+
+With `--update=FILE`, the program runs as usual, but only some groups are
+measured:
+
+- **Whole groups.** A group is measured again, every row in every column,
+  when `--filter` matches one of its rows. Its rows alternate in rounds and
+  its ratios compare them, so a row measured alone would not compare
+  fairly with the others.
+- **What FILE lacks.** A group with a row or column FILE does not have,
+  such as a benchmark you just added, is measured too, so `--update` without
+  `--filter` fills in only what is new. A cell FILE saved as skipped counts
+  as saved: to measure it now, filter its group.
+- **The rest is kept.** Every other group shows FILE's cells. Groups the
+  program no longer has are left out.
+
+The program writes its whole report, its own headings included, so
+`--out` gets a complete file; `--save` writes the merged results, here back
+to the same file. A group measured again replaces FILE's cells; with
+`--merge=pool` its new samples pool with the saved ones instead.
+
+Every cell records when it was measured, so `diff` and `--baseline` list
+only the cells measured again and count the others as "not measured
+again". To see what an update changed, compare with the file it updated:
+`--update=all.jsonl --baseline=all.jsonl --save=all.jsonl` reads the
+baseline before saving.
+
+Give each program its own file, as with `--save`. Mixing runs is only
+fair on the same machine and setup. `--update` refuses
+a file measured with another runtime, Dart version, operating system or
+processor count (`--force` mixes them anyway). It cannot tell other
+options apart: update a `--full` report with `--full`.
 
 ## For stable numbers
 

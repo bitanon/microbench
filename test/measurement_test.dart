@@ -164,6 +164,17 @@ void main() {
       expect(m.runtimeMicros, 3);
       expect(m.marginMicros, greaterThan(0));
     });
+
+    test('was measured at the latest time of its parts, if any is known', () {
+      final early = DateTime.utc(2026, 1, 1);
+      final late = DateTime.utc(2026, 1, 2);
+      Measurement at(DateTime? time) =>
+          Measurement.fromSamples([1], measuredAt: time);
+      expect(
+          Measurement.pooled([at(early), at(late), at(null)]).measuredAt, late);
+      expect(Measurement.pooled([at(late), at(early)]).measuredAt, late);
+      expect(Measurement.pooled([at(null), at(null)]).measuredAt, isNull);
+    });
   });
 
   group('toString', () {
@@ -209,6 +220,15 @@ void main() {
       expect(back.marginMicros, m.marginMicros);
     });
 
+    test('keeps when it was measured, written only when known', () {
+      final at = DateTime.utc(2026, 12, 12, 8, 30, 1, 2, 3);
+      final m = Measurement.fromSamples([1, 2], measuredAt: at);
+      expect(m.toJson()['measuredAt'], '2026-12-12T08:30:01.002003Z');
+      expect(Measurement.fromJson(m.toJson()).measuredAt, at);
+      expect(
+          Measurement.fromSamples([1]).toJson(), isNot(contains('measuredAt')));
+      expect(Measurement.fromJson(fixed(1).toJson()).measuredAt, isNull);
+    });
     test('accepts whole numbers as doubles and ints', () {
       final m = Measurement.fromJson({
         'runtimeMicros': 2,
@@ -279,6 +299,13 @@ void main() {
       final json = Measurement.fromSamples([1, 2, 3]).toJson();
       json['statistic'] = 'mode';
       expect(() => Measurement.fromJson(json), throwsFormatException);
+    });
+
+    test('fromJson rejects a time that is not ISO 8601', () {
+      expect(
+          () => Measurement.fromJson(
+              {...fixed(1).toJson(), 'measuredAt': 'yesterday'}),
+          throwsFormatException);
     });
   });
 }

@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'comparison.dart';
 import 'diff.dart';
+import 'environment.dart';
 import 'observer.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
@@ -35,6 +36,13 @@ const programOptionsUsage = '''
   --save=FILE         save every result as JSON lines, for --baseline or diff
   --baseline=FILE     compare with saved results; exit code 1 on a regression
   --threshold=PCT     smallest change --baseline reports (default: 5)
+  --update=FILE       measure again only the groups --filter matches and
+                      those FILE lacks, keep FILE's other cells, and report
+                      them all; FILE must come from the same runtime, Dart
+                      version, operating system and processor count
+  --merge=MODE        how --update merges a group measured again: replace
+                      (default), or pool its samples with the saved ones
+  --force             let --update use a FILE from another environment
   --verify            fail if the rows of a group return different results
   --progress=MODE     how progress shows on standard error: auto (default),
                       rich, line, plain or off''';
@@ -48,7 +56,7 @@ With no arguments, options come from the MICROBENCH_ARGS environment
 variable: a JSON list, or options separated by spaces.
 ''';
 
-const _flags = ['--quick', '--full', '--verify'];
+const _flags = ['--quick', '--full', '--verify', '--force'];
 const _valued = [
   '--filter',
   '--format',
@@ -56,6 +64,8 @@ const _valued = [
   '--save',
   '--baseline',
   '--threshold',
+  '--update',
+  '--merge',
   '--statistic',
   '--batch',
   '--processes',
@@ -155,7 +165,7 @@ TableRenderer commandRenderer(String? format, String? out) {
 ///
 /// Throws:
 /// - [FormatException] if `--format`, `--filter`, `--threshold`,
-///   `--statistic` or `--batch` is invalid.
+///   `--statistic`, `--batch` or `--merge` is invalid.
 BenchmarkSettings _settings(
   Map<String, String?> values,
   Map<String, TableRenderer> formats, {
@@ -171,6 +181,10 @@ BenchmarkSettings _settings(
   }
   if (double.tryParse(values['--threshold'] ?? '5') == null) {
     throw FormatException('invalid --threshold', values['--threshold']);
+  }
+  if (values['--merge'] case final merge?
+      when merge != 'replace' && merge != 'pool') {
+    throw FormatException('unknown --merge', merge);
   }
   final preset = values.containsKey('--full')
       ? BenchmarkOptions.full
@@ -251,6 +265,8 @@ const _reportOnly = [
   '--save',
   '--baseline',
   '--threshold',
+  '--merge',
+  '--force',
   '--format',
   '--processes',
   '--progress',
@@ -312,12 +328,14 @@ int _cellCount(List<Comparison> tables) => [
     ].fold(0, (a, b) => a + b);
 
 /// The cells that [body] and the benchmarks it declares would measure with
-/// [filter], counted without measuring them: [body] runs with its tables and
-/// prints discarded, and every builder for column 0 is called once. `null`
-/// when [body] throws or measures something itself (see [CountingStopped]).
+/// [filter] and [saved], counted without measuring them: [body] runs with
+/// its tables and prints discarded, and every builder for column 0 is
+/// called once. `null` when [body] throws or measures something itself
+/// (see [CountingStopped]).
 Future<int?> _countCells(
   FutureOr<void> Function() body,
   RegExp? filter,
+  SavedRun? saved,
 ) async {
   var cells = 0;
   final settings = BenchmarkSettings(filter: filter, out: StringBuffer());
@@ -330,6 +348,7 @@ Future<int?> _countCells(
       zoneValues: {
         runMainZoneKey: true,
         cellCountZoneKey: (int n) => cells += n,
+        if (saved != null) savedRunZoneKey: saved,
       },
       zoneSpecification: ZoneSpecification(print: (_, __, ___, ____) {}),
     );
@@ -495,8 +514,8 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// Every `compare`, `matrix`, `runComparison` and `benchmark` inside [body]
 /// picks up the options unless its own arguments say otherwise:
 /// `--quick`, `--full`, `--statistic`, `--batch`, `--processes`,
-/// `--filter`, `--format`, `--out`, `--save`, `--baseline`, `--threshold`
-/// and `--verify`. Settings that [args] leave
+/// `--filter`, `--format`, `--out`, `--save`, `--baseline`, `--threshold`,
+/// `--update`, `--merge`, `--force` and `--verify`. Settings that [args] leave
 /// out come from an enclosing [BenchmarkSettings.apply].
 ///
 /// A plain `void main()` needs no `runMain` when started by
@@ -509,9 +528,18 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// samples of all N processes (see `Measurement.pooled`); only this process
 /// writes tables and files.
 ///
-/// Files (`--out`, `--save`, `--baseline`) and `--processes` need
-/// `dart:io`; on the web, redirect the output instead. An invalid option prints the usage and sets
-/// exit code 64; a regression against `--baseline` sets exit code 1.
+/// With `--update=FILE`, only the groups that `--filter` matches and those
+/// FILE lacks are measured; every other group shows FILE's cells, so the
+/// program writes its whole report, its own text included. A group
+/// measured again replaces FILE's cells, or with `--merge=pool` pools with
+/// them. FILE must come from the same runtime, Dart version, operating
+/// system and processor count, unless `--force` is given; otherwise, as
+/// when FILE cannot be read, nothing is measured and the exit code is 1.
+///
+/// Files (`--out`, `--save`, `--baseline`, `--update`) and `--processes`
+/// need `dart:io`; on the web, redirect the output instead. An invalid
+/// option prints the usage and sets exit code 64; a regression against
+/// `--baseline` sets exit code 1.
 Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
   final effective = effectiveArgs(args);
@@ -545,10 +573,27 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     platform.setExitCode(64);
     return;
   }
+  final child = values.containsKey('--process-share');
+  final List<Comparison>? savedTables;
+  try {
+    savedTables = _savedTables(values, child);
+  } on _UpdateRefused catch (e) {
+    await progress?.finish(summary: false);
+    console.write('${e.message}\n');
+    platform.setExitCode(1);
+    return;
+  }
+  // A fresh one for each pass over [body], which counts its tables.
+  SavedRun? savedRun() => savedTables == null
+      ? null
+      : SavedRun(savedTables,
+          pool: values['--merge'] == 'pool', keepSaved: !child);
+
   // Counted first, the cells give progress a total from the first process
   // on. A process of another's `--processes` has its parent show progress.
-  if (progress != null && !values.containsKey('--process-share')) {
-    final cells = await _countCells(body, parsed.filter ?? outer.filter);
+  if (progress != null && !child) {
+    final cells =
+        await _countCells(body, parsed.filter ?? outer.filter, savedRun());
     if (cells != null) progress.plannedCells(cells);
   }
   PooledRuns? pooled;
@@ -587,6 +632,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     out = sink;
   }
   final tables = <Comparison>[];
+  final saved = savedRun();
   final settings = BenchmarkSettings(
     options: shared,
     filter: parsed.filter ?? outer.filter,
@@ -609,10 +655,11 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       zoneValues: {
         runMainZoneKey: true,
         if (pooled != null) pooledRunsZoneKey: pooled,
+        if (saved != null) savedRunZoneKey: saved,
         if (progress != null) runObserverKey: progress,
       },
     );
-    progress?.endProcess(_cellCount(tables));
+    progress?.endProcess(saved?.measuredCells ?? _cellCount(tables));
     // Read before `--save` writes, which may be the same file.
     final baseline = values['--baseline'];
     final before =
@@ -635,6 +682,39 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     await progress?.finish();
     if (file != null) platform.closeOutput(file);
   }
+}
+
+/// Why `--update` cannot go ahead.
+final class _UpdateRefused implements Exception {
+  const _UpdateRefused(this.message);
+
+  final String message;
+}
+
+/// The tables of the `--update` file in [values]; `null` without one.
+/// Only the parent of `--processes` checks where they were measured: the
+/// [child] processes run on the same machine.
+///
+/// Throws:
+/// - [_UpdateRefused] if the file cannot be read, or was measured where
+///   this run's times are not comparable and `--force` is not given.
+List<Comparison>? _savedTables(Map<String, String?> values, bool child) {
+  final path = values['--update'];
+  if (path == null) return null;
+  final List<Comparison> tables;
+  try {
+    tables = parseComparisons(platform.readText(path));
+  } on Exception catch (e) {
+    throw _UpdateRefused('Cannot read --update=$path: $e');
+  }
+  if (child || values.containsKey('--force')) return tables;
+  final changes = SavedRun(tables).environmentChanges(currentEnvironment());
+  if (changes.isNotEmpty) {
+    throw _UpdateRefused('Cannot update $path: the runs differ in '
+        '${changes.join(', ')}, so their times are not comparable. Measure '
+        'everything again, or pass --force to mix them.');
+  }
+  return tables;
 }
 
 /// Writes to [_sink] with [_progress] cleared first and drawn again after,

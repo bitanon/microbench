@@ -19,6 +19,10 @@ final class BenchmarkDiff {
   /// An old result summarized by another [Measurement.statistic], such as
   /// one saved by an earlier version, is summarized again from its samples
   /// the way the new result is; without samples, [warnings] says so.
+  ///
+  /// A cell the new run kept from the old one, as `runMain --update` does
+  /// for the groups it does not measure again, is in [changes] as
+  /// unchanged (see [BenchmarkChange.isKept]); [render] leaves it out.
   factory BenchmarkDiff(
     List<Comparison> before,
     List<Comparison> after, {
@@ -44,7 +48,10 @@ final class BenchmarkDiff {
           mismatched.add('${b.statistic.label} -> ${a.statistic.label}');
         } else {
           b = Measurement.fromSamples(b.sampleMicros,
-              runs: b.runs, size: b.size, statistic: a.statistic);
+              runs: b.runs,
+              size: b.size,
+              statistic: a.statistic,
+              measuredAt: b.measuredAt);
         }
       }
       final p = mannWhitneyP(b.sampleMicros, a.sampleMicros);
@@ -106,11 +113,16 @@ final class BenchmarkDiff {
           if (c.kind == ChangeKind.improvement) c
       ];
 
-  /// An aligned text table of every change, and a summary line.
+  /// An aligned text table of every change but the cells kept (see
+  /// [BenchmarkChange.isKept]), and a summary line that counts them.
   String render() {
+    final shown = [
+      for (final c in changes)
+        if (!c.isKept) c
+    ];
     final rows = <List<String>>[
       ['Benchmark', 'Before', 'After', 'Change', 'Verdict'],
-      for (final c in changes)
+      for (final c in shown)
         [
           c.label,
           _time(c.before),
@@ -133,12 +145,14 @@ final class BenchmarkDiff {
     }
     out.writeln();
     final counts = {for (final k in ChangeKind.values) k: 0};
-    for (final c in changes) {
+    for (final c in shown) {
       counts.update(c.kind, (n) => n + 1);
     }
+    final kept = changes.length - shown.length;
     out.writeln([
       for (final k in ChangeKind.values)
         if (counts[k]! > 0) '${counts[k]} ${k.name}',
+      if (kept > 0) '$kept not measured again',
     ].join(', '));
     for (final w in warnings) {
       out.writeln('Warning: $w');
@@ -243,6 +257,14 @@ final class BenchmarkChange {
   /// The p-value of the difference (see [mannWhitneyP]), when both results
   /// have samples.
   final double? pValue;
+
+  /// Whether the new run kept the old result rather than measuring this
+  /// cell again, as `runMain --update` does for the groups it does not
+  /// measure: both results have the same [Measurement.measuredAt].
+  bool get isKept => switch ((before?.measuredAt, after?.measuredAt)) {
+        (final b?, final a?) => a == b,
+        _ => false,
+      };
 
   /// New time over old time: 1.1 is 10% slower. `null` unless both results
   /// exist.
