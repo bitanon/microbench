@@ -29,8 +29,9 @@ const programOptionsUsage = '''
   --batch=MS          the time one timed batch should take, in milliseconds
   --processes=N       measure in N processes, one after another, and pool
                       their samples (default: 3 with --full, else 1)
-  --filter=REGEX      only rows whose "title / group / row" matches
-  --format=FORMAT     text, markdown, html, json, or a name registered in
+  --filter=REGEX      only rows whose "title / group / row" matches,
+                      ignoring case
+  --format=FORMAT    text, markdown, html, json, or a name registered in
                       BenchmarkSettings.formats (default: from --out, else text)
   --out=FILE          also write the tables to FILE
   --save=FILE         save every result as JSON lines, for --baseline or diff
@@ -208,7 +209,10 @@ BenchmarkSettings _settings(
         ? preset
         : (preset ?? base ?? BenchmarkOptions.standard)
             .copyWith(statistic: statistic, batchTarget: batch),
-    filter: switch (values['--filter']) { final f? => RegExp(f), _ => null },
+    filter: switch (values['--filter']) {
+      final f? => RegExp(f, caseSensitive: false),
+      _ => null
+    },
     renderer: renderer,
     formats: formats,
     verify: values.containsKey('--verify'),

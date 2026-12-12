@@ -36,7 +36,8 @@ dart run microbench --filter=join            # rows whose "title / group / row" 
 dart run microbench --filter='^Encode / '    # a whole group
 ```
 
-The filter is a regular expression. Filtering out a group's first row
+The filter is a regular expression that ignores case, so `--filter=utf8`
+also matches `UTF8`. Filtering out a group's first row
 leaves that group without a baseline, so it shows no ratios.
 
 ## Choosing a runtime
@@ -167,7 +168,7 @@ void main(List<String> args) => runMain(args, () {
 | `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median`, `fenced-mean`, `iq-mean`, `hodges-lehmann` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean)) |
 | `--batch=MS`             | the time one timed batch should take (default 50, 5 with `--quick`)                                                                                                                           |
 | `--processes=N`          | measure in N processes and pool their samples (default 3 with `--full`, else 1)                                                                                                               |
-| `--filter=REGEX`         | only rows whose `title / group / row` matches                                                                                                                                                 |
+| `--filter=REGEX`         | only rows whose `title / group / row` matches, ignoring case                                                                                                                                  |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
 | `--out=FILE`             | also write the tables to FILE; Markdown and HTML end with the machine they ran on                                                                                                             |
 | `--verify`               | stop if the rows of a group return different results                                                                                                                                          |

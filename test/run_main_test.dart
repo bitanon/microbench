@@ -32,6 +32,12 @@ void main() {
       expect(s.renderer, isA<MarkdownTableRenderer>());
     });
 
+    test('--filter ignores case', () async {
+      final s = await settingsFor(['--filter=^utf8 / encode']);
+      expect(s.includes(null, 'UTF8', 'Encode'), isTrue);
+      expect(s.includes(null, 'UTF16', 'Encode'), isFalse);
+    });
+
     test('--full and --format=html', () async {
       final s = await settingsFor(['--full', '--processes=1', '--format=html']);
       expect(s.options, same(BenchmarkOptions.full));
