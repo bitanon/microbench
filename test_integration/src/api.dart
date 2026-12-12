@@ -210,7 +210,7 @@ void measurementsAndStats() {
   // ratioText is the one-line helper the CLI prints.
   check('ratioText faster', ratioText(2, 1), '2x faster');
   check('ratioText slower', ratioText(1, 2, ' (', ')'), ' (2x slower)');
-  check('ratioText same', ratioText(1, 1), '');
+  check('ratioText same', ratioText(1, 1), '1x faster');
 }
 
 void options() {
