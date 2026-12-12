@@ -1,17 +1,15 @@
-# _next_
+# 0.9.1
 
 Every row shows its ratio to the baseline again, even `1x`, and `--filter`
 ignores case.
 
-- 💥 **Breaking Changes**
+- 🔧 **Improvements**
   - A row whose ratio to the baseline rounds to 1 at two decimals shows it
     again instead of nothing: `🔺1x` or `🔻1x` in Markdown and HTML,
     `(1x faster)` or `(1x slower)` in text, and `1× faster` or `1× slower`
     in the progress panel.
   - `--filter` ignores case: `--filter=utf8` also matches a row named
-    `UTF8`. A pattern that told rows apart only by case now matches them
-    all; to match case, call `runMain` without `--filter`, inside
-    `BenchmarkSettings(filter: RegExp(...)).apply`.
+    `UTF8`.
 
 # 0.9.0
 
