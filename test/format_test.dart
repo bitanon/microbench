@@ -100,9 +100,10 @@ void main() {
       expect(ratioText(3, 2, '(', ')'), '(1.5x faster)');
     });
 
-    test('is empty when equal to two decimals', () {
-      expect(ratioText(1, 1), '');
-      expect(ratioText(1.001, 1), '');
+    test('shows 1x when equal to two decimals', () {
+      expect(ratioText(1, 1), '1x faster');
+      expect(ratioText(1.001, 1), '1x faster');
+      expect(ratioText(1, 1.001), '1x slower');
     });
 
     test('is empty when a score is not positive', () {

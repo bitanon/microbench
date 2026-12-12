@@ -54,7 +54,7 @@ abstract class Benchmark {
   /// prints one line per benchmark comparing it with this one.
   ///
   /// The best result is marked `[best]`. Each of [others] shows how many
-  /// times faster or slower it is than this benchmark, and nothing when the
+  /// times faster or slower it is than this benchmark, even `1x` when the
   /// two are equal to two decimals.
   ///
   /// Parameters:

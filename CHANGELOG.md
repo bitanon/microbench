@@ -1,3 +1,13 @@
+# _next_
+
+Every row shows its ratio to the baseline again, even `1x`.
+
+- 💥 **Breaking Changes**
+  - A row whose ratio to the baseline rounds to 1 at two decimals shows it
+    again instead of nothing: `🔺1x` or `🔻1x` in Markdown and HTML,
+    `(1x faster)` or `(1x slower)` in text, and `1× faster` or `1× slower`
+    in the progress panel.
+
 # 0.9.0
 
 `--update` measures again only part of a saved run, and Markdown and HTML

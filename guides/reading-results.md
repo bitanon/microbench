@@ -41,11 +41,11 @@ which switches to Throughput.
 ```text
 Same work twice  Rate
   first          109.51K ops/s
-  second         109.66K ops/s
+  second         109.66K ops/s (1x faster)
   third          110.71K ops/s [best] (1.01x faster)
 ```
 
-A row always shows its ratio to the baseline, and nothing when the two are
+A row always shows its ratio to the baseline, even `1x` when the two are
 equal to two decimals, as for `second`. A small ratio such as `1.01x` can
 be noise: with `--full`, compare it with the `±` margins, and if the
 difference matters, repeat the run on representative inputs.

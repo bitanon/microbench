@@ -74,8 +74,8 @@ String formatDuration(num micros) {
 }
 
 /// `2.5x faster` or `2.5x slower` for [score] against [baseline], wrapped in
-/// [prefix] and [suffix]; empty when either is not positive or they are
-/// equal to two decimals.
+/// [prefix] and [suffix], even `1x` when they are equal to two decimals;
+/// empty only when either is not positive.
 String ratioText(
   double score,
   double baseline, [
@@ -86,6 +86,5 @@ String ratioText(
   final faster = score >= baseline;
   final ratio = faster ? score / baseline : baseline / score;
   final text = formatDecimal(ratio);
-  if (text == '1') return '';
   return '$prefix${text}x ${faster ? 'faster' : 'slower'}$suffix';
 }

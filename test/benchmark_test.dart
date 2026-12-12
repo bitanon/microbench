@@ -188,7 +188,7 @@ void main() {
         'mine: 4 Gbps',
         'fast: 8 Gbps [best] (2x faster)',
         'slow: 1 Gbps (4x slower)',
-        'same: 4 Gbps',
+        'same: 4 Gbps (1x faster)',
       ]);
     });
 
@@ -199,14 +199,14 @@ void main() {
       expect(lines, ['mine: 500K ops/s [best]']);
     });
 
-    test('shows no ratio for equal results', () async {
+    test('shows 1x for equal results', () async {
       // The representative time is the mean of the samples, 3 us here
       // (five samples are too few to trim one).
       final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
       final lines = <String>[];
       await FixedBenchmark('mine', same)
           .measureDiff([FixedBenchmark('other', same)], log: lines.add);
-      expect(lines.last, 'other: 2.67 Gbps [best]');
+      expect(lines.last, 'other: 2.67 Gbps [best] (1x faster)');
     });
 
     test('a size known only after setup still shows throughput', () async {

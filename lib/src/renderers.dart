@@ -116,8 +116,7 @@ final class CellStyle {
   /// Precedes the ratio of a cell slower than the baseline.
   final String slowerMark;
 
-  /// No longer shown: every cell shows its ratio to the baseline, and none
-  /// when it is 1 to two decimals.
+  /// No longer shown: every cell shows its ratio to the baseline.
   @Deprecated('No longer shown; cells always show their ratio')
   final String similarMark;
 
@@ -137,7 +136,7 @@ final class CellStyle {
     return barFilled * filled + barEmpty * (barWidth - filled);
   }
 
-  /// The ratio to the baseline after its mark, such as `🔻2.5x`, or empty
+  /// The ratio to the baseline after its mark, such as `🔻2.5x`, even `🔻1x`
   /// when it is 1 to two decimals; otherwise [bestMark] for the best cell;
   /// otherwise empty. So with a baseline and [ratios], only the baseline
   /// cell can get [bestMark].
@@ -146,7 +145,6 @@ final class CellStyle {
     if (ratios && ratio != null && ratio > 0) {
       final faster = ratio >= 1;
       final text = formatDecimal(faster ? ratio : 1 / ratio);
-      if (text == '1') return '';
       return '${faster ? fasterMark : slowerMark}${text}x';
     }
     return cell.isBest ? bestMark : '';

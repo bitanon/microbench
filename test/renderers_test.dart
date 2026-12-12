@@ -253,11 +253,11 @@ void main() {
       expect(const CellStyle(barWidth: 4).bar(cell), '█░░░');
     });
 
-    test('a ratio that rounds to 1 shows no mark', () {
-      expect(const CellStyle().marks(cell), '');
+    test('a ratio that rounds to 1 still shows, as 1x', () {
+      expect(const CellStyle().marks(cell), '🔺1x');
     });
 
-    test('a best cell whose ratio rounds to 1 shows no mark either', () {
+    test('a best cell whose ratio rounds to 1 shows it, not the best mark', () {
       final best = ComparisonCell(
         measurement: fixed(1),
         score: 1,
@@ -267,7 +267,7 @@ void main() {
         isSimilar: true,
       );
       expect(best.isBest, isTrue);
-      expect(const CellStyle().marks(best), '');
+      expect(const CellStyle().marks(best), '🔻1x');
     });
 
     test('a similar cell still shows its ratio', () {
@@ -284,15 +284,15 @@ void main() {
   });
 
   group('equal cells', () {
-    test('show no ratio in any format', () {
+    test('show 1x in every format', () {
       final t = similarRows();
       // 10 us per run, from one process: no confidence margin.
       expect(const MarkdownTableRenderer().render(t),
-          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps |'));
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 🔺1x |'));
       expect(const HtmlTableRenderer().render(t),
-          contains('<small>800 Mbps</small>'));
+          contains('<small>800 Mbps &#128314;1x</small>'));
       final text = const TextTableRenderer().render(t);
-      expect(text, contains('  B  800 Mbps\n'));
+      expect(text, contains('  B  800 Mbps (1x faster)\n'));
       expect(text, isNot(contains('≈')));
     });
   });

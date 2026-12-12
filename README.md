@@ -192,7 +192,7 @@ them, so one lucky or unlucky process cannot decide the result, and shows
 each time with its 95% confidence margin, such as `±0.5%`.
 
 `[best]` marks the best measured score in a column. Every other row shows
-how many times faster or slower it is than the baseline, and nothing when
+how many times faster or slower it is than the baseline, even `1x` when
 the two are equal to two decimals. A small ratio can still be noise:
 compare it with the margins. Check that both variants do equivalent work
 with `--verify`, and repeat close comparisons on representative inputs.

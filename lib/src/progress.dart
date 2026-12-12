@@ -890,8 +890,8 @@ final class ProgressReporter implements Progress {
   }
 
   /// How [b] compares with the cell's first benchmark so far:
-  /// `1.41× faster`; `null` for the first, before both have samples, or
-  /// when the two are equal to two decimals.
+  /// `1.41× faster`, even `1× faster` when the two are equal to two
+  /// decimals; `null` for the first, or before both have samples.
   String? _ratio(BenchProgress b) {
     final first = state.benches.first;
     if (identical(b, first)) return null;
@@ -900,7 +900,6 @@ final class ProgressReporter implements Progress {
     if (base == null || mine == null || base <= 0 || mine <= 0) return null;
     final faster = base >= mine;
     final text = formatDecimal(faster ? base / mine : mine / base);
-    if (text == '1') return null;
     return faster
         ? _paint('32', '$text× faster')
         : _paint('31', '$text× slower');

@@ -15,8 +15,8 @@ import 'settings.dart';
 /// Compares closures that do the same work, and prints a table.
 ///
 /// The first entry of [variants] is the baseline; the others show how many
-/// times faster or slower they are, and nothing when equal to two
-/// decimals. A closure that returns a [Future] is awaited on every run.
+/// times faster or slower they are, even `1x` when equal to two decimals.
+/// A closure that returns a [Future] is awaited on every run.
 ///
 /// ```dart
 /// await compare('join', {

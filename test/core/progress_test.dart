@@ -475,8 +475,11 @@ void main() {
           text,
           contains(
               '   ○ c  ██████████      8/8  4 us/run     ±2.4%  2× slower'));
-      // Equal to two decimals: no ratio at all.
-      expect(text, contains('   ● d  ██████████      8/8  2 us/run     ±0%'));
+      // Equal to two decimals: the ratio still shows, as 1×.
+      expect(
+          text,
+          contains(
+              '   ● d  ██████████      8/8  2 us/run     ±0%    1× slower'));
       final colored = panel.join('\n');
       // Yellow when the samples vary by more than 2%; the ratio colored by
       // which way it goes.

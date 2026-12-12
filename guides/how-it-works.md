@@ -270,8 +270,8 @@ up to 30% with it.
 ## Deciding whether a difference is real
 
 Two benchmarks rarely measure exactly the same. A table always shows the
-ratio to the baseline, and nothing only when it is 1 to two decimals; the
-95% margins tell how much of a small ratio may be noise. To tell a real
+ratio to the baseline, even `1x` when it is 1 to two decimals; the 95%
+margins tell how much of a small ratio may be noise. To tell a real
 difference from noise, microbench compares the two sets of samples with a
 **Mann-Whitney U test**, which assumes nothing about their distribution.
 Its result is in `ComparisonCell.isSimilar` (at the 5% level, `alpha`),
