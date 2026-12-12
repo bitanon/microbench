@@ -1,10 +1,10 @@
 # Commit and CHANGELOG: notes for microbench
 
 Read with the shared `commit-and-changelog` skill
-(<https://github.com/bitanon/agent-skills/blob/main/skills/commit-and-changelog/SKILL.md>,
-or `../agent-skills/skills/commit-and-changelog/SKILL.md`), which sets the
-CHANGELOG shape for every repository. These notes add only what it cannot
-know.
+(<https://github.com/bitanon/agent-skills/blob/main/plugins/dart/skills/commit-and-changelog/SKILL.md>,
+or `../agent-skills/plugins/dart/skills/commit-and-changelog/SKILL.md`), which
+sets the CHANGELOG shape for every repository. These notes add only what it
+cannot know.
 
 - **Users** read the tables, the progress panel and the Dart API. Name
   options (`--full`), functions (`compare`) and icons as printed.
