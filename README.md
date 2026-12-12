@@ -31,6 +31,15 @@ Compare Dart implementations on the same inputs, see how their timings vary,
 and check for regressions across revisions. Run benchmarks as native
 executables, on the Dart VM, or as JavaScript and WebAssembly on Node.js.
 
+- Side-by-side comparison tables against a baseline
+- Significance tests and 95% confidence margins
+- Regression checks in CI against a saved run
+- Runs AOT, JIT, as JavaScript and as WebAssembly
+- Text, Markdown, HTML and JSON reports
+- Zero dependencies
+
+## ✨ Highlights
+
 - **Fair comparisons.** Variants warm up in turns and are timed in
   alternating rounds through one shared timing loop.
 - **Honest numbers.** `--full` gives each time a 95% confidence margin,
