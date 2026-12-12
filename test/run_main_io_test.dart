@@ -558,6 +558,17 @@ Future<void> main(List<String> args) async {
       expect(exitCode, 1);
       expect(File(out).readAsStringSync(), contains('regression'));
     });
+
+    test('--save and --baseline of one file compare with what it held',
+        () async {
+      final file = pathIn(temp(), 'same.jsonl');
+      await quiet(() => runMain(['--save=$file'],
+          () => runComparison(columns: ['x'], groups: oneRow(10))));
+      await quiet(() => runMain(['--save=$file', '--baseline=$file'],
+          () => runComparison(columns: ['x'], groups: oneRow(20))));
+      expect(exitCode, 1);
+      expect(savedCell(file).runtimeMicros, 20);
+    });
   });
 
   group('runMain rejection', () {

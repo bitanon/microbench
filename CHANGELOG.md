@@ -1,3 +1,12 @@
+# _next_
+
+`--save` and `--baseline` can name the same file.
+
+- 🐛 **Fixes**
+  - `--save` and `--baseline` naming the same file compared the run with
+    itself, because `--save` wrote the file before `--baseline` read it.
+    The baseline is now read first.
+
 # 0.8.0
 
 Tables always show how much faster or slower each row is, and progress

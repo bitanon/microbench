@@ -613,15 +613,18 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
       },
     );
     progress?.endProcess(_cellCount(tables));
+    // Read before `--save` writes, which may be the same file.
+    final baseline = values['--baseline'];
+    final before =
+        baseline == null ? null : parseComparisons(platform.readText(baseline));
     final save = values['--save'];
     if (save != null) {
       platform.writeText(
           save, [for (final t in tables) '${jsonEncode(t.toJson())}\n'].join());
     }
-    final baseline = values['--baseline'];
-    if (baseline != null) {
+    if (before != null) {
       final diff = BenchmarkDiff(
-        parseComparisons(platform.readText(baseline)),
+        before,
         tables,
         threshold: double.parse(values['--threshold'] ?? '5') / 100,
       );
