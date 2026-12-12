@@ -1,19 +1,16 @@
-# _next_
+# 0.9.2
 
 Decoders measured with `runMain` no longer run up to 3x slower in native
 code, and reports no longer name the processor's model.
 
 - 🐛 **Fixes**
-  - A program measured with `runMain` no longer compiles its decoders
-    into slower code, as it could since 0.9.0: Base-16 decoding measured
-    2-3x slower in AOT. Naming the processor ran a command with
-    `Process.runSync`, whose output the SDK decodes with an untyped
-    `decode` call, so the compiler assumed that every `decode` method of
-    the program could take any argument, and a decoder that inherits
-    `Codec.decode` read its input through virtual calls. The `> Measured
-    on` line and `environmentSummary()` now leave out the processor's
-    model and start with the number of logical processors, as they did
-    when the model could not be read.
+  - A program that calls `runMain` no longer compiles its decoders into
+    slower native code, as it could since 0.9.0: Base-16 decoding measured
+    2-3x slower in AOT. Reading the processor's model with
+    `Process.runSync` caused it, so the `> Measured on` line and
+    `environmentSummary()` now start with the number of logical processors
+    and leave out the model. A benchmark program that calls
+    `Process.runSync` itself can slow its decoders the same way.
 
 # 0.9.1
 
