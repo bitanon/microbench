@@ -75,9 +75,7 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
   - `cli/`: native only. `command.dart` (`run`, `diff`, `pool`, `help`),
-    `runner.dart` (discover, compile, run targets), `report_file.dart`,
-    `machine.dart` (the processor's model name, from each operating
-    system).
+    `runner.dart` (discover, compile, run targets), `report_file.dart`.
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.
@@ -93,6 +91,13 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
 - **Generic.** No project names, hard-coded libraries, units or emoji that a
   user cannot change. Defaults are fine; lock-in is not.
 - **Zero runtime dependencies.** No `dependencies:` in `pubspec.yaml`.
+- **Nothing in a benchmark program may slow what it measures.** Code that
+  `runMain` can reach is compiled into the user's program, and the AOT
+  compiler's whole-program type analysis then shapes the user's code too.
+  Never `Process.runSync` in `lib/`: the SDK decodes its output with an
+  untyped `decode` call, after which every `decode` method of the program
+  may take any argument, and decoders measured 2-3x slower. A test in
+  `test/report_file_test.dart` fails on it.
 - **SDK floor 3.0.0.** Use Dart 3.0 freely: records, patterns, `switch`
   expressions, `sealed`/`final` classes. Nothing newer: no extension types
   (3.3), digit separators (3.6), wildcard `_` variables (3.7) or

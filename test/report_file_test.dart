@@ -7,7 +7,6 @@ library;
 import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
-import 'package:microbench/src/cli/machine.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
@@ -41,12 +40,29 @@ void main() {
   });
 
   group('environmentSummary', () {
-    test('names the processor, operating system, Dart version and runtime', () {
+    test('names the processor count, OS, Dart version and runtime', () {
       expect(
           environmentSummary(),
-          '$processorName, ${Platform.numberOfProcessors} logical processors; '
+          '${Platform.numberOfProcessors} logical processors; '
           '${Platform.operatingSystem} ${Platform.operatingSystemVersion}; '
           'Dart ${Platform.version}, JIT');
+    });
+
+    // The SDK decodes the output of Process.runSync with an untyped call to
+    // `decode`, so in a program that can reach it, the AOT compiler assumes
+    // that every `decode` method takes any argument. A decoder that
+    // inherits Codec.decode then reads its input through virtual calls:
+    // Base-16 decoding measured 2-3x slower in a benchmark program that
+    // named the processor this way.
+    test('no file of lib/ calls Process.runSync', () {
+      final calls = [
+        for (final file in Directory('lib').listSync(recursive: true))
+          if (file is File &&
+              file.path.endsWith('.dart') &&
+              file.readAsStringSync().contains('Process.runSync'))
+            file.path,
+      ];
+      expect(calls, isEmpty);
     });
   });
 }

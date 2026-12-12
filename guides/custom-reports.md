@@ -155,11 +155,11 @@ Future<void> main(List<String> args) => runMain(args, () async {
 - `ReportFile(path)`: a `StringSink` that writes through to a file and
   echoes to the console. Each write reaches the disk at once, so an
   interrupted run keeps what it measured.
-- `environmentSummary()`: one line naming the processor's model and its
-  logical processors, the operating system, and the Dart version and
-  runtime, for the report's footer. On Linux, macOS and Windows the model
-  comes from the operating system; where it cannot be read, the line
-  starts with the processor count.
+- `environmentSummary()`: one line naming the number of logical
+  processors, the operating system, and the Dart version and runtime, for
+  the report's footer. It leaves out the processor's model, which only a
+  command reports, and running one from a benchmark program can slow down
+  the code it measures: name the machine in your own text when it matters.
 
 From the command line, `--out` writes the tables, and a Markdown or HTML
 file ends with that line, as `> Measured on ...`:

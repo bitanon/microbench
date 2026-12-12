@@ -541,8 +541,9 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// when FILE cannot be read, nothing is measured and the exit code is 1.
 ///
 /// When `--format` or `--out` picks the renderer, the report ends with its
-/// `TableRenderer.trailer`: in Markdown and HTML, a line naming the
-/// processor, operating system and Dart version (see `environmentSummary`).
+/// `TableRenderer.trailer`: in Markdown and HTML, a line naming the number
+/// of logical processors, the operating system and the Dart version (see
+/// `environmentSummary`).
 ///
 /// Files (`--out`, `--save`, `--baseline`, `--update`) and `--processes`
 /// need `dart:io`; on the web, redirect the output instead. An invalid

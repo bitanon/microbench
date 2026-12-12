@@ -4,7 +4,6 @@
 import 'dart:io';
 
 import '../environment.dart' show detectRuntime;
-import 'machine.dart';
 
 /// A [StringSink] that writes to a file, and optionally echoes to stdout.
 ///
@@ -59,15 +58,21 @@ final class ReportFile implements StringSink {
   void close() => _file.closeSync();
 }
 
-/// One line describing where the benchmarks ran, for a report's footer:
-/// the processor's model name, when the operating system reports it, and
-/// its number of logical processors; the operating system; the Dart
-/// version and runtime (see [detectRuntime]). Benchmark numbers mean little
-/// without it. Without a model name, the line starts with the count.
+/// One line describing where the benchmarks ran, for a report's footer: the
+/// number of logical processors, the operating system, and the Dart version
+/// and runtime (see [detectRuntime]). Benchmark numbers mean little without
+/// it.
 ///
 /// ```text
-/// AMD Ryzen 7 5800X 8-Core Processor, 16 logical processors; windows
-/// "Windows 10 Pro" 10.0 (Build 19045); Dart 3.10.4 (stable) (...) on
-/// "windows_x64", AOT
+/// 16 logical processors; windows "Windows 10 Pro" 10.0 (Build 19045);
+/// Dart 3.10.4 (stable) (...) on "windows_x64", AOT
 /// ```
-String environmentSummary() => summarizeEnvironment(processorName);
+///
+/// It does not name the processor's model, which only a command such as
+/// `lscpu` reports: running a command from a benchmark program can slow
+/// down the code it measures. Name the machine in the report's own text
+/// when it matters.
+String environmentSummary() =>
+    '${Platform.numberOfProcessors} logical processors; '
+    '${Platform.operatingSystem} ${Platform.operatingSystemVersion}; '
+    'Dart ${Platform.version}, ${detectRuntime().toUpperCase()}';

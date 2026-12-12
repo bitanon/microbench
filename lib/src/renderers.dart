@@ -25,7 +25,7 @@ abstract class TableRenderer {
 
   /// The text after the last table of a report that `runMain` writes,
   /// given [environment]: one line describing where the benchmarks ran,
-  /// such as the processor (see `environmentSummary` in
+  /// such as the operating system (see `environmentSummary` in
   /// `package:microbench/io.dart`). Not written on the web, where nothing
   /// describes the machine. Nothing by default.
   String trailer(String environment) => '';
