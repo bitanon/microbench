@@ -71,6 +71,8 @@ final table = await compareTable(
 | 0.9                                       | 0.10                                                                                  |
 | ----------------------------------------- | ------------------------------------------------------------------------------------- |
 | `compareTable` writes Markdown by default | it writes text; pass `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md` |
+| `--update=FILE --save=FILE`               | `--update=FILE`, which saves back to FILE                                             |
+| only `--name=value`                       | also `--name value` and short forms such as `-p 3`; `--name=value` still works        |
 
 ## Saved runs
 

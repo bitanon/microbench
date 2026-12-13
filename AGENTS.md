@@ -61,20 +61,25 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
 - `lib/src/`, one file per concern:
   - values: `format.dart`, `metric.dart`, `options.dart`, `statistic.dart`,
     `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,
-    `environment.dart`;
+    `environment.dart`, `version.dart` (`packageVersion`, kept equal to
+    `pubspec.yaml` by a test);
   - measuring: `benchmark.dart` (the classes), `engine.dart` (the timing
     loop, warmup and rounds: **the product**);
   - tables: `comparison.dart` (models, ranking, warnings, JSON parsing),
     `run_comparison.dart`, `renderers.dart`, `diff.dart`, `pool.dart`
     (pooling the cells of the processes of `--processes`, and the saved
     run `--update` brings up to date);
-  - entry points: `suite.dart` (`benchmark`/`suite`), `settings.dart` (zone-scoped
-    `RunSettings`), `run_main.dart` (options parsing, `microbench`);
+  - entry points: `suite.dart` (`benchmark`/`suite`), `settings.dart`
+    (zone-scoped `RunSettings`), `args.dart` (the option parser and help
+    layout, shared by programs and the runner), `run_main.dart` (the
+    program options, `microbench`);
   - `platform/`: `dart:io` access for the core, through `platform_io.dart`
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
-  - `cli/`: native only. `command.dart` (`run`, `diff`, `help`),
-    `runner.dart` (discover, compile, run targets), `report_file.dart`.
+  - `cli/`: native only. `command.dart` (`run`, `diff`, `help`, and the
+    runner's own options), `runner.dart` (discover, compile, run targets,
+    and refuse a project on another microbench version),
+    `report_file.dart`.
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.

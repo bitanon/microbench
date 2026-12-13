@@ -161,23 +161,32 @@ void main(List<String> args) => microbench(args, () {
 
 ## Every option
 
-| Option                   | Effect                                                                                                                                                                                        |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--quick` / `--full`     | shorter or longer runs (see above)                                                                                                                                                            |
-| `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean))                                             |
-| `--processes=N`          | measure in N processes and pool their samples (default 3 with `--full`, else 1)                                                                                                               |
-| `--filter=REGEX`         | only rows whose `title / suite / row` matches, ignoring case                                                                                                                                  |
-| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
-| `--out=FILE`             | also write the tables to FILE; Markdown and HTML end with the machine they ran on                                                                                                             |
-| `--verify`               | stop if the rows of a suite return different results                                                                                                                                          |
-| `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `plain` or `off` ([more](#progress))                                                                                          |
-| `--save=FILE`            | save every result as JSON lines                                                                                                                                                               |
-| `--baseline=FILE`        | compare with saved results; exit code 1 on a regression                                                                                                                                       |
-| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                              |
-| `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, and report them all ([more](#updating-part-of-a-report))                                      |
-| `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                       |
-| `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)                                                                                                                                       |
-| `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                             |
+| Option                   | Effect                                                                                                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-q, --quick` / `--full` | shorter or longer runs (see above)                                                                                                                                                                                          |
+| `-p, --processes=N`      | measure in N processes and pool their samples (default 3 with `--full`, else 1)                                                                                                                                             |
+| `--samples=N`            | timed batches per benchmark, over all processes, in place of the preset's 12, 40 or 120                                                                                                                                     |
+| `--warmup=MS`            | the least warmup per benchmark, in milliseconds, in place of the preset's 20, 100 or 500                                                                                                                                    |
+| `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean))                                                                           |
+| `-f, --filter=REGEX`     | only rows whose `title / suite / row` matches, ignoring case                                                                                                                                                                |
+| `--verify`               | stop if the rows of a suite return different results                                                                                                                                                                        |
+| `-b, --baseline=FILE`    | compare with saved results; exit code 1 on a regression                                                                                                                                                                     |
+| `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                                                            |
+| `-s, --save=FILE`        | save every result as JSON lines                                                                                                                                                                                             |
+| `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, report them all, and save them to FILE, or to `--save` ([more](#updating-part-of-a-report))                                 |
+| `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                                                     |
+| `-o, --out=FILE`         | also write the tables to FILE, in the format `--format` or its extension names; Markdown and HTML end with the machine they ran on. Repeat it for more files: the first is written as the run goes, the others when it ends |
+| `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered (default: from the first `--out`, else `text`)                                                                                                                       |
+| `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `plain` or `off` ([more](#progress))                                                                                                                        |
+| `-t, --target=LIST`      | runner only: `jit`, `aot`, `js`, `wasm`, or `all` for the four (default `aot`)                                                                                                                                              |
+| `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                                                           |
+| `-h, --help`             | show the help                                                                                                                                                                                                               |
+| `-V, --version`          | print the microbench version                                                                                                                                                                                                |
+
+A value follows `=` or a space, so `-p3`, `-p 3`, `--processes 3` and
+`--processes=3` are the same, and short flags combine, as in `-qp3`. A
+mistyped option stops the run with exit code 64 and names the closest one,
+such as `did you mean --processes?`.
 
 `dart run microbench help` prints the same list, and
 `dart run microbench diff` is covered in
@@ -191,7 +200,7 @@ measure only those, and keep the rest of the saved run:
 ```sh
 dart run microbench --full --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
 # later, after changing the code that joins strings
-dart run microbench --full --filter=join --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
+dart run microbench --full --filter=join --update=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
 With `--update=FILE`, the program runs as usual, but only some suites are
@@ -209,14 +218,14 @@ measured:
   program no longer has are left out.
 
 The program writes its whole report, its own headings included, so
-`--out` gets a complete file; `--save` writes the merged results, here back
-to the same file. A suite measured again replaces FILE's cells.
+`--out` gets a complete file, and saves the merged results back to FILE, or
+to `--save` when given. A suite measured again replaces FILE's cells.
 
 Every cell records when it was measured, so `diff` and `--baseline` list
 only the cells measured again and count the others as "not measured
 again". To see what an update changed, compare with the file it updated:
-`--update=all.jsonl --baseline=all.jsonl --save=all.jsonl` reads the
-baseline before saving.
+`--update=all.jsonl --baseline=all.jsonl` reads the baseline before
+saving.
 
 Give each program its own file, as with `--save`. Mixing runs is only
 fair on the same machine and setup. `--update` refuses

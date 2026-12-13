@@ -20,17 +20,20 @@ import 'package:microbench/src/environment.dart' show currentEnvironment;
 import 'package:microbench/src/run_main.dart'
     show
         ProgressPlatform,
+        processShareZoneKey,
+        programUsage,
         progressElsewhereZoneKey,
         progressZoneKey,
         runAgainZoneKey;
+import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
 import 'utils.dart';
 
 /// A stand-in for another process that fails to start.
-Future<String> failingProcess(
-        List<String> args, void Function(String json)? onProgress) async =>
+Future<String> failingProcess(List<String> args, int share,
+        void Function(String json)? onProgress) async =>
     throw StateError('boom');
 
 /// The line that ends a Markdown or HTML report of `microbench` on this
@@ -118,7 +121,8 @@ void main() => benchmark('plain', () => 1);
     final dir = buildDirPerTest('processes_');
 
     // The other process checks the arguments it gets: report options left
-    // out, measuring in one process, --save before the program's own ones.
+    // out, measuring in one process, --save before the program's own ones;
+    // and its share of the measurement.
     const program = '''
 import 'dart:convert';
 import 'dart:io';
@@ -128,9 +132,10 @@ Future<void> main(List<String> args) async {
   if (args.contains('--processes=1')) {
     final save = args.firstWhere((a) => a.startsWith('--save='));
     final expected = ['--quick', '--filter=kept', '--processes=1',
-        '--format=json', '--process-share=2', save, '--', 'own'];
-    if (jsonEncode(args) != jsonEncode(expected)) {
-      stderr.write('got \$args');
+        '--format=json', save, '--', 'own'];
+    final share = Platform.environment['MICROBENCH_PROCESS_SHARE'];
+    if (jsonEncode(args) != jsonEncode(expected) || share != '2') {
+      stderr.write('got \$args, share \$share');
       exitCode = 5;
       return;
     }
@@ -193,10 +198,12 @@ Future<void> main(List<String> args) async {
     test('the other processes get the measuring options', () async {
       final fixedRow = FixedBenchmark('r', Measurement.fromSamples([1]));
       final calls = <List<String>>[];
+      final shares = <int>[];
       final save = pathIn(temp(), 'in_process.jsonl');
-      Future<String> other(
-          List<String> args, void Function(String json)? onProgress) async {
+      Future<String> other(List<String> args, int share,
+          void Function(String json)? onProgress) async {
         calls.add(args);
+        shares.add(share);
         final table = oneColumn('T', {
           'r': Measurement.fromSamples([100, 200], runs: 2)
         });
@@ -229,10 +236,10 @@ Future<void> main(List<String> args) async {
         '--quick',
         '--processes=1',
         '--format=json',
-        '--process-share=3',
         '--',
         'own',
       ]);
+      expect(shares, [3, 3]);
       // This process measures its third too.
       expect(fixedRow.lastOptions!.samples, 4);
       expect(fixedRow.lastOptions!.rounds, 2);
@@ -253,16 +260,26 @@ Future<void> main(List<String> args) async {
       expect(exitCode, 1);
     });
 
-    test('--process-share measures a share of the samples', () async {
+    test('MICROBENCH_PROCESS_SHARE measures a share of the samples', () async {
       MeasureOptions? seen;
-      await quiet(() => microbench(
-          ['--quick', '--process-share=2', '--progress=off'],
-          () => seen = RunSettings.current.options));
+      Future<void> share(String share, List<String> args) =>
+          quiet(() => runZoned(
+              () => microbench(args, () => seen = RunSettings.current.options),
+              zoneValues: {processShareZoneKey: share}));
+      await share('2', ['--quick', '--progress=off']);
       expect(seen!.samples, 6);
       // Without a preset, a share of the standard options.
-      await quiet(() => microbench(['--process-share=4', '--progress=off'],
-          () => seen = RunSettings.current.options));
+      await share('4', ['--progress=off']);
       expect(seen!.samples, 10);
+      // Not a whole number of at least 1: a usage error.
+      for (final bad in ['0', 'x']) {
+        exitCode = 0;
+        seen = null;
+        await share(bad, ['--quick']);
+        expect(seen, isNull);
+        expect(exitCode, 64);
+      }
+      exitCode = 0;
       await quiet(() => microbench(
           ['--progress=off'], () => seen = RunSettings.current.options));
       expect(seen, isNull);
@@ -291,8 +308,8 @@ Future<void> main(List<String> args) async {
         );
 
     // A child process: its state lines, then its saved table.
-    Future<String> child(
-        List<String> args, void Function(String json)? onProgress) async {
+    Future<String> child(List<String> args, int share,
+        void Function(String json)? onProgress) async {
       onProgress!('{"g":"g","c":"x","b":[{"n":"r","p":4,"w":1,"k":3,'
           '"e":2.5}],"r":1,"R":2,"q":2,"v":true,"n":0}');
       onProgress('{"g":"g","c":"x","b":[],"r":1,"R":2,"q":2,"v":true,'
@@ -547,6 +564,35 @@ Future<void> main(List<String> args) async {
       });
     }
 
+    test('-o repeats: each file in the format its extension names', () async {
+      final md = pathIn(temp(), 'a.md');
+      final json = pathIn(temp(), 'b.json');
+      final html = pathIn(temp(), 'c.html');
+      final output = await quiet(() => standardOutputOf(() => microbench(
+          ['-o', md, '-o', json, '--out=$html'],
+          () => compareTable(title: 'T', columns: ['x'], suites: oneRow(1)))));
+      // The first streams, echoed to standard output.
+      expect(File(md).readAsStringSync(), startsWith('### T'));
+      expect(File(md).readAsStringSync(), endsWith(measuredOn));
+      expect(output, File(md).readAsStringSync());
+      // The others are written when the run ends.
+      expect(
+          Comparison.parseAll(File(json).readAsStringSync()).single.title, 'T');
+      expect(File(html).readAsStringSync(), contains('<table>'));
+      expect(File(html).readAsStringSync(), endsWith(measuredOn));
+    });
+
+    test('--format applies to every -o', () async {
+      final a = pathIn(temp(), 'a.md');
+      final b = pathIn(temp(), 'b.html');
+      await quiet(() => microbench(['--format=json', '-o', a, '-o', b],
+          () => compareTable(title: 'T', columns: ['x'], suites: oneRow(1))));
+      for (final file in [a, b]) {
+        expect(Comparison.parseAll(File(file).readAsStringSync()).single.title,
+            'T');
+      }
+    });
+
     test('the machine follows the last table only, once', () async {
       final out = StringBuffer();
       await quiet(() => RunSettings(out: out).apply(() => microbench(
@@ -668,6 +714,18 @@ Future<void> main(List<String> args) async {
       }
     });
 
+    test('saves to the file it updates when --save is not given', () async {
+      await quiet(
+          () => microbench(['--update=$file', '--filter=^T / h'], body));
+      expect(exitCode, 0);
+      expect([
+        for (final m in savedCells()) m.sampleMicros
+      ], [
+        [10],
+        [20]
+      ]);
+    });
+
     test('measures what --filter matches, and writes the whole report',
         () async {
       final [g, _] = savedCells();
@@ -705,8 +763,8 @@ Future<void> main(List<String> args) async {
     test('the other processes measure the same suites, and this one merges',
         () async {
       final calls = <List<String>>[];
-      Future<String> other(
-          List<String> args, void Function(String json)? onProgress) async {
+      Future<String> other(List<String> args, int share,
+          void Function(String json)? onProgress) async {
         calls.add(args);
         final table = Comparison(title: 'T', columns: [
           'x'
@@ -735,7 +793,6 @@ Future<void> main(List<String> args) async {
         '--filter=h',
         '--processes=1',
         '--format=json',
-        '--process-share=2',
       ]);
       expect([
         for (final m in savedCells()) m.sampleMicros
@@ -817,8 +874,11 @@ Future<void> main(List<String> args) async {
       ['--batch=200'], // removed in 0.10.0
       ['--progress=loud'],
       ['--progress=line'], // removed in 0.10.0
-      ['--process-share=0'],
-      ['--process-share=x'],
+      ['--process-share=2'], // an environment variable since 0.10.0
+      ['--samples=0'],
+      ['--warmup=x'],
+      ['-x'],
+      ['stray'],
       ['--merge=pool'], // removed in 0.10.0
     ]) {
       test('${args.single} sets exit code 64 and does not run the body',
@@ -828,6 +888,29 @@ Future<void> main(List<String> args) async {
         expect(ran, isFalse);
         expect(exitCode, 64);
       });
+    }
+
+    test('names the problem, a close option, then the usage', () async {
+      final output = await quiet(
+          () => standardOutputOf(() => microbench(['--proceses=3'], () {})));
+      expect(
+          output,
+          'microbench: unknown option --proceses; did you mean --processes?'
+          '\n\n${programUsage()}');
+    });
+
+    test('a value that is not a number names it', () async {
+      final output = await quiet(
+          () => standardOutputOf(() => microbench(['--samples=0'], () {})));
+      expect(output, startsWith('microbench: invalid --samples: 0\n\n'));
+    });
+  });
+
+  test('--version and -V print the version', () async {
+    for (final flag in ['--version', '-V']) {
+      final output =
+          await quiet(() => standardOutputOf(() => microbench([flag], () {})));
+      expect(output, 'microbench $packageVersion\n');
     }
   });
 }

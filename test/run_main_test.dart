@@ -74,6 +74,31 @@ void main() {
       expect(s.options!.samples, single.samples);
     });
 
+    test('short forms: -q, -f and -p', () async {
+      final s = await settingsFor(['-q', '-f', 'x', '-p1']);
+      expect(s.options, same(MeasureOptions.quick));
+      expect(s.filter!.pattern, 'x');
+    });
+
+    test('--samples and --warmup apply to the preset', () async {
+      var s =
+          await settingsFor(['--full', '-p1', '--samples=60', '--warmup=7']);
+      expect(s.options!.samples, 60);
+      expect(s.options!.warmup, const Duration(milliseconds: 7));
+      expect(s.options!.rounds, MeasureOptions.full.rounds);
+      expect(s.options!.batchTarget, MeasureOptions.full.batchTarget);
+
+      // Without a preset, the standard options; one round per sample at
+      // most.
+      s = await settingsFor(['--samples=2']);
+      expect(s.options!.samples, 2);
+      expect(s.options!.rounds, 2);
+      expect(s.options!.warmup, MeasureOptions.standard.warmup);
+      s = await settingsFor(['--warmup=1']);
+      expect(s.options!.samples, MeasureOptions.standard.samples);
+      expect(s.options!.warmup, const Duration(milliseconds: 1));
+    });
+
     test('a registered format name picks its renderer', () async {
       const csv = CsvRenderer();
       final s = await settingsFor(
@@ -131,6 +156,8 @@ void main() {
       var ran = false;
       await quiet(() => microbench(['--help'], () => ran = true));
       await quiet(() => microbench(['-h'], () => ran = true));
+      await quiet(() => microbench(['--version'], () => ran = true));
+      await quiet(() => microbench(['-V'], () => ran = true));
       expect(ran, isFalse);
     });
   });

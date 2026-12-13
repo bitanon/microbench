@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'args.dart';
 import 'comparison.dart';
 import 'diff.dart';
 import 'environment.dart';
@@ -18,64 +19,115 @@ import 'renderers.dart';
 import 'settings.dart';
 import 'statistic.dart';
 import 'suite.dart';
+import 'version.dart';
 
-/// The options every benchmark program accepts, for the usage texts.
-const programOptionsUsage = '''
-  --quick             short runs, for trying things out
-  --full              long runs, for close calls and published numbers
-  --statistic=NAME    how samples become the reported time: trimmed-mean
-                      (default), p10, median or mean
-  --processes=N       measure in N processes, one after another, and pool
-                      their samples (default: 3 with --full, else 1)
-  --filter=REGEX      only rows whose "title / suite / row" matches,
-                      ignoring case
-  --format=FORMAT    text, markdown, html, json, or a name registered in
-                      RunSettings.formats (default: from --out, else text)
-  --out=FILE          also write the tables to FILE
-  --save=FILE         save every result as JSON lines, for --baseline or diff
-  --baseline=FILE     compare with saved results; exit code 1 on a regression
-  --threshold=PCT     smallest change --baseline reports (default: 5)
-  --update=FILE       measure again only the suites --filter matches and
-                      those FILE lacks, keep FILE's other cells, and report
-                      them all; FILE must come from the same runtime, Dart
-                      version, operating system and processor count
-  --force             let --update use a FILE from another environment
-  --verify            fail if the rows of a suite return different results
-  --progress=MODE     how progress shows on standard error: auto (default),
-                      rich, plain or off''';
+const _runLength = 'Run length';
+const _checking = 'Checking';
+const _savedRuns = 'Saved runs';
+const _output = 'Output';
 
-const _usage = '''
-Options:
-$programOptionsUsage
-  -h, --help          show this help
+/// The options every benchmark program accepts, which the runner passes on.
+const programOptions = <OptionSpec>[
+  OptionSpec('quick',
+      abbr: 'q',
+      section: _runLength,
+      help: 'short runs, for trying things out'),
+  OptionSpec('full',
+      section: _runLength,
+      help: 'long runs, for close calls and published numbers'),
+  OptionSpec('processes',
+      abbr: 'p',
+      valueName: 'N',
+      section: _runLength,
+      help: 'measure in N processes, one after another, and pool their '
+          'samples (default: 3 with --full, else 1)'),
+  OptionSpec('samples',
+      valueName: 'N',
+      section: _runLength,
+      help: 'timed batches per benchmark, over all processes (default: 12 '
+          'with --quick, 120 with --full, else 40)'),
+  OptionSpec('warmup',
+      valueName: 'MS',
+      section: _runLength,
+      help: 'the least warmup per benchmark, in milliseconds (default: 20 '
+          'with --quick, 500 with --full, else 100)'),
+  OptionSpec('statistic',
+      valueName: 'NAME',
+      section: _runLength,
+      help: 'how samples become the reported time: trimmed-mean (default), '
+          'p10, median or mean'),
+  OptionSpec('filter',
+      abbr: 'f',
+      valueName: 'REGEX',
+      section: 'Selecting',
+      help: 'only rows whose "title / suite / row" matches, ignoring case'),
+  OptionSpec('verify',
+      section: _checking,
+      help: 'fail if the rows of a suite return different results'),
+  OptionSpec('baseline',
+      abbr: 'b',
+      valueName: 'FILE',
+      section: _checking,
+      help: 'compare with saved results; exit code 1 on a regression'),
+  OptionSpec('threshold',
+      valueName: 'PCT',
+      section: _checking,
+      help: 'smallest change --baseline reports (default: 5)'),
+  OptionSpec('save',
+      abbr: 's',
+      valueName: 'FILE',
+      section: _savedRuns,
+      help: 'save every result as JSON lines, for --baseline, --update or '
+          'diff'),
+  OptionSpec('update',
+      valueName: 'FILE',
+      section: _savedRuns,
+      help: 'measure again only the suites --filter matches and those FILE '
+          "lacks, keep FILE's other cells, report them all, and save them "
+          'to FILE, or to --save; FILE must come from the same runtime, Dart '
+          'version, operating system and processor count'),
+  OptionSpec('force',
+      section: _savedRuns,
+      help: 'let --update use a FILE from another environment'),
+  OptionSpec('out',
+      abbr: 'o',
+      valueName: 'FILE',
+      multiple: true,
+      section: _output,
+      help: 'also write the tables to FILE, in the format --format or its '
+          'extension names; repeat for more files'),
+  OptionSpec('format',
+      valueName: 'FORMAT',
+      section: _output,
+      help: 'text, markdown, html, json, or a name registered in '
+          'RunSettings.formats (default: from the first --out, else text)'),
+  OptionSpec('progress',
+      valueName: 'MODE',
+      allowed: progressModes,
+      section: _output,
+      help: 'how progress shows on standard error: auto (default), rich, '
+          'plain or off'),
+];
 
+/// `--help` and `--version`, listed last.
+const otherOptions = <OptionSpec>[
+  OptionSpec('help', abbr: 'h', section: 'Other', help: 'show this help'),
+  OptionSpec('version',
+      abbr: 'V', section: 'Other', help: 'print the microbench version'),
+];
+
+/// The usage text of a benchmark program.
+String programUsage() => '''
+Usage: dart run <program> [options] [-- program arguments...]
+
+${usageOf(const [...programOptions, ...otherOptions])}
 With no arguments, options come from the MICROBENCH_ARGS environment
 variable: a JSON list, or options separated by spaces.
 ''';
 
-const _flags = ['--quick', '--full', '--verify', '--force'];
-const _valued = [
-  '--filter',
-  '--format',
-  '--out',
-  '--save',
-  '--baseline',
-  '--threshold',
-  '--update',
-  '--statistic',
-  '--processes',
-  '--progress',
-  '--process-share',
-];
-
-/// Whether [argument] is one of [programOptionsUsage], in its accepted form:
-/// a flag alone, or a valued option with `=`.
-bool isProgramOption(String argument) {
-  final eq = argument.indexOf('=');
-  return eq < 0
-      ? _flags.contains(argument)
-      : _valued.contains(argument.substring(0, eq));
-}
+/// The text of a usage error: its message, and the value it is about.
+String usageProblem(FormatException e) =>
+    e.source == null ? e.message : '${e.message}: ${e.source}';
 
 /// The define that carries arguments into programs compiled for the web,
 /// where `main` gets none: a JSON list, set by `--target=js,wasm`.
@@ -104,21 +156,6 @@ List<String> _jsonList(String json) => switch (jsonDecode(json)) {
       _ => throw FormatException('Expected a JSON list', json),
     };
 
-/// The program options in [args] by name, with `null` for a flag, and
-/// whether help was asked for; `null` if an argument is not an option.
-({Map<String, String?> values, bool help})? _parse(List<String> args) {
-  final values = <String, String?>{};
-  for (final arg in args) {
-    if (arg == '--') break; // the program's own arguments follow
-    if (arg == '-h' || arg == '--help') return (values: values, help: true);
-    if (!isProgramOption(arg)) return null;
-    final eq = arg.indexOf('=');
-    values[eq < 0 ? arg : arg.substring(0, eq)] =
-        eq < 0 ? null : arg.substring(eq + 1);
-  }
-  return (values: values, help: false);
-}
-
 const _renderers = <String, Renderer>{
   'text': TextRenderer(),
   'markdown': MarkdownRenderer(),
@@ -142,80 +179,100 @@ String _formatOfPath(String path, Map<String, Renderer> formats) {
   };
 }
 
-/// The settings that [values] ask for. The renderer is the one `--format`
-/// names, or, with `--out` only, the one the file's extension names.
-/// `--statistic` applies to the preset that `--quick` or `--full` names,
-/// else to [base], else to the standard options.
+/// The renderer named [format]: one of [formats], else a built-in one.
 ///
 /// Throws:
-/// - [FormatException] if `--format`, `--filter`, `--threshold` or
-///   `--statistic` is invalid.
+/// - [FormatException] if neither names it.
+Renderer _renderer(String format, Map<String, Renderer> formats) =>
+    formats[format] ??
+    _renderers[format] ??
+    (throw FormatException('unknown --format', format));
+
+/// The value of the option [name] in [args] as a whole number of at least
+/// 1; `null` if not given.
+///
+/// Throws:
+/// - [FormatException] if it is not.
+int? _positive(ParsedArgs args, String name) {
+  final text = args[name];
+  if (text == null) return null;
+  final n = int.tryParse(text);
+  if (n == null || n < 1) throw FormatException('invalid --$name', text);
+  return n;
+}
+
+/// The settings that [args] ask for. The renderer is the one `--format`
+/// names, or, with `--out` only, the one the first file's extension names.
+/// `--samples`, `--warmup` and `--statistic` apply to the preset that
+/// `--quick` or `--full` names, else to [base], else to the standard
+/// options.
+///
+/// Throws:
+/// - [FormatException] if `--format`, `--filter`, `--threshold`,
+///   `--samples`, `--warmup` or `--statistic` is invalid.
 RunSettings _settings(
-  Map<String, String?> values,
+  ParsedArgs args,
   Map<String, Renderer> formats, {
   MeasureOptions? base,
 }) {
-  final out = values['--out'];
-  final format =
-      values['--format'] ?? (out == null ? null : _formatOfPath(out, formats));
-  final renderer =
-      format == null ? null : formats[format] ?? _renderers[format];
-  if (format != null && renderer == null) {
-    throw FormatException('unknown --format', format);
+  final outs = args.all('out');
+  final format = args['format'] ??
+      (outs.isEmpty ? null : _formatOfPath(outs.first, formats));
+  final renderer = format == null ? null : _renderer(format, formats);
+  if (double.tryParse(args['threshold'] ?? '5') == null) {
+    throw FormatException('invalid --threshold', args['threshold']);
   }
-  if (double.tryParse(values['--threshold'] ?? '5') == null) {
-    throw FormatException('invalid --threshold', values['--threshold']);
-  }
-  final preset = values.containsKey('--full')
+  final preset = args.has('full')
       ? MeasureOptions.full
-      : values.containsKey('--quick')
+      : args.has('quick')
           ? MeasureOptions.quick
           : null;
-  final label = values['--statistic'];
+  final label = args['statistic'];
   final statistic = label == null ? null : Statistic.byLabel(label);
   if (label != null && statistic == null) {
     throw FormatException('unknown --statistic', label);
   }
+  final samples = _positive(args, 'samples');
+  final warmup = _positive(args, 'warmup');
+  final from = preset ?? base ?? MeasureOptions.standard;
   return RunSettings(
-    options: statistic == null
+    options: statistic == null && samples == null && warmup == null
         ? preset
-        : (preset ?? base ?? MeasureOptions.standard)
-            .copyWith(statistic: statistic),
-    filter: switch (values['--filter']) {
+        : from.copyWith(
+            statistic: statistic,
+            samples: samples,
+            // Fewer samples than rounds would still take one per round.
+            rounds: samples == null ? null : math.min(from.rounds, samples),
+            warmup: warmup == null ? null : Duration(milliseconds: warmup),
+          ),
+    filter: switch (args['filter']) {
       final f? => RegExp(f, caseSensitive: false),
       _ => null
     },
     renderer: renderer,
     formats: formats,
-    verify: values.containsKey('--verify'),
+    verify: args.has('verify'),
   );
 }
 
-/// The number of processes [values] ask for: `--processes`, by default 3
-/// with `--full` and 1 otherwise.
-///
-/// Throws:
-/// - [FormatException] if `--processes` is not a positive whole number.
-int _processes(Map<String, String?> values) {
-  final text = values['--processes'];
-  if (text == null) return values.containsKey('--full') ? 3 : 1;
-  final n = int.tryParse(text);
-  if (n == null || n < 1) throw FormatException('invalid --processes', text);
-  return n;
-}
+/// The zone key of the share that a process of another's `--processes`
+/// measures, as the text of `MICROBENCH_PROCESS_SHARE`, for tests.
+const processShareZoneKey = #microbench.processShare;
 
-/// How many processes [values] split each measurement between: the
-/// `--process-share` a process of `--processes` gets from its parent;
-/// otherwise 1.
+/// How many processes this one splits each measurement with: the share a
+/// process of `--processes` gets from its parent in the
+/// `MICROBENCH_PROCESS_SHARE` environment variable; `null` in any other
+/// process.
 ///
 /// Throws:
-/// - [FormatException] if `--process-share` is not a positive whole number.
-int _processShare(Map<String, String?> values) {
-  final text = values['--process-share'];
-  if (text == null) return 1;
+/// - [FormatException] if it is not a whole number of at least 1.
+int? _processShare() {
+  final text =
+      Zone.current[processShareZoneKey] as String? ?? platform.processShare();
+  if (text == null) return null;
   final n = int.tryParse(text);
   if (n == null || n < 1) {
-    throw FormatException('invalid --process-share', text);
+    throw FormatException('invalid MICROBENCH_PROCESS_SHARE', text);
   }
   return n;
 }
@@ -236,37 +293,31 @@ MeasureOptions shareOptions(MeasureOptions options, int processes) {
 
 /// The options files and comparing are left out of: the other processes of
 /// `--processes` measure, and this one reports.
-const _reportOnly = [
-  '--out',
-  '--save',
-  '--baseline',
-  '--threshold',
-  '--force',
-  '--format',
-  '--processes',
-  '--progress',
-  '--process-share',
-];
+const _reportOnly = {
+  'out',
+  'save',
+  'baseline',
+  'threshold',
+  'force',
+  'format',
+  'processes',
+  'progress',
+};
 
-/// [args] for another of [processes] processes: without [_reportOnly]
-/// options before `--`, measuring in that process only its share.
-List<String> _otherProcessArgs(List<String> args, int processes) {
-  final end = args.indexOf('--');
-  final options = end < 0 ? args : args.sublist(0, end);
-  return [
-    for (final a in options)
-      if (!_reportOnly.any((o) => a == o || a.startsWith('$o='))) a,
-    '--processes=1',
-    '--format=json',
-    '--process-share=$processes',
-    if (end >= 0) ...args.sublist(end),
-  ];
-}
+/// The arguments for another process of `--processes`: the options of
+/// [args] but [_reportOnly], measuring in one process, then the program's
+/// own arguments.
+List<String> _otherProcessArgs(ParsedArgs args) => [
+      ...args.canonical(except: _reportOnly),
+      '--processes=1',
+      '--format=json',
+      ...args.rest,
+    ];
 
 /// The zone key of a function that replaces starting this program again
 /// for `--processes` (see `runAgain` in `platform_io.dart`), for tests. It
-/// gets the arguments and, when progress is shown, a function for the
-/// process's state lines.
+/// gets the arguments, the share of the measurement the process takes, and,
+/// when progress is shown, a function for the process's state lines.
 const runAgainZoneKey = #microbench.runAgain;
 
 /// The zone key of a function that replaces where progress goes and how it
@@ -340,11 +391,11 @@ Future<int?> _countCells(
 /// Throws:
 /// - [FormatException] if `--progress` is invalid.
 Future<Progress?> _progress(
-  Map<String, String?> values,
+  ParsedArgs args,
   MeasureOptions options,
   int processes,
 ) async {
-  final flag = values['--progress'] ?? 'auto';
+  final flag = args['progress'] ?? 'auto';
   final test = Zone.current[progressZoneKey] as ProgressPlatform?;
   final ProgressPlatform io = test ??
       // coverage:ignore-start
@@ -366,9 +417,9 @@ Future<Progress?> _progress(
           term: t.term,
           ci: t.ci);
   if (mode == ProgressMode.off) return null;
-  final preset = values.containsKey('--full')
+  final preset = args.has('full')
       ? 'full'
-      : values.containsKey('--quick')
+      : args.has('quick')
           ? 'quick'
           : 'standard';
   final label = [
@@ -416,8 +467,7 @@ Future<Progress?> _progress(
 /// a program cannot start itself (said on [console] when `--processes` was
 /// given). [progress] shows how they are doing.
 Future<PooledRuns?> _otherProcesses(
-  List<String> args,
-  Map<String, String?> values,
+  ParsedArgs args,
   int processes,
   StringSink console,
   Progress? progress,
@@ -426,7 +476,7 @@ Future<PooledRuns?> _otherProcesses(
   if (!platform.canRunAgain()) {
     // coverage:ignore-start
     // Only on the web, which the node and wasm tests cover.
-    if (values.containsKey('--processes')) {
+    if (args.has('processes')) {
       console.write('--processes needs a native runtime; measuring in one '
           'process.\n');
     }
@@ -434,21 +484,24 @@ Future<PooledRuns?> _otherProcesses(
     // coverage:ignore-end
   }
   final runAgain = Zone.current[runAgainZoneKey] as Future<String> Function(
-          List<String> args, void Function(String json)? onProgress)? ??
+          List<String> args,
+          int share,
+          void Function(String json)? onProgress)? ??
       // coverage:ignore-start
       // Only in a real run, which the --processes tests start as separate
       // processes, out of reach of in-process coverage.
-      (args, onProgress) => platform.runAgain(args, onProgress: onProgress);
+      (args, share, onProgress) =>
+          platform.runAgain(args, share: share, onProgress: onProgress);
   // coverage:ignore-end
   final runs = <List<Comparison>>[];
-  final other = _otherProcessArgs(args, processes);
+  final other = _otherProcessArgs(args);
   final stop =
       progress == null ? null : platform.everyQuarterSecond(progress.tick);
   try {
     for (var i = 1; i < processes; i++) {
       progress?.startProcess(i);
-      final tables =
-          Comparison.parseAll(await runAgain(other, progress?.childLine));
+      final tables = Comparison.parseAll(
+          await runAgain(other, processes, progress?.childLine));
       progress?.endProcess(_cellCount(tables));
       runs.add(tables);
     }
@@ -463,15 +516,14 @@ Future<PooledRuns?> _otherProcesses(
 /// they are malformed (the runner rejects malformed options itself, so the
 /// program was started some other way).
 RunSettings environmentSettings([List<String>? args]) {
-  if (_parse(args ?? effectiveArgs(const []))
-      case (values: final values, help: false)) {
-    try {
-      return _settings(values, const {});
-    } on FormatException {
-      // Malformed: fall through to the defaults.
-    }
+  try {
+    final parsed = parseArgs(args ?? effectiveArgs(const []),
+        const [...programOptions, ...otherOptions]);
+    return _settings(parsed, const {});
+  } on FormatException {
+    // Malformed: the defaults.
+    return const RunSettings();
   }
-  return const RunSettings();
 }
 
 /// Runs a benchmark program's [body] with the options in [args], the
@@ -487,10 +539,9 @@ RunSettings environmentSettings([List<String>? args]) {
 /// ```
 ///
 /// Every `compareTable` and `benchmark` inside [body] picks up the options
-/// unless its own arguments say otherwise: `--quick`, `--full`,
-/// `--statistic`, `--processes`, `--filter`, `--format`, `--out`, `--save`,
-/// `--baseline`, `--threshold`, `--update`, `--force` and `--verify`. Settings that [args] leave
-/// out come from an enclosing [RunSettings.apply].
+/// unless its own arguments say otherwise; `dart run microbench help` lists
+/// them. Settings that [args] leave out come from an enclosing
+/// [RunSettings.apply].
 ///
 /// A plain `void main()` needs no `microbench` when started by
 /// `dart run microbench`, which passes the options in the
@@ -504,14 +555,17 @@ RunSettings environmentSettings([List<String>? args]) {
 ///
 /// With `--update=FILE`, only the suites that `--filter` matches and those
 /// FILE lacks are measured; every other suite shows FILE's cells, so the
-/// program writes its whole report, its own text included. A suite
-/// measured again replaces FILE's cells. FILE must come from the same runtime, Dart version, operating
+/// program writes its whole report, its own text included, and saves it to
+/// FILE, or to `--save` when given. A suite measured again replaces FILE's
+/// cells. FILE must come from the same runtime, Dart version, operating
 /// system and processor count, unless `--force` is given; otherwise, as
 /// when FILE cannot be read, nothing is measured and the exit code is 1.
 ///
-/// When `--format` or `--out` picks the renderer, the report ends with its
-/// `Renderer.trailer`: in Markdown and HTML, a line naming the number
-/// of logical processors, the operating system and the Dart version (see
+/// The tables stream to standard output and the first `--out` as they are
+/// measured; every other `--out` is written when the run ends. When
+/// `--format` or `--out` picks the renderer, each report ends with its
+/// `Renderer.trailer`: in Markdown and HTML, a line naming the number of
+/// logical processors, the operating system and the Dart version (see
 /// `describeEnvironment`).
 ///
 /// Files (`--out`, `--save`, `--baseline`, `--update`) and `--processes`
@@ -521,39 +575,38 @@ RunSettings environmentSettings([List<String>? args]) {
 Future<void> microbench(
     List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
-  final effective = effectiveArgs(args);
-  final command = _parse(effective);
-  if (command == null) {
-    final bad = effective.firstWhere((a) => !isProgramOption(a));
-    console.write('Invalid argument: $bad\n\n$_usage');
-    platform.setExitCode(64);
-    return;
-  }
-  if (command.help) {
-    console.write(_usage);
-    return;
-  }
-  final values = command.values;
   final outer = RunSettings.current;
+  ParsedArgs command;
   RunSettings parsed;
   int processes;
-  int share;
+  int? share;
   Progress? progress;
   try {
-    parsed = _settings(values, outer.formats, base: outer.options);
-    processes = _processes(values);
-    share = _processShare(values);
-    progress = await _progress(values,
+    command = parseArgs(
+        effectiveArgs(args), const [...programOptions, ...otherOptions]);
+    if (command.has('help')) {
+      console.write(programUsage());
+      return;
+    }
+    if (command.has('version')) {
+      console.write('microbench $packageVersion\n');
+      return;
+    }
+    parsed = _settings(command, outer.formats, base: outer.options);
+    processes =
+        _positive(command, 'processes') ?? (command.has('full') ? 3 : 1);
+    share = _processShare();
+    progress = await _progress(command,
         parsed.options ?? outer.options ?? MeasureOptions.standard, processes);
   } on FormatException catch (e) {
-    console.write('Invalid option: ${e.message}: ${e.source}\n\n$_usage');
+    console.write('microbench: ${usageProblem(e)}\n\n${programUsage()}');
     platform.setExitCode(64);
     return;
   }
-  final child = values.containsKey('--process-share');
+  final child = share != null;
   final List<Comparison>? savedTables;
   try {
-    savedTables = _savedTables(values, child);
+    savedTables = _savedTables(command, child);
   } on _UpdateRefused catch (e) {
     await progress?.finish(summary: false);
     console.write('${e.message}\n');
@@ -573,8 +626,7 @@ Future<void> microbench(
   }
   PooledRuns? pooled;
   try {
-    pooled =
-        await _otherProcesses(effective, values, processes, console, progress);
+    pooled = await _otherProcesses(command, processes, console, progress);
   } on StateError catch (e) {
     await progress?.finish(summary: false);
     console.write('${e.message}\n');
@@ -582,20 +634,20 @@ Future<void> microbench(
     return;
   }
 
-  // Pooled, each process measures its share; the other processes measure
-  // theirs with `--process-share`.
-  if (pooled != null) share = processes;
+  // Pooled, each process measures its share; the other processes get
+  // theirs from this one.
+  final measuredShare = pooled != null ? processes : share ?? 1;
   final options = parsed.options ?? outer.options;
-  final shared = share > 1
-      ? shareOptions(options ?? MeasureOptions.standard, share)
+  final shared = measuredShare > 1
+      ? shareOptions(options ?? MeasureOptions.standard, measuredShare)
       : options;
 
-  final outPath = values['--out'];
+  final outs = command.all('out');
   // Drawn in another isolate, the display writes the console text too, so
   // the two take turns: this isolate cannot wait for it to step aside.
   final elsewhere = progress != null && progress.drawsElsewhere;
   final file =
-      outPath == null ? null : platform.openOutput(outPath, echo: !elsewhere);
+      outs.isEmpty ? null : platform.openOutput(outs.first, echo: !elsewhere);
   final sink = file ?? outer.out ?? console;
   final StringSink out;
   if (elsewhere) {
@@ -637,18 +689,23 @@ Future<void> microbench(
     progress?.endProcess(saved?.measuredCells ?? _cellCount(tables));
     // Where the report was measured, below its last table. A process of
     // another's `--processes` writes no tables.
+    final environment = tables.isEmpty ? null : platform.environmentLine();
     final renderer = settings.renderer;
-    if (renderer != null && !child && tables.isNotEmpty) {
-      if (platform.environmentLine() case final environment?) {
-        out.write(renderer.trailer(environment));
-      }
+    if (renderer != null && !child && environment != null) {
+      out.write(renderer.trailer(environment));
+    }
+    for (final path in outs.skip(1)) {
+      final format = command.has('format')
+          ? parsed.renderer!
+          : _renderer(_formatOfPath(path, outer.formats), outer.formats);
+      platform.writeText(path, _report(tables, format, environment));
     }
     // Read before `--save` writes, which may be the same file.
-    final baseline = values['--baseline'];
+    final baseline = command['baseline'];
     final before = baseline == null
         ? null
         : Comparison.parseAll(platform.readText(baseline));
-    final save = values['--save'];
+    final save = command['save'] ?? command['update'];
     if (save != null) {
       platform.writeText(
           save, [for (final t in tables) '${jsonEncode(t.toJson())}\n'].join());
@@ -657,7 +714,7 @@ Future<void> microbench(
       final diff = BenchmarkDiff(
         before,
         tables,
-        threshold: double.parse(values['--threshold'] ?? '5') / 100,
+        threshold: double.parse(command['threshold'] ?? '5') / 100,
       );
       out.write('\nCompared with $baseline:\n\n${diff.render()}');
       if (diff.regressions.isNotEmpty) platform.setExitCode(1);
@@ -668,6 +725,18 @@ Future<void> microbench(
   }
 }
 
+/// [tables] rendered whole by [renderer], ending with its trailer for
+/// [environment], if known.
+String _report(
+    List<Comparison> tables, Renderer renderer, String? environment) {
+  final text = StringBuffer();
+  for (final table in tables) {
+    text.write(renderer.render(table));
+  }
+  if (environment != null) text.write(renderer.trailer(environment));
+  return text.toString();
+}
+
 /// Why `--update` cannot go ahead.
 final class _UpdateRefused implements Exception {
   const _UpdateRefused(this.message);
@@ -675,15 +744,15 @@ final class _UpdateRefused implements Exception {
   final String message;
 }
 
-/// The tables of the `--update` file in [values]; `null` without one.
-/// Only the parent of `--processes` checks where they were measured: the
+/// The tables of the `--update` file in [args]; `null` without one. Only
+/// the parent of `--processes` checks where they were measured: the
 /// [child] processes run on the same machine.
 ///
 /// Throws:
 /// - [_UpdateRefused] if the file cannot be read, or was measured where
 ///   this run's times are not comparable and `--force` is not given.
-List<Comparison>? _savedTables(Map<String, String?> values, bool child) {
-  final path = values['--update'];
+List<Comparison>? _savedTables(ParsedArgs args, bool child) {
+  final path = args['update'];
   if (path == null) return null;
   final List<Comparison> tables;
   try {
@@ -691,7 +760,7 @@ List<Comparison>? _savedTables(Map<String, String?> values, bool child) {
   } on Exception catch (e) {
     throw _UpdateRefused('Cannot read --update=$path: $e');
   }
-  if (child || values.containsKey('--force')) return tables;
+  if (child || args.has('force')) return tables;
   final changes = SavedRun(tables).environmentChanges(currentEnvironment());
   if (changes.isNotEmpty) {
     throw _UpdateRefused('Cannot update $path: the runs differ in '

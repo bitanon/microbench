@@ -19,6 +19,9 @@ String? environmentLine() => null;
 /// No environment variables on the web.
 String? environmentArgs() => null;
 
+/// Never set: no process starts this one on the web.
+String? processShare() => null;
+
 /// Standard output, through [print].
 StringSink standardOutput() => _PrintSink();
 
@@ -46,6 +49,7 @@ bool canRunAgain() => false;
 /// Unsupported without `dart:io`.
 Future<String> runAgain(
   List<String> args, {
+  required int share,
   void Function(String json)? onProgress,
 }) =>
     _noFiles();

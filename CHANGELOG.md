@@ -1,9 +1,9 @@
 # _next_
 
-Clearer names and a leaner API: `runMain` is now `microbench`, `group`
-is `suite`, and `compare`, `matrix`, the `pool` command and rarely used
-options and statistics are gone. `guides/migrating-to-0.10.md` maps every
-change.
+Clearer names, standard command-line options and a leaner API: `runMain`
+is now `microbench`, `group` is `suite`, options have short forms, and
+`compare`, `matrix`, the `pool` command and rarely used options and
+statistics are gone. `guides/migrating-to-0.10.md` maps every change.
 
 - 💥 **Breaking Changes**
   - Renamed, with no aliases: `runMain` -> `microbench`, `group` ->
@@ -48,6 +48,25 @@ change.
   - `compareTable` writes text by default, like declared suites and as the
     `--format` help said. For Markdown, pass
     `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`.
+- ✨ **New**
+  - Options have short forms (`-q`, `-p 3`, `-f`, `-b`, `-s`, `-o`, `-t`,
+    `-h`), take their value after `=` or a space (`--processes 3`), and a
+    mistyped one is named with the closest match:
+    `unknown option --proceses; did you mean --processes?`.
+  - `--samples=N` and `--warmup=MS` replace the preset's sample count and
+    least warmup. `--samples` counts the samples of all processes.
+  - `-o, --out` repeats: each file takes the format `--format` or its
+    extension names. The first is written as the run goes, the others when
+    it ends.
+  - `-V, --version`, and `--target=all` for `jit`, `aot`, `js` and `wasm`.
+  - The runner refuses a project that resolves a microbench of another
+    major and minor version, whose programs may not read its options, and
+    says to run the project's own `dart run microbench`. This matters for
+    a runner installed with `dart pub global activate`.
+- 🔧 **Improvements**
+  - `--update=FILE` saves the merged run back to FILE; `--save` is needed
+    only to save it elsewhere.
+  - `dart run microbench help` lists the options by section.
 - 🐛 **Fixes**
   - When the progress panel did not fit the terminal and showed one line
     instead, erasing that line moved the cursor up as many lines as the

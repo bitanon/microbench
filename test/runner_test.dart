@@ -10,6 +10,7 @@ library;
 import 'dart:io';
 
 import 'package:microbench/src/cli/runner.dart';
+import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
@@ -81,7 +82,86 @@ void main() {
     });
   });
 
+  group('projectMicrobenchVersion', () {
+    /// A project in the temporary folder whose package config names
+    /// [packages], and a microbench package folder `mb/` with [pubspec].
+    String project(String packages, {String? pubspec}) {
+      writeIn(temp(), 'p/.dart_tool/package_config.json', packages);
+      if (pubspec != null) writeIn(temp(), 'mb/pubspec.yaml', pubspec);
+      return pathIn(temp(), 'p');
+    }
+
+    String config(String rootUri) => '{"configVersion": 2, "packages": ['
+        '{"name": "other", "rootUri": "../o/"}, '
+        '{"name": "microbench", "rootUri": "$rootUri"}]}';
+
+    test('the version line of the pubspec the package config names', () {
+      // Relative to .dart_tool/, with or without the trailing slash.
+      for (final root in ['../../mb', '../../mb/']) {
+        expect(
+            projectMicrobenchVersion(
+                project(config(root), pubspec: 'name: m\nversion: 1.2.3\n')),
+            '1.2.3');
+      }
+      expect(
+          projectMicrobenchVersion(
+              project(config('../../mb'), pubspec: 'version: "0.4.0" # q\n')),
+          '0.4.0');
+      // An absolute file URI, as for a package in the pub cache.
+      final absolute = Directory(pathIn(temp(), 'mb')).absolute.uri;
+      expect(
+          projectMicrobenchVersion(
+              project(config('$absolute'), pubspec: "version: '2.0.1'\n")),
+          '2.0.1');
+    });
+
+    test('this project: the version this runner has', () {
+      expect(projectMicrobenchVersion('.'), packageVersion);
+    });
+
+    test('null without a config, microbench, its pubspec or a version', () {
+      expect(projectMicrobenchVersion(temp().path), isNull);
+      expect(projectMicrobenchVersion(project('{not json')), isNull);
+      expect(projectMicrobenchVersion(project('[]')), isNull);
+      expect(
+          projectMicrobenchVersion(
+              project('{"packages": [{"name": "other", "rootUri": "../o/"}]}')),
+          isNull);
+      expect(projectMicrobenchVersion(project(config('../../none'))), isNull);
+      expect(
+          projectMicrobenchVersion(
+              project(config('../../mb'), pubspec: 'name: m\n')),
+          isNull);
+    });
+  });
+
   group('runBenchmarks', () {
+    test('refuses a project on another microbench version', () async {
+      writeIn(temp(), 'p/.dart_tool/package_config.json',
+          '{"packages": [{"name": "microbench", "rootUri": "../../mb/"}]}');
+      writeIn(temp(), 'mb/pubspec.yaml', 'version: 0.1.0\n');
+      writeIn(temp(), 'b/ok_benchmark.dart', okScript);
+      final lines = <String>[];
+      final code = await runBenchmarks([pathIn(temp(), 'b')],
+          targets: ['jit'], log: lines.add, project: pathIn(temp(), 'p'));
+      expect(code, 1);
+      expect(lines, [
+        'This runner is microbench $packageVersion, but the project uses '
+            "0.1.0. Run the project's own runner: dart run microbench"
+      ]);
+      // A patch release apart: the same options and files.
+      final [major, minor, ...] = packageVersion.split('.');
+      writeIn(temp(), 'mb/pubspec.yaml', 'version: $major.$minor.99\n');
+      expect(
+          await runBenchmarks([pathIn(temp(), 'b')],
+              targets: ['jit'],
+              arguments: ['--', 'x'],
+              outputDir: pathIn(temp(), 'out'),
+              log: (_) {},
+              project: pathIn(temp(), 'p')),
+          0);
+    });
+
     test('runs each program in order and reports failures', () async {
       writeIn(temp(), 'b/ok_benchmark.dart', okScript);
       writeIn(temp(), 'b/env_benchmark.dart', '''

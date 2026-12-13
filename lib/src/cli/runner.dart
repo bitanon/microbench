@@ -4,6 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../version.dart';
+
 /// The runtimes a benchmark program can run on: `jit` (`dart run`), `aot`
 /// (a native executable), `js` (dart2js on Node.js) and `wasm` (dart2wasm
 /// on Node.js 22 or later).
@@ -143,6 +145,38 @@ const app = await (await compile(bytes)).instantiate({});
 await app.invokeMain();
 ''';
 
+/// The microbench version the Dart project in [directory] resolves, from
+/// its `.dart_tool/package_config.json`; `null` when it has none, cannot be
+/// read, or names no microbench with a version.
+String? projectMicrobenchVersion(String directory) {
+  final config = File('$directory/.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final Object? json;
+  try {
+    json = jsonDecode(config.readAsStringSync());
+  } on FormatException {
+    return null;
+  }
+  if (json case {'packages': final List<Object?> packages}) {
+    for (final package in packages) {
+      if (package case {'name': 'microbench', 'rootUri': final String root}) {
+        final pubspec = File.fromUri(config.absolute.uri
+            .resolve(root.endsWith('/') ? root : '$root/')
+            .resolve('pubspec.yaml'));
+        if (!pubspec.existsSync()) return null;
+        final version = RegExp(r'^version:\s*(\S+)', multiLine: true)
+            .firstMatch(pubspec.readAsStringSync())
+            ?.group(1);
+        return version?.replaceAll('"', '').replaceAll("'", '');
+      }
+    }
+  }
+  return null;
+}
+
+/// `1.2` of `1.2.3`: the part of a version below which releases may break.
+String _majorMinor(String version) => version.split('.').take(2).join('.');
+
 /// Runs every benchmark program in [paths] (see [findBenchmarks]) on each
 /// of [targets], one at a time, and returns 0 if all succeed, else 1 (also
 /// when there is no program to run).
@@ -158,6 +192,10 @@ await app.invokeMain();
 ///   which a plain `main` reads.
 /// - [outputDir]: where compiled files go.
 /// - [log]: receives a heading before each program and a line per failure.
+/// - [project]: the project the programs belong to. When it resolves a
+///   microbench of another major and minor version than this runner's, the
+///   two may disagree on options and saved files, so nothing runs and the
+///   exit code is 1.
 ///
 /// Throws:
 /// - [ArgumentError] for an unknown target.
@@ -168,7 +206,14 @@ Future<int> runBenchmarks(
   List<String> arguments = const [],
   String outputDir = 'build/microbench',
   void Function(String line) log = print,
+  String project = '.',
 }) async {
+  final version = projectMicrobenchVersion(project);
+  if (version != null && _majorMinor(version) != _majorMinor(packageVersion)) {
+    log('This runner is microbench $packageVersion, but the project uses '
+        "$version. Run the project's own runner: dart run microbench");
+    return 1;
+  }
   for (final target in targets) {
     if (!runTargets.contains(target)) {
       throw ArgumentError.value(target, 'target', 'not one of $runTargets');

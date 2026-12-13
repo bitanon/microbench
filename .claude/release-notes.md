@@ -15,6 +15,9 @@ where the two disagree.
 - **Version:** from 1.0.0, major also for a removed executable option or a
   changed output format users may parse (JSON keys, text layout); minor for
   a new metric, renderer or option.
+- **Two places:** set the version in `pubspec.yaml` and in `packageVersion`
+  (`lib/src/version.dart`) in the same commit; a test fails while they
+  differ.
 - **CHANGELOG style:** the `commit-and-changelog` skill.
 - **Downstream:** hashlib, cipherlib and convertlib use microbench under
   `dev_dependencies`. Bump them only if the release breaks them or they

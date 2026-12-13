@@ -28,6 +28,14 @@ String? environmentLine() => describeEnvironment();
 /// The `MICROBENCH_ARGS` environment variable.
 String? environmentArgs() => Platform.environment['MICROBENCH_ARGS'];
 
+/// The environment variable that gives a process of another's
+/// `--processes` its share of the measurement: how many processes measure
+/// together.
+const processShareVariable = 'MICROBENCH_PROCESS_SHARE';
+
+/// The [processShareVariable] environment variable.
+String? processShare() => Platform.environment[processShareVariable];
+
 /// Standard output.
 StringSink standardOutput() => stdout;
 
@@ -71,8 +79,9 @@ bool canRunAgain() => true;
 /// Runs this program again in a new process with [args], both on its
 /// command line and in `MICROBENCH_ARGS` (for a plain `main`), plus a
 /// `--save` to a temporary file; waits for it and returns the file's text.
-/// Its standard output is discarded. [command] replaces [selfCommand], for
-/// tests.
+/// It measures its [share] of each measurement, which it reads from
+/// [processShareVariable]. Its standard output is discarded. [command]
+/// replaces [selfCommand], for tests.
 ///
 /// With [onProgress], the process reports its progress (see
 /// `ProgressMode.child`), and [onProgress] gets each state line.
@@ -81,6 +90,7 @@ bool canRunAgain() => true;
 /// - [StateError] if the process fails, with its standard error.
 Future<String> runAgain(
   List<String> args, {
+  required int share,
   void Function(String json)? onProgress,
   ({String executable, List<String> prefix})? command,
 }) async {
@@ -98,6 +108,7 @@ Future<String> runAgain(
       [...self.prefix, ...all],
       environment: {
         'MICROBENCH_ARGS': jsonEncode(all),
+        processShareVariable: '$share',
         if (onProgress != null) childProgressVariable: '1',
       },
     );

@@ -3,38 +3,56 @@
 
 import 'dart:io';
 
+import '../args.dart';
 import '../comparison.dart';
 import '../diff.dart';
 import '../run_main.dart';
+import '../version.dart';
 import 'runner.dart';
 
+const _runner = 'Runner (run only)';
+
+/// The options of `run`: those it passes to the programs, and its own.
+const _runOptions = [
+  ...programOptions,
+  OptionSpec('target',
+      abbr: 't',
+      valueName: 'LIST',
+      section: _runner,
+      help: 'comma-separated jit, aot, js, wasm or all (default: aot)'),
+  OptionSpec('out-dir',
+      valueName: 'DIR',
+      section: _runner,
+      help: 'where compiled files go (default: build/microbench)'),
+  ...otherOptions,
+];
+
+/// The options `run` keeps to itself.
+const _runnerOnly = {'target', 'out-dir'};
+
 /// The usage text of [microbenchCommand].
-const microbenchUsage = '''
+String microbenchUsage() => '''
 Usage: dart run microbench [run] [options] [paths...] [-- program arguments...]
        dart run microbench diff [--threshold=PCT] <before.jsonl> <after.jsonl>
        dart run microbench help
 
-run (the default)
-  Compiles and runs benchmark programs. Give files, or directories to search
-  for *_benchmark.dart files; with no paths, the runner searches benchmark/.
-  --target=LIST       comma-separated: jit, aot, js, wasm (default: aot)
-  --out-dir=DIR       where compiled files go (default: build/microbench)
+run (the default) compiles and runs benchmark programs: each file given,
+and every *_benchmark.dart file under each directory given, or under
+benchmark/ when no path is given. It passes the options other than its own
+to every program, and everything after -- too, which the program receives
+after a -- that microbench skips.
 
-  These options are passed to every program. Put custom arguments after --:
-  the program receives them after a -- too, which microbench skips.
-$programOptionsUsage
+diff compares two files written by --save, and exits with code 1 on a
+regression bigger than --threshold percent (default: 5). Cells that
+--update kept rather than measured again are counted, not listed.
 
-diff
-  Compares two files written by --save, and exits with code 1 on a
-  regression bigger than --threshold percent (default: 5). Cells that
-  --update kept rather than measured again are counted, not listed.
-
+${usageOf(_runOptions)}
 Examples
-  dart run microbench --quick
-  dart run microbench --target=jit,aot,js --quick benchmark/string_benchmark.dart
-  dart run microbench --save=before.jsonl
+  dart run microbench -q
+  dart run microbench -t jit,aot,js -q benchmark/string_benchmark.dart
+  dart run microbench -s before.jsonl
   dart run microbench diff before.jsonl after.jsonl
-  dart run microbench --filter=utf8 --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md
+  dart run microbench -f utf8 --update=all.jsonl -o BENCHMARK.md
 ''';
 
 /// Runs the `microbench` command with [args] and returns its exit code.
@@ -50,8 +68,8 @@ Future<int> microbenchCommand(
   void Function(String line) log = print,
 }) async {
   final command = args.isEmpty ? '' : args.first;
-  if (command == 'help' || command == '--help' || command == '-h') {
-    log(microbenchUsage);
+  if (command == 'help') {
+    log(microbenchUsage());
     return 0;
   }
   try {
@@ -62,10 +80,10 @@ Future<int> microbenchCommand(
     }
     return await _run(command == 'run' ? args.sublist(1) : args, log);
   } on FormatException catch (e) {
-    log('microbench: ${e.message}\n\n$microbenchUsage');
+    log('microbench: ${usageProblem(e)}\n\n${microbenchUsage()}');
     return 64;
   } on ArgumentError catch (e) {
-    log('microbench: ${e.message}: ${e.invalidValue}\n\n$microbenchUsage');
+    log('microbench: ${e.message}: ${e.invalidValue}\n\n${microbenchUsage()}');
     return 64;
   } on FileSystemException catch (e) {
     log('microbench: ${e.message}: ${e.path}');
@@ -76,53 +94,48 @@ Future<int> microbenchCommand(
   }
 }
 
-Future<int> _run(List<String> args, void Function(String line) log) {
-  var targets = ['aot'];
-  var outDir = 'build/microbench';
-  final paths = <String>[];
-  final passed = <String>[];
-  arguments:
-  for (var i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case '--':
-        // Kept, so the program's microbench knows where its own arguments start.
-        passed.addAll(args.skip(i));
-        break arguments;
-      case final arg when arg.startsWith('--target='):
-        targets = arg.substring(9).split(',');
-      case final arg when arg.startsWith('--out-dir='):
-        outDir = arg.substring(10);
-      case final arg when isProgramOption(arg):
-        passed.add(arg);
-      case final arg when arg.startsWith('-'):
-        throw FormatException('unknown option $arg');
-      case final arg:
-        paths.add(arg);
-    }
+/// What `--help` or `--version` in [args] prints; `null` for neither.
+String? _helpOrVersion(ParsedArgs args) => args.has('help')
+    ? microbenchUsage()
+    : args.has('version')
+        ? 'microbench $packageVersion'
+        : null;
+
+Future<int> _run(List<String> args, void Function(String line) log) async {
+  final parsed = parseArgs(args, _runOptions, positionals: true);
+  if (_helpOrVersion(parsed) case final text?) {
+    log(text);
+    return 0;
   }
+  final target = parsed['target'] ?? 'aot';
   return runBenchmarks(
-    paths.isEmpty ? ['benchmark'] : paths,
-    targets: targets,
-    arguments: passed,
-    outputDir: outDir,
+    parsed.positionals.isEmpty ? ['benchmark'] : parsed.positionals,
+    targets: target == 'all' ? runTargets : target.split(','),
+    // The program's microbench knows its own arguments by the `--` kept.
+    arguments: [...parsed.canonical(except: _runnerOnly), ...parsed.rest],
+    outputDir: parsed['out-dir'] ?? 'build/microbench',
     log: log,
   );
 }
 
 int _diff(List<String> args, void Function(String line) log) {
-  var threshold = 5.0;
-  final files = <String>[];
-  for (final arg in args) {
-    switch (arg) {
-      case _ when arg.startsWith('--threshold='):
-        threshold = double.parse(arg.substring(12));
-      case _ when arg.startsWith('-'):
-        throw FormatException('unknown option $arg');
-      default:
-        files.add(arg);
-    }
+  final parsed = parseArgs(
+    args,
+    [
+      for (final o in programOptions)
+        if (o.name == 'threshold') o,
+      ...otherOptions,
+    ],
+    positionals: true,
+  );
+  if (_helpOrVersion(parsed) case final text?) {
+    log(text);
+    return 0;
   }
-  if (files case [final before, final after]) {
+  final text = parsed['threshold'] ?? '5';
+  final threshold = double.tryParse(text);
+  if (threshold == null) throw FormatException('invalid --threshold', text);
+  if (parsed.positionals case [final before, final after]) {
     final diff = BenchmarkDiff(
       Comparison.parseAll(File(before).readAsStringSync()),
       Comparison.parseAll(File(after).readAsStringSync()),

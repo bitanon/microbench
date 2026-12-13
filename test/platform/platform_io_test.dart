@@ -96,6 +96,10 @@ void main() {
   group('other processes', () {
     final dir = buildDirPerTest('processes_');
 
+    test('no share of a measurement: no other process started this one', () {
+      expect(io.processShare(), isNull);
+    });
+
     test('selfCommand runs this program again on the JIT', () {
       final self = io.selfCommand();
       expect(self.executable, Platform.resolvedExecutable);
@@ -119,19 +123,21 @@ void main(List<String> args) {
     stdout.writeln('ignored');
   }
   final env = jsonDecode(Platform.environment['MICROBENCH_ARGS']!) as List;
+  final share = Platform.environment['MICROBENCH_PROCESS_SHARE'];
   final save = args.firstWhere((a) => a.startsWith('--save='));
-  File(save.substring(7)).writeAsStringSync(jsonEncode([args, env]));
+  File(save.substring(7)).writeAsStringSync(jsonEncode([args, env, share]));
 }
 ''');
       final command =
           (executable: Platform.resolvedExecutable, prefix: [script]);
       final states = <String>[];
       final text = await io.runAgain(['--quick', '--', 'own'],
-          command: command, onProgress: states.add);
+          share: 3, command: command, onProgress: states.add);
       expect(states, ['{"n":1}']);
       // Without a listener, the program is not asked for its progress.
-      await io.runAgain(['--quick'], command: command);
-      final [args as List, env as List] = jsonDecode(text) as List;
+      await io.runAgain(['--quick'], share: 2, command: command);
+      final [args as List, env as List, share] = jsonDecode(text) as List;
+      expect(share, '3');
       // --save goes before --, after which the program's own arguments are.
       expect(args, hasLength(4));
       expect(args[0], '--quick');
@@ -140,7 +146,7 @@ void main(List<String> args) {
       expect(env, args);
 
       expect(
-        () => io.runAgain(['fail'], command: command),
+        () => io.runAgain(['fail'], share: 2, command: command),
         throwsA(isA<StateError>().having(
             (e) => e.message, 'message', contains('failed on purpose'))),
       );

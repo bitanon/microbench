@@ -125,7 +125,7 @@ Future<void> main(List<String> args) => microbench(args, () {
   );
   check('invalid argument exits 64', invalid.exitCode, 64);
   check('invalid argument prints usage',
-      '${invalid.stdout}'.contains('Invalid argument'), true);
+      '${invalid.stdout}'.contains('microbench: unknown option --nope'), true);
 
   // A plain main() with no microbench reads MICROBENCH_ARGS, which the runner
   // sets, so `dart run microbench --filter=... <file>` filters it.
@@ -183,11 +183,14 @@ Future<void> main(List<String> args) => microbench(args, () {
 ''');
   final badOption = await Process.run(
     Platform.resolvedExecutable,
-    ['run', mainScript.path, '--oops'],
+    ['run', mainScript.path, '--quik'],
   );
   check('bad option exits 64', badOption.exitCode, 64);
-  check('bad option prints usage',
-      '${badOption.stdout}'.contains('Invalid argument: --oops'), true);
+  check(
+      'bad option names the closest one',
+      '${badOption.stdout}'
+          .contains('unknown option --quik; did you mean --quick?'),
+      true);
   final help = await Process.run(
       Platform.resolvedExecutable, ['run', mainScript.path, '--help']);
   check('--help exits 0', help.exitCode, 0);

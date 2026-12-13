@@ -135,22 +135,29 @@ in matching suites and writes a Markdown report from one benchmark file.
 dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-| Option               | Effect                                                             |
-| -------------------- | ------------------------------------------------------------------ |
-| `--quick` / `--full` | short trial runs / long runs for close calls                       |
-| `--statistic=NAME`   | `trimmed-mean` (default) or another summary, see the guide         |
-| `--processes=N`      | pool N processes (default 3 with `--full`, else 1)                 |
-| `--filter=REGEX`     | only rows whose `title / suite / row` matches, ignoring case       |
-| `--format=FORMAT`    | `text`, `md`, `html`, `json`, or a name you registered             |
-| `--out=FILE`         | also write the tables to FILE; the extension picks the format      |
-| `--verify`           | fail if the rows of a suite return different results               |
-| `--progress=MODE`    | progress on standard error: `auto`, `rich`, `plain`, `off`         |
-| `--save=FILE`        | save every result as JSON lines                                    |
-| `--baseline=FILE`    | compare with saved results; exit code 1 on a regression            |
-| `--threshold=PCT`    | smallest change `--baseline` reports (default 5)                   |
-| `--update=FILE`      | measure again only some suites of a saved run; report them all     |
-| `--force`            | let `--update` use a file saved in another environment             |
-| `--target=LIST`      | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)            |
+| Option                         | Effect                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| `-q, --quick` / `--full`       | short trial runs / long runs for close calls                                 |
+| `-p, --processes=N`            | pool N processes (default 3 with `--full`, else 1)                           |
+| `--samples=N`                  | timed batches per benchmark, over all processes                              |
+| `--warmup=MS`                  | the least warmup per benchmark, in milliseconds                              |
+| `--statistic=NAME`             | `trimmed-mean` (default) or another summary, see the guide                   |
+| `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                 |
+| `--verify`                     | fail if the rows of a suite return different results                         |
+| `-b, --baseline=FILE`          | compare with saved results; exit code 1 on a regression                      |
+| `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                             |
+| `-s, --save=FILE`              | save every result as JSON lines                                              |
+| `--update=FILE`                | measure again only some suites of a saved run; report and save them all      |
+| `--force`                      | let `--update` use a file saved in another environment                       |
+| `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable |
+| `--format=FORMAT`              | `text` (default), `md`, `html`, `json`, or a name you registered             |
+| `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                   |
+| `-t, --target=LIST`            | runner only: `jit`, `aot`, `js`, `wasm` or `all` (default `aot`)             |
+| `--out-dir=DIR`                | runner only: where compiled files go (default `build/microbench`)            |
+| `-h, --help` / `-V, --version` | the help / the version                                                       |
+
+A value follows `=` or a space, so `-p3`, `-p 3`, `--processes 3` and
+`--processes=3` are the same, and short flags combine, as in `-qp3`.
 
 A plain `main()` receives options from the runner, whether it declares
 benchmarks or calls `compareTable` directly. When invoking
@@ -246,12 +253,13 @@ For a report with your own headings, use `ReportFile` and
 To refresh part of a saved report, measure only the suites that changed:
 
 ```sh
-dart run microbench --full --filter=join --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
+dart run microbench --full --filter=join --update=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
 `--update` measures again only the suites `--filter` matches and those the
-saved file lacks, keeps the saved cells of every other suite, and writes
-the whole report, including your program's own headings.
+saved file lacks, keeps the saved cells of every other suite, writes the
+whole report, including your program's own headings, and saves the merged
+run back to the file.
 [Updating part of a report](guides/running-benchmarks.md#updating-part-of-a-report)
 
 ## 🍳 Examples

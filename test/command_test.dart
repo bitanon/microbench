@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:microbench/io.dart';
 import 'package:microbench/src/cli/command.dart';
+import 'package:microbench/src/run_main.dart' show otherOptions, programOptions;
+import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
@@ -48,10 +50,47 @@ void main() {
         ['help'],
         ['--help'],
         ['-h'],
+        ['run', '-h'],
+        ['diff', '--help'],
       ]) {
-        expect(await command(args), (code: 0, output: microbenchUsage));
+        expect(await command(args), (code: 0, output: microbenchUsage()));
       }
     });
+
+    test('--version and -V print the version', () async {
+      for (final args in [
+        ['--version'],
+        ['-V'],
+        ['diff', '-V'],
+      ]) {
+        expect(await command(args),
+            (code: 0, output: 'microbench $packageVersion'));
+      }
+    });
+
+    test('the version is the one in pubspec.yaml', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(pubspec, contains('\nversion: $packageVersion\n'));
+    });
+
+    test('no line is wider than 80 columns', () {
+      for (final line in microbenchUsage().split('\n')) {
+        expect(line.length, lessThanOrEqualTo(80), reason: line);
+      }
+    });
+
+    // The option tables of the README and the guide list every option.
+    for (final doc in ['README.md', 'guides/running-benchmarks.md']) {
+      test('$doc lists every option', () {
+        final text = File(doc).readAsStringSync();
+        for (final o in [...programOptions, ...otherOptions]) {
+          final name = '--${o.name}';
+          expect(
+              text, contains('`${o.abbr == null ? '' : '-${o.abbr}, '}$name'),
+              reason: name);
+        }
+      });
+    }
   });
 
   group('run', () {
@@ -77,12 +116,16 @@ void main(List<String> args) {
       Platform.environment['MICROBENCH_ARGS'] != jsonEncode(expected)) exitCode = 1;
 }
 ''');
+      // Short forms reach the program in their long form.
       final result = await command([
-        '--quick',
+        '-q',
         script,
-        '--target=jit',
-        '--out-dir=${pathIn(temp(), 'out')}',
-        '--filter=a b',
+        '-t',
+        'jit',
+        '--out-dir',
+        pathIn(temp(), 'out'),
+        '-f',
+        'a b',
         '--verify',
         '--',
         '--custom',
@@ -110,6 +153,11 @@ void main(List<String> args) {
       final none = await command(['run', '--target=jit', temp().path]);
       expectStarter(none, 'No benchmark programs found in ${temp().path}');
     });
+
+    test('--target=all names every target', () async {
+      final none = await command(['--target=all', temp().path]);
+      expectStarter(none, 'No benchmark programs found in ${temp().path}');
+    });
   });
 
   group('diff', () {
@@ -134,7 +182,10 @@ void main(List<String> args) {
       ['--bogus'],
       ['run', '--bogus'],
       ['run', '--target=native', '.'],
+      ['--proceses=3'],
+      ['run', 'a', '-x'],
       ['diff', 'a'],
+      ['diff', 'a', 'b', 'c'],
       ['diff', '--bogus', 'a', 'b'],
       ['diff', '--threshold=x', 'a', 'b'],
       ['pool', 'a', 'b'],
