@@ -2,6 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'format.dart';
 import 'measurement.dart';
@@ -209,6 +210,41 @@ final class Comparison {
       }
     }
     return out;
+  }
+
+  /// How each row compares with the baselines over the whole table: for
+  /// each row name with a ratio to its suite's baseline (see
+  /// [ComparisonCell.ratio]) in two or more suites, the geometric mean of
+  /// those ratios, above 1 when faster, and how many cells it covers. In
+  /// the order the rows first appear. A ratio that is 0 or not finite, from
+  /// a time of 0, is left out.
+  ///
+  /// The built-in text, Markdown and HTML renderers show them below the
+  /// table: `Geomean vs baseline: crypto 1.75x slower (14 cells)`.
+  List<({String row, double ratio, int cells})> get geomeans {
+    final logs = <String, double>{};
+    final cells = <String, int>{};
+    final suiteCounts = <String, int>{};
+    for (final suite in suites) {
+      final seen = <String>{};
+      for (var r = 0; r < suite.rows.length; r++) {
+        final name = suite.rows[r].name;
+        for (var c = 0; c < columns.length; c++) {
+          final ratio = cell(suite, r, c).ratio;
+          if (ratio == null || !ratio.isFinite || ratio <= 0) continue;
+          logs[name] = (logs[name] ?? 0) + math.log(ratio);
+          cells[name] = (cells[name] ?? 0) + 1;
+          if (seen.add(name)) {
+            suiteCounts[name] = (suiteCounts[name] ?? 0) + 1;
+          }
+        }
+      }
+    }
+    return [
+      for (final MapEntry(key: row, value: sum) in logs.entries)
+        if (suiteCounts[row]! >= 2)
+          (row: row, ratio: math.exp(sum / cells[row]!), cells: cells[row]!),
+    ];
   }
 
   /// This table as JSON-encodable values, starting with the `schema`

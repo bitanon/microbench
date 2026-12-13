@@ -138,6 +138,13 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     measuring again.
   - Runs on the VM save the program's peak memory (`peakRss`, the largest
     of all `--processes`) and show it after the `Measured on` line.
+  - A table whose rows appear in two or more suites ends with each row's
+    geometric mean ratio to the baseline, such as
+    `Geomean vs baseline: crypto 1.75x slower (14 cells)`
+    (`Comparison.geomeans`). The summary of `microbench diff` and
+    `--baseline` ends with the geometric mean change of time, such as
+    `geomean -2.1% over 14 cells` (`BenchmarkDiff.geomean`, and `geomean`
+    in its JSON).
 - 🔧 **Improvements**
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.

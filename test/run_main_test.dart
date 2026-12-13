@@ -117,13 +117,10 @@ void main() {
       expect(s.timeUnit, TimeUnit.auto);
     });
 
-    test('--format=gobench and csv, and an --out file ending in .csv',
-        () async {
+    test('--format=gobench and csv', () async {
       var s = await settingsFor(['--format=gobench']);
       expect(s.renderer, isA<GoBenchRenderer>());
       s = await settingsFor(['--format=csv']);
-      expect(s.renderer, isA<CsvRenderer>());
-      s = await settingsFor(['--out=results.CSV']);
       expect(s.renderer, isA<CsvRenderer>());
     });
 

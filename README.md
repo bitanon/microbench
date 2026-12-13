@@ -206,6 +206,9 @@ how many times faster or slower it is than the baseline, even `1x` when
 the two are equal to two decimals. A small ratio can still be noise:
 compare it with the margins. Check that both variants do equivalent work
 with `--verify`, and repeat close comparisons on representative inputs.
+When a row appears in two or more suites, the table ends with its
+geometric mean over all of them, such as
+`Geomean vs baseline: crypto 1.75x slower (14 cells)`.
 [Reading the results](guides/reading-results.md) ·
 [How microbench measures](guides/how-it-works.md)
 
@@ -230,8 +233,9 @@ dart run microbench diff --threshold=5 before.jsonl after.jsonl
 dart run microbench diff --format=md -o diff.md before.jsonl after.jsonl
 ```
 
-`--format=md` writes the changes as a table for a pull request comment, and
-`--format=json` for other tools.
+The summary ends with the geometric mean of the changes, such as
+`geomean -2.1% over 14 cells`. `--format=md` writes the changes as a table
+for a pull request comment, and `--format=json` for other tools.
 
 Give each program and runtime its own report path when saving multiple runs.
 If the two runs used a different runtime, SDK or operating system, the

@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:math' as math;
+
 import 'comparison.dart';
 import 'environment.dart';
 import 'format.dart';
@@ -119,6 +121,27 @@ final class BenchmarkDiff {
           if (c.kind == ChangeKind.improvement) c
       ];
 
+  /// The geometric mean of new time over old time (see
+  /// [BenchmarkChange.ratio]) over the cells measured in both runs, without
+  /// the cells kept (see [BenchmarkChange.isKept]): 0.9 is 10% faster
+  /// overall. A ratio that is 0 or not finite, from a time of 0, is left
+  /// out. `null` when no cell is left.
+  double? get geomean => _geomean?.ratio;
+
+  ({double ratio, int cells})? get _geomean {
+    var sum = 0.0;
+    var cells = 0;
+    for (final c in changes) {
+      final ratio = c.ratio;
+      if (c.isKept || ratio == null || !ratio.isFinite || ratio <= 0) {
+        continue;
+      }
+      sum += math.log(ratio);
+      cells++;
+    }
+    return cells == 0 ? null : (ratio: math.exp(sum / cells), cells: cells);
+  }
+
   /// The changes [render] lists: all but the cells kept.
   List<BenchmarkChange> get _shown => [
         for (final c in changes)
@@ -138,8 +161,9 @@ final class BenchmarkDiff {
           ],
       ];
 
-  /// `2 regression, 1 unchanged, 3 not measured again`: how many changes
-  /// of each kind [render] lists, and how many cells were kept.
+  /// `2 regression, 1 unchanged, 3 not measured again; geomean +4.1% over 3
+  /// cells`: how many changes of each kind [render] lists, how many cells
+  /// were kept, and the [geomean] when it covers two or more cells.
   String get _summary {
     final shown = _shown;
     final counts = {for (final k in ChangeKind.values) k: 0};
@@ -147,15 +171,21 @@ final class BenchmarkDiff {
       counts.update(c.kind, (n) => n + 1);
     }
     final kept = changes.length - shown.length;
-    return [
+    final summary = [
       for (final k in ChangeKind.values)
         if (counts[k]! > 0) '${counts[k]} ${k.name}',
       if (kept > 0) '$kept not measured again',
     ].join(', ');
+    return switch (_geomean) {
+      (:final ratio, :final cells) when cells >= 2 =>
+        '$summary; geomean ${_percent(ratio)} over $cells cells',
+      _ => summary,
+    };
   }
 
   /// An aligned text table of every change but the cells kept (see
-  /// [BenchmarkChange.isKept]), and a summary line that counts them.
+  /// [BenchmarkChange.isKept]), and a summary line that counts them and
+  /// ends with their [geomean].
   String render() {
     final rows = _rows;
     final widths = List<int>.filled(5, 0);
@@ -210,8 +240,8 @@ final class BenchmarkDiff {
   }
 
   /// These changes as JSON-encodable values, for other tools: the
-  /// [threshold], every change with its times in microseconds, the [notes]
-  /// and the [warnings].
+  /// [threshold], every change with its times in microseconds, the
+  /// [geomean], the [notes] and the [warnings].
   Map<String, Object?> toJson() => {
         'threshold': threshold,
         'changes': [
@@ -226,6 +256,7 @@ final class BenchmarkDiff {
               'kept': c.isKept,
             },
         ],
+        'geomean': geomean,
         'notes': notes,
         'warnings': warnings,
       };

@@ -246,7 +246,8 @@ void main() {
         'g / new / x   -       2 µs   -       added',
         'g / gone / x  1 µs    -      -       removed',
         '',
-        '1 regression, 1 improvement, 1 added, 1 removed',
+        '1 regression, 1 improvement, 1 added, 1 removed; geomean +3.9% over '
+            '2 cells',
         '',
       ]);
     });
@@ -306,7 +307,9 @@ void main() {
   });
 
   group('BenchmarkDiff.toJson', () {
-    test('the threshold, every change with its times, the warnings', () {
+    test(
+        'the threshold, every change with its times, the geomean, the warnings',
+        () {
       final kept = Measurement.fromSamples([5], measuredAt: DateTime.utc(2026));
       final diff = BenchmarkDiff(
         [
@@ -318,6 +321,7 @@ void main() {
         threshold: 0.1,
       );
       final json = diff.toJson();
+      expect(json.remove('geomean'), closeTo(1.2, 1e-12));
       expect(json, {
         'threshold': 0.1,
         'changes': [
@@ -353,6 +357,63 @@ void main() {
         'warnings': <String>[],
       });
       expect(jsonDecode(jsonEncode(json)), json);
+    });
+  });
+
+  group('BenchmarkDiff.geomean', () {
+    test('the geometric mean of new time over old', () {
+      final diff = BenchmarkDiff(
+        [
+          oneColumn(null, {'a': fixed(10), 'b': fixed(10)})
+        ],
+        [
+          oneColumn(null, {'a': fixed(12), 'b': fixed(9)})
+        ],
+      );
+      // √(1.2 × 0.9)
+      expect(diff.geomean, closeTo(1.0392304845, 1e-9));
+    });
+
+    test('leaves out cells kept, added or removed, and times of 0', () {
+      final kept = Measurement.fromSamples([5], measuredAt: DateTime.utc(2026));
+      final diff = BenchmarkDiff(
+        [
+          oneColumn(null, {
+            'a': fixed(10),
+            'k': kept,
+            'gone': fixed(1),
+            'from 0': fixed(0),
+            'to 0': fixed(5),
+            'both 0': fixed(0),
+          })
+        ],
+        [
+          oneColumn(null, {
+            'a': fixed(12),
+            'k': kept,
+            'new': fixed(2),
+            'from 0': fixed(5),
+            'to 0': fixed(0),
+            'both 0': fixed(0),
+          })
+        ],
+      );
+      expect(diff.geomean, closeTo(1.2, 1e-12));
+      // One cell is left, which the summary does not average.
+      expect(diff.render(), isNot(contains('geomean')));
+    });
+
+    test('null when no cell was measured in both runs', () {
+      final diff = BenchmarkDiff(
+        [
+          oneColumn(null, {'gone': fixed(1)})
+        ],
+        [
+          oneColumn(null, {'new': fixed(2)})
+        ],
+      );
+      expect(diff.geomean, isNull);
+      expect(diff.toJson()['geomean'], isNull);
     });
   });
 

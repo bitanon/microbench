@@ -404,6 +404,38 @@ void main() {
     });
   });
 
+  group('geomeans in the footer', () {
+    const line = 'crypto 1.41x slower (4 cells) · z 1x faster (2 cells)';
+
+    test('shown by every format, before the warnings', () {
+      final t = geomeanTable();
+      // The time of 0 warns.
+      final w = t.warnings.single;
+      expect(
+          const HtmlRenderer().footer(t),
+          '</tbody>\n</table>\n\n> **Geomean vs baseline:** $line\n\n'
+          '> **Warning:** $w\n\n');
+      expect(const MarkdownRenderer().footer(t),
+          '\n> **Geomean vs baseline:** $line\n\n> **Warning:** $w\n\n');
+      expect(const TextRenderer().footer(t),
+          'Geomean vs baseline: $line\n\nWarning: $w\n\n');
+      expect(
+          const TextRenderer().render(t),
+          endsWith(' -\n\nGeomean vs baseline: $line\n\n'
+              'Warning: $w\n\n'));
+    });
+
+    test('left out of Markdown and HTML when cells show no ratios', () {
+      final t = geomeanTable();
+      const style = CellStyle(ratios: false);
+      expect(const HtmlRenderer(style: style, showWarnings: false).footer(t),
+          '</tbody>\n</table>\n\n');
+      expect(
+          const MarkdownRenderer(style: style, showWarnings: false).footer(t),
+          '\n');
+    });
+  });
+
   group('notes', () {
     const notes = ['a', 'b'];
 

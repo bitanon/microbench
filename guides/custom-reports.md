@@ -155,9 +155,10 @@ report that `microbench` writes ends with its `notes`, given the notes of
 all its tables once each (`Note: ...` in text, `> **Note:** ...` in
 Markdown and HTML, nothing by default), then its `trailer`, given one line
 describing the machine (`describeEnvironment`): nothing by default, and
-`> Measured on ...` in Markdown and HTML. The
-[TSV renderer example](../example/custom_renderer_example.dart) is a
-complete one.
+`> Measured on ...` in Markdown and HTML. The built-in `footer`s show the
+table's `geomeans` and `warnings`, which a renderer of your own can show
+too. The [TSV renderer example](../example/custom_renderer_example.dart)
+is a complete one.
 
 To reach it from the command line, register it under a name:
 

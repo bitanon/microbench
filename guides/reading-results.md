@@ -70,6 +70,22 @@ equal to two decimals, as for `second`. A small ratio such as `1.01x` can
 be noise: with `--full`, compare it with the `±` margins, and if the
 difference matters, repeat the run on representative inputs.
 
+## The geomean line
+
+When a row appears in two or more suites, such as libraries compared over
+several algorithms, the table ends with one summary for each such row:
+
+```text
+Geomean vs baseline: crypto 1.75x slower (14 cells) · pointycastle 3.2x slower (14 cells)
+```
+
+It is the geometric mean of the row's ratios to the baseline, over every
+cell that has one: a row 2x faster in one cell and 2x slower in another
+comes out at 1x. One number hides where a row wins and loses, so read the
+cells before acting on it. Markdown and HTML tables write it as a quote,
+and leave it out when `CellStyle(ratios: false)` hides the ratios. In code,
+`Comparison.geomeans` gives each row's ratio and cell count.
+
 ## Markdown and HTML tables
 
 With `--format=md` (or `html`), cells get a bar and marks:
@@ -172,7 +188,7 @@ Join 1000 words / StringBuffer / Rate  20.27 µs   20.38 µs   +0.5%   unchanged
 Join 1000 words / join / Rate          9.14 µs    9.13 µs    -0.1%   unchanged
 Join 1000 words / + operator / Rate    278.56 µs  275.28 µs  -1.2%   unchanged
 
-3 unchanged
+3 unchanged; geomean -0.3% over 3 cells
 ```
 
 - **Before / After** are times per run, so lower is better and `+` means
@@ -181,6 +197,9 @@ Join 1000 words / + operator / Rate    278.56 µs  275.28 µs  -1.2%   unchanged
   `unchanged`. A change counts only if it is bigger than the threshold (5%
   unless you pass `--threshold`) and passes the significance check when both runs have enough samples. `added` and
   `removed` mark benchmarks found in only one of the runs.
+- **geomean** ends the summary: the geometric mean change of time over the
+  cells measured in both runs, when there are two or more. It answers "is
+  the run as a whole faster?"; the verdicts still come from each cell.
 - Any regression makes the program exit with code 1, which fails a CI job.
 - A `Warning:` line after the summary means the two runs used a different
   runtime, Dart version or operating system, so their times are not

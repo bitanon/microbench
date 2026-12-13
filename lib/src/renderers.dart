@@ -50,6 +50,20 @@ abstract class Renderer {
 String _warnings(Comparison table, bool show, String prefix) =>
     show ? _lines(table.warnings, prefix) : '';
 
+/// [Comparison.geomeans] in one line after [prefix], then a blank line:
+/// `crypto 1.75x slower (14 cells) · pc 3.2x slower (14 cells)`; nothing
+/// when there are none or not [show]n.
+String _geomeans(Comparison table, bool show, String prefix) {
+  if (!show) return '';
+  final geomeans = table.geomeans;
+  if (geomeans.isEmpty) return '';
+  final parts = [
+    for (final (:row, :ratio, :cells) in geomeans)
+      '$row ${formatRatio(ratio, 1)} ($cells cells)',
+  ];
+  return '$prefix${parts.join(' · ')}\n\n';
+}
+
 /// Each of [lines] after [prefix], then a blank line; nothing for none.
 String _lines(List<String> lines, String prefix) =>
     lines.isEmpty ? '' : '${[for (final l in lines) '$prefix$l\n'].join()}\n';
@@ -247,9 +261,12 @@ class MarkdownRenderer extends Renderer {
     return '`${style.bar(cell)}` <br> $label';
   }
 
+  /// A blank line, then the geomeans (see [Comparison.geomeans]) when the
+  /// [style] shows ratios, then the warnings when [showWarnings].
   @override
-  String footer(Comparison table) =>
-      '\n${_warnings(table, showWarnings, '> **Warning:** ')}';
+  String footer(Comparison table) => '\n'
+      '${_geomeans(table, style.ratios, '> **Geomean vs baseline:** ')}'
+      '${_warnings(table, showWarnings, '> **Warning:** ')}';
 
   /// Each note as `> **Note:** `, unless not [showEnvironment].
   @override
@@ -335,8 +352,11 @@ class HtmlRenderer extends Renderer {
     return '<code>${style.bar(cell)}</code> <br> <small>$label</small>';
   }
 
+  /// The end of the table, then the geomeans (see [Comparison.geomeans])
+  /// when the [style] shows ratios, then the warnings when [showWarnings].
   @override
   String footer(Comparison table) => '</tbody>\n</table>\n\n'
+      '${_geomeans(table, style.ratios, '> **Geomean vs baseline:** ')}'
       '${_warnings(table, showWarnings, '> **Warning:** ')}';
 
   /// Each note as `> **Note:** `, unless not [showEnvironment].
@@ -417,8 +437,11 @@ class TextRenderer extends Renderer {
     return text;
   }
 
+  /// The geomeans (see [Comparison.geomeans]), then the warnings when
+  /// [showWarnings].
   @override
   String footer(Comparison table) =>
+      _geomeans(table, true, 'Geomean vs baseline: ') +
       _warnings(table, showWarnings, 'Warning: ');
 
   /// Each note as `Note: `, unless not [showWarnings].

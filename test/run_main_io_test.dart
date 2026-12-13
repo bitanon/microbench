@@ -642,6 +642,7 @@ Future<void> main(List<String> args) async {
       ('json', '{', '}\n'),
       ('jsonl', '{', '}\n'),
       ('txt', 'T\n=', '\n\n'),
+      ('CSV', 'title,suite,row,column,', '\nT,g,r,x,1000,,1000,,1,1000,0\n'),
     ]) {
       test('--out=report.$ext writes that format', () async {
         final out = pathIn(temp(), 'report.$ext');

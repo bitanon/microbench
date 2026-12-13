@@ -172,6 +172,27 @@ Map<String, List<Benchmark> Function(int)> sampleSuites([
   };
 }
 
+/// Two suites with the baseline `base` and two columns, for
+/// [Comparison.geomeans]. Ratios of `crypto`: 0.5 and 0.25, then 1 and 2;
+/// of `z`: infinite (a time of 0, left out) and 1, then 1. `solo` is in one
+/// suite only.
+Comparison geomeanTable() => Comparison(
+      columns: ['a', 'b'],
+      suites: [
+        ComparisonSuite('md5', [
+          ComparisonRow('base', [fixed(1), fixed(2)]),
+          ComparisonRow('crypto', [fixed(2), fixed(8)]),
+          ComparisonRow('solo', [fixed(1), null]),
+          ComparisonRow('z', [fixed(0), fixed(2)]),
+        ]),
+        ComparisonSuite('sha1', [
+          ComparisonRow('base', [fixed(1), fixed(1)]),
+          ComparisonRow('crypto', [fixed(1), fixed(0.5)]),
+          ComparisonRow('z', [fixed(1), null]),
+        ]),
+      ],
+    );
+
 /// One suite `g` with one row `r` of [micros] per run, for [compareTable].
 Map<String, List<Benchmark> Function(int)> oneRow(double micros) => {
       'g': (_) => [FixedBenchmark('r', fixed(micros))],

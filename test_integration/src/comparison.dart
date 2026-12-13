@@ -144,6 +144,19 @@ Future<void> comparisons() async {
   // Which row wins depends on the platform; one of them must.
   check('compareTable best',
       [0, 1].any((r) => suites.cell(suites.suites[0], r, 0).isBest), true);
+  // fold has a ratio to the baseline loop in both suites: in three cells,
+  // as one is skipped. The text footer shows it.
+  final geomeans = suites.geomeans;
+  check('Comparison.geomeans',
+      [for (final g in geomeans) '${g.row} ${g.cells}'], ['fold 3']);
+  checkThat('Comparison.geomeans ratio', geomeans.single.ratio > 0,
+      geomeans.single.ratio);
+  checkThat(
+      'the text footer shows the geomean',
+      const TextRenderer()
+          .footer(suites)
+          .startsWith('Geomean vs baseline: fold '),
+      const TextRenderer().footer(suites));
 
   // A progress callback sees every cell as it finishes.
   final seen = <String>[];
@@ -228,6 +241,12 @@ Future<void> comparisons() async {
   final Map<String, Object?> diffJson = diff.toJson();
   check('diff.toJson threshold', diffJson['threshold'], 0.05);
   check('diff.toJson changes', (diffJson['changes']! as List).length, 1);
+  // The geometric mean of new time over old, over the cells measured in
+  // both runs: here the one cell's ratio.
+  final double? geomean = diff.geomean;
+  checkThat('BenchmarkDiff.geomean',
+      (geomean! / diff.changes.single.ratio! - 1).abs() < 1e-9, geomean);
+  check('diff.toJson geomean', diffJson['geomean'], geomean);
   // regressions and improvements are the significant changes past the
   // threshold; warnings flag runs that are not comparable.
   final List<BenchmarkChange> slower = diff.regressions;

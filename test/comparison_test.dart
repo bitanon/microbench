@@ -260,6 +260,28 @@ void main() {
     });
   });
 
+  group('geomeans', () {
+    test('per row in two or more suites, over its finite ratios', () {
+      final [crypto, z] = geomeanTable().geomeans;
+      expect(crypto.row, 'crypto');
+      // (0.5 × 0.25 × 1 × 2) ^ (1/4)
+      expect(crypto.ratio, closeTo(0.7071067812, 1e-9));
+      expect(crypto.cells, 4);
+      expect(z.row, 'z');
+      expect(z.ratio, closeTo(1, 1e-12));
+      expect(z.cells, 2);
+    });
+
+    test('none for a single suite, or without a baseline', () {
+      expect(significanceTable().geomeans, isEmpty);
+      final t = geomeanTable();
+      expect(
+          Comparison(columns: t.columns, suites: t.suites, baseline: null)
+              .geomeans,
+          isEmpty);
+    });
+  });
+
   group('toJson', () {
     test('writes the headers, metric, baseline, columns and cells', () async {
       final t = await compareTable(

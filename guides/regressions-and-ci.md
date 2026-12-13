@@ -27,10 +27,12 @@ Benchmark                              Before     After      Change  Verdict
 Join 1000 words / StringBuffer / Rate  20.27 µs   20.38 µs   +0.5%   unchanged
 Join 1000 words / join / Rate          9.14 µs    10.13 µs   +10.8%  regression
 
-1 regression, 1 unchanged
+1 regression, 1 unchanged; geomean +5.6% over 2 cells
 ```
 
-The program exits with code 1 when any cell regressed.
+The summary ends with the geometric mean change of time over the cells
+measured in both runs. The program exits with code 1 when any cell
+regressed, whatever the geomean.
 
 ## What counts as a regression
 
@@ -65,8 +67,9 @@ dart run microbench diff -o diff.json before.jsonl after.jsonl   # also a file; 
 ```
 
 `--format` is `text` (the default), `md` or `json`. The JSON holds the
-threshold, the notes, the warnings, and each change with its label,
-verdict, times in microseconds, ratio, p-value and whether it was kept.
+threshold, the geomean, the notes, the warnings, and each change with its
+label, verdict, times in microseconds, ratio, p-value and whether it was
+kept.
 The exit code is 1 on a regression whatever the format.
 
 If the runs used a different runtime, Dart version or operating system, the
