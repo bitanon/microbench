@@ -2,6 +2,7 @@
 /coverage
 /doc
 /build
+/benchmark
 /tool
 /.github
 /.claude
