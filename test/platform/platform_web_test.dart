@@ -11,6 +11,8 @@ import 'dart:async';
 
 import 'package:microbench/microbench.dart';
 import 'package:microbench/src/environment.dart';
+import 'package:microbench/src/frames.dart';
+import 'package:microbench/src/platform/platform_stub.dart' as stub;
 import 'package:test/test.dart';
 
 import '../utils.dart';
@@ -44,6 +46,68 @@ void main() {
           ));
       expect(out.toString(), contains('| t | a |'));
       expect(out.toString(), isNot(contains('Measured on')));
+    });
+  });
+
+  group('files', () {
+    test('cannot be read', () {
+      expect(stub.readsFiles(), isFalse);
+      expect(() => stub.readText('a.jsonl'), throwsUnsupportedError);
+    });
+
+    test('are printed framed for the runner', () async {
+      expect(await printed(() async => stub.writeText('a.md', 'x\ny\n')),
+          frame('a.md', 'x\ny\n'));
+      final lines = await printed(() async {
+        final quiet = stub.openOutput('quiet.md')..write('a\nb');
+        final echoed = stub.openOutput('echoed.md', echo: true)
+          ..writeln('c')
+          ..write('d');
+        print('-');
+        stub.closeOutput(quiet);
+        stub.closeOutput(echoed);
+      });
+      expect(lines, [
+        'c',
+        '-',
+        ...frame('quiet.md', 'a\nb'),
+        'd',
+        ...frame('echoed.md', 'c\nd'),
+      ]);
+    });
+
+    test('--save and each -o print their files framed', () async {
+      final lines = await printed(() => microbench(
+            ['--quick', '--save=run.jsonl', '-o', 'a.md', '-o', 'b.html'],
+            () => closures('t', {'a': () => 1}),
+          ));
+      List<String> framed(String path) {
+        final [begin, end] = frame(path, '');
+        expect(lines, containsAllInOrder([begin, end]));
+        return lines.sublist(lines.indexOf(begin) + 1, lines.indexOf(end));
+      }
+
+      final [saved] = Comparison.parseAll(framed('run.jsonl').join('\n'));
+      expect(saved.suites.single.name, 't');
+      expect(framed('a.md'), contains(startsWith('| t | a |')));
+      expect(framed('b.html').join('\n'), contains('<table>'));
+      // The first -o is printed as it comes, too.
+      expect(lines.takeWhile((line) => !line.startsWith('#microbench:')),
+          contains(startsWith('| t | a |')));
+    });
+
+    test('--baseline and --update are usage errors', () async {
+      for (final name in ['baseline', 'update']) {
+        var ran = 0;
+        final lines =
+            await printed(() => microbench(['--$name=a.jsonl'], () => ran++));
+        expect(ran, 0);
+        expect(
+            lines.first,
+            'microbench: --$name reads a file, which needs dart:io; on the '
+            'web, save each run with --save and compare them with microbench '
+            'diff');
+      }
     });
   });
 

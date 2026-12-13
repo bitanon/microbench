@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:microbench/microbench.dart';
+import 'package:microbench/src/renderers.dart' show measuredOn;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -199,6 +200,44 @@ void main() {
         ]),
       ]);
       expect(const MarkdownRenderer().render(t), contains('Infinity'));
+    });
+  });
+
+  group('measuredOn', () {
+    Comparison on(Map<String, String> environment) =>
+        Comparison(columns: ['x'], environment: environment);
+
+    test('the summary the last table saved', () {
+      expect(
+          measuredOn([
+            on({'summary': 'first'}),
+            on({'summary': '8 logical processors; linux 6.1; Dart 3.5, AOT'}),
+          ]),
+          '8 logical processors; linux 6.1; Dart 3.5, AOT');
+    });
+
+    test('a run saved before 0.10.0: a line from its saved keys', () {
+      final saved = {'runtime': 'aot', 'dart': '3.5.0', 'os': 'linux'};
+      expect(
+          measuredOn([
+            on({...saved, 'cpus': '8'})
+          ]),
+          '8 logical processors; linux; Dart 3.5.0, AOT');
+      expect(measuredOn([on(saved)]), 'linux; Dart 3.5.0, AOT');
+      expect(
+          measuredOn([
+            on({'dart': '3.5.0'})
+          ]),
+          'Dart 3.5.0');
+    });
+
+    test('nothing to say: no tables, or a run on the web', () {
+      expect(measuredOn([]), isNull);
+      expect(
+          measuredOn([
+            on({'runtime': 'js', 'time': 'now'})
+          ]),
+          isNull);
     });
   });
 

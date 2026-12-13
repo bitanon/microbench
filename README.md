@@ -225,7 +225,11 @@ If both runs are already saved, compare them without measuring again.
 
 ```sh
 dart run microbench diff --threshold=5 before.jsonl after.jsonl
+dart run microbench diff --format=md -o diff.md before.jsonl after.jsonl
 ```
+
+`--format=md` writes the changes as a table for a pull request comment, and
+`--format=json` for other tools.
 
 Give each program and runtime its own report path when saving multiple runs.
 If the two runs used a different runtime, SDK or operating system, the
@@ -244,17 +248,27 @@ dart run microbench --target=jit,aot,js,wasm --quick benchmark/string_benchmark.
 ```
 
 The JS and Wasm targets run on Node.js. Wasm requires a Dart SDK with
-`dart compile wasm` and Node.js 22 or later. For web targets, select a
-console format with `--format`. File options such as `--save` and `--out`
-require a native runtime.
+`dart compile wasm` and Node.js 22 or later. A program on the web cannot
+write files, so it prints them, and the runner writes the files `--save`
+and `--out` name. `--baseline` and `--update` read a file, so they need a
+native runtime: save each web run and compare them with `microbench diff`.
 
-## 📝 Report files (VM only)
+## 📝 Report files
 
 Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table,
 ending with the processor count, operating system and Dart version it ran on.
 For a report with your own headings, use `ReportFile` and
 `describeEnvironment()`. [Report example](example/report_example.dart) ·
 [Custom tables and reports](guides/custom-reports.md)
+
+To write a saved run again, in another format or other units, without
+measuring it again:
+
+```sh
+dart run microbench report --units=iec -o BENCHMARK.md all.jsonl
+```
+
+The report still names the machine the run was measured on.
 
 To refresh part of a saved report, measure only the suites that changed:
 

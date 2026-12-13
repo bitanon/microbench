@@ -4,6 +4,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../args.dart';
+import '../frames.dart';
+import '../run_main.dart';
 import '../version.dart';
 
 /// The runtimes a benchmark program can run on: `jit` (`dart run`), `aot`
@@ -55,13 +58,18 @@ sealed class RunStep {
 /// Starts [executable] with [arguments].
 final class RunCommand extends RunStep {
   /// Creates the step.
-  const RunCommand(this.executable, this.arguments);
+  const RunCommand(this.executable, this.arguments, {this.files});
 
   /// The program to start.
   final String executable;
 
   /// Its arguments.
   final List<String> arguments;
+
+  /// For a program compiled for the web, which cannot write files: the
+  /// files it may write by printing them framed (see [FrameReader]), which
+  /// the runner writes for it. `null` for a program that writes its own.
+  final Set<String>? files;
 
   @override
   String toString() => [executable, ...arguments].join(' ');
@@ -115,16 +123,28 @@ List<RunStep> planRun(
         WriteFile('$base.run.cjs', _jsRunner(name)),
         RunCommand(
             dart, ['compile', 'js', '-O2', define, '-o', '$base.js', script]),
-        RunCommand('node', ['$base.run.cjs']),
+        RunCommand('node', ['$base.run.cjs'], files: _savedFiles(arguments)),
       ],
     'wasm' => [
         WriteFile('$base.run.mjs', _wasmRunner(name)),
         RunCommand(dart,
             ['compile', 'wasm', '-O2', define, '-o', '$base.wasm', script]),
-        RunCommand('node', ['$base.run.mjs']),
+        RunCommand('node', ['$base.run.mjs'], files: _savedFiles(arguments)),
       ],
     _ => throw ArgumentError.value(target, 'target', 'not one of $runTargets'),
   };
+}
+
+/// The files a program writes when given [arguments]: `--save` and each
+/// `--out`; none when [arguments] are not a program's options.
+Set<String> _savedFiles(List<String> arguments) {
+  try {
+    final parsed =
+        parseArgs(arguments, const [...programOptions, ...otherOptions]);
+    return {if (parsed['save'] case final save?) save, ...parsed.all('out')};
+  } on FormatException {
+    return const {};
+  }
 }
 
 /// dart2js output expects the browser's `self` for its timers.
@@ -182,7 +202,9 @@ String _majorMinor(String version) => version.split('.').take(2).join('.');
 /// when there is no program to run).
 ///
 /// A failed step stops that program on that target; the others still run.
-/// Output goes straight to this terminal.
+/// Output goes to this terminal; a program compiled for the web prints the
+/// files it writes, and the runner writes those that [arguments] name (see
+/// [RunCommand.files]).
 ///
 /// Parameters:
 /// - [paths]: files and directories.
@@ -191,7 +213,8 @@ String _majorMinor(String version) => version.split('.').take(2).join('.');
 ///   its command line and in the `MICROBENCH_ARGS` environment variable,
 ///   which a plain `main` reads.
 /// - [outputDir]: where compiled files go.
-/// - [log]: receives a heading before each program and a line per failure.
+/// - [log]: receives a heading before each program, a line per failure,
+///   and what a program compiled for the web prints but the files it writes.
 /// - [project]: the project the programs belong to. When it resolves a
 ///   microbench of another major and minor version than this runner's, the
 ///   two may disagree on options and saved files, so nothing runs and the
@@ -234,7 +257,8 @@ Future<int> runBenchmarks(
       log('== $label ==');
       for (final step in planRun(script, target,
           arguments: arguments, outputDir: outputDir)) {
-        final failure = await _perform(step, environment, label);
+        final failure = await runStep(step,
+            environment: environment, label: label, output: log);
         if (failure != null) {
           log(failure);
           failed++;
@@ -248,23 +272,53 @@ Future<int> runBenchmarks(
 
 /// Performs [step] of the run named [label]: a message if it failed, else
 /// `null`.
-Future<String?> _perform(
-  RunStep step,
-  Map<String, String> environment,
-  String label,
-) async {
+///
+/// A command shares this terminal, except one with [RunCommand.files]:
+/// [output] gets each line of its standard output but the files it frames,
+/// which are written.
+///
+/// Parameters:
+/// - [step]: what to do.
+/// - [environment]: variables added to a command's environment.
+/// - [label]: the run, for a message.
+/// - [output]: where the lines of a [RunCommand.files] command go.
+Future<String?> runStep(
+  RunStep step, {
+  Map<String, String> environment = const {},
+  String label = '',
+  required void Function(String line) output,
+}) async {
   switch (step) {
     case WriteFile(:final path, :final content):
       File(path).writeAsStringSync(content);
       return null;
-    case RunCommand(:final executable, :final arguments):
+    case RunCommand(:final executable, :final arguments, :final files):
       try {
         final process = await Process.start(
           executable,
           arguments,
           environment: environment,
-          mode: ProcessStartMode.inheritStdio,
+          mode: files == null
+              ? ProcessStartMode.inheritStdio
+              : ProcessStartMode.normal,
         );
+        if (files != null) {
+          final reader = FrameReader(
+            files,
+            onLine: output,
+            onFile: (path, text) => File(path)
+              ..parent.createSync(recursive: true)
+              ..writeAsStringSync(text),
+          );
+          await Future.wait([
+            process.stdout
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())
+                .forEach(reader.add),
+            stderr.addStream(process.stderr),
+          ]);
+          reader.close();
+        }
         final code = await process.exitCode;
         return code == 0 ? null : 'Failed with exit code $code: $step';
       } on ProcessException catch (error) {

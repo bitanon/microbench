@@ -51,6 +51,24 @@ String _warnings(Comparison table, bool show, String prefix) {
   return out.toString();
 }
 
+/// Where [tables] were measured, for [Renderer.trailer]: the `summary` that
+/// the last table saved; for a table saved before 0.10.0, which has none, a
+/// shorter line from its `cpus`, `os`, `dart` and `runtime`; `null` when
+/// the last table names none of them, as on the web.
+String? measuredOn(List<Comparison> tables) {
+  if (tables.isEmpty) return null;
+  final e = tables.last.environment;
+  if (e['summary'] case final summary?) return summary;
+  final runtime = e['runtime'];
+  final parts = [
+    if (e['cpus'] case final cpus?) '$cpus logical processors',
+    if (e['os'] case final os?) os,
+    if (e['dart'] case final dart?)
+      runtime == null ? 'Dart $dart' : 'Dart $dart, ${runtime.toUpperCase()}',
+  ];
+  return parts.isEmpty ? null : parts.join('; ');
+}
+
 /// `> Measured on ...`: [environment] in a Markdown quote, or nothing when
 /// not [show]n.
 String _measuredOn(String environment, bool show) =>

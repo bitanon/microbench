@@ -209,6 +209,16 @@ Future<void> comparisons() async {
   show('diff p-value', diff.changes.single.pValue);
   show('diff.render()', '\n${diff.render()}');
   checkThat('diff.render mentions the label', diff.render().contains('saved'));
+  // The same table in Markdown, for a pull request comment, and as JSON
+  // for other tools.
+  final markdown = diff.renderMarkdown();
+  check('diff.renderMarkdown header', markdown.split('\n').first,
+      '| Benchmark | Before | After | Change | Verdict |');
+  checkThat('diff.renderMarkdown row',
+      markdown.contains('| saved / a / Rate |'), markdown);
+  final Map<String, Object?> diffJson = diff.toJson();
+  check('diff.toJson threshold', diffJson['threshold'], 0.05);
+  check('diff.toJson changes', (diffJson['changes']! as List).length, 1);
   // regressions and improvements are the significant changes past the
   // threshold; warnings flag runs that are not comparable.
   final List<BenchmarkChange> slower = diff.regressions;

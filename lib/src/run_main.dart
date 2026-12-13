@@ -179,7 +179,7 @@ const _renderers = <String, Renderer>{
 
 /// The format name of [path]: its extension when [formats] names it, else a
 /// built-in one for the common extensions, else `text`.
-String _formatOfPath(String path, Map<String, Renderer> formats) {
+String formatOfPath(String path, Map<String, Renderer> formats) {
   final dot = path.lastIndexOf('.');
   final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
   return switch (extension) {
@@ -196,7 +196,7 @@ String _formatOfPath(String path, Map<String, Renderer> formats) {
 ///
 /// Throws:
 /// - [FormatException] if neither names it.
-Renderer _renderer(String format, Map<String, Renderer> formats) =>
+Renderer rendererNamed(String format, Map<String, Renderer> formats) =>
     formats[format] ??
     _renderers[format] ??
     (throw FormatException('unknown --format', format));
@@ -230,8 +230,8 @@ RunSettings _settings(
 }) {
   final outs = args.all('out');
   final format = args['format'] ??
-      (outs.isEmpty ? null : _formatOfPath(outs.first, formats));
-  final renderer = format == null ? null : _renderer(format, formats);
+      (outs.isEmpty ? null : formatOfPath(outs.first, formats));
+  final renderer = format == null ? null : rendererNamed(format, formats);
   if (double.tryParse(args['threshold'] ?? '5') == null) {
     throw FormatException('invalid --threshold', args['threshold']);
   }
@@ -248,6 +248,7 @@ RunSettings _settings(
   final samples = _positive(args, 'samples');
   final warmup = _positive(args, 'warmup');
   final from = preset ?? base ?? MeasureOptions.standard;
+  final (:bytes, :time) = unitsOf(args);
   return RunSettings(
     options: statistic == null && samples == null && warmup == null
         ? preset
@@ -265,15 +266,38 @@ RunSettings _settings(
     renderer: renderer,
     formats: formats,
     verify: args.has('verify'),
-    units: switch (args['units']) {
-      final u? => ByteUnits.values.byName(u),
-      _ => null
-    },
-    timeUnit: switch (args['time-unit']) {
-      final t? => TimeUnit.values.byName(t),
-      _ => null
-    },
+    units: bytes,
+    timeUnit: time,
   );
+}
+
+/// The units that `--units` and `--time-unit` in [args] name; `null` for
+/// each not given.
+({ByteUnits? bytes, TimeUnit? time}) unitsOf(ParsedArgs args) => (
+      bytes: switch (args['units']) {
+        final u? => ByteUnits.values.byName(u),
+        _ => null
+      },
+      time: switch (args['time-unit']) {
+        final t? => TimeUnit.values.byName(t),
+        _ => null
+      },
+    );
+
+/// Refuses `--baseline` and `--update` where files cannot be read: on the
+/// web, unless [readsFiles].
+///
+/// Throws:
+/// - [FormatException] if [args] give either without [readsFiles].
+void checkReadable(ParsedArgs args, {required bool readsFiles}) {
+  if (readsFiles) return;
+  for (final name in const ['baseline', 'update']) {
+    if (args.has(name)) {
+      throw FormatException('--$name reads a file, which needs dart:io; on '
+          'the web, save each run with --save and compare them with '
+          'microbench diff');
+    }
+  }
 }
 
 /// The zone key of the share that a process of another's `--processes`
@@ -615,6 +639,7 @@ Future<void> microbench(
       console.write('microbench $packageVersion\n');
       return;
     }
+    checkReadable(command, readsFiles: platform.readsFiles());
     parsed = _settings(command, outer.formats, base: outer.options);
     processes =
         _positive(command, 'processes') ?? (command.has('full') ? 3 : 1);
@@ -714,7 +739,7 @@ Future<void> microbench(
     progress?.endProcess(saved?.measuredCells ?? _cellCount(tables));
     // Where the report was measured, below its last table. A process of
     // another's `--processes` writes no tables.
-    final environment = tables.isEmpty ? null : platform.environmentLine();
+    final environment = measuredOn(tables);
     final renderer = settings.renderer;
     if (renderer != null && !child && environment != null) {
       out.write(renderer.trailer(environment));
@@ -722,8 +747,8 @@ Future<void> microbench(
     for (final path in outs.skip(1)) {
       final format = command.has('format')
           ? parsed.renderer!
-          : _renderer(_formatOfPath(path, outer.formats), outer.formats);
-      platform.writeText(path, _report(tables, format, environment));
+          : rendererNamed(formatOfPath(path, outer.formats), outer.formats);
+      platform.writeText(path, renderReport(tables, format, environment));
     }
     // Read before `--save` writes, which may be the same file.
     final baseline = command['baseline'];
@@ -752,7 +777,7 @@ Future<void> microbench(
 
 /// [tables] rendered whole by [renderer], ending with its trailer for
 /// [environment], if known.
-String _report(
+String renderReport(
     List<Comparison> tables, Renderer renderer, String? environment) {
   final text = StringBuffer();
   for (final table in tables) {

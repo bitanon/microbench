@@ -61,9 +61,15 @@ JIT, such as a server started with `dart run`, and `js` or `wasm` for web
 apps. The same code can rank differently on each, so numbers from
 different targets are never compared with each other.
 
-The `js` and `wasm` targets need Node.js (22 or later for Wasm). File
-options (`--out`, `--save`, `--baseline`) need a native target; on the web,
-use `--format` to choose what is printed.
+The `js` and `wasm` targets need Node.js (22 or later for Wasm). A
+program on the web cannot write files, so it prints each file `--save` and
+`--out` name between two marker lines (`#microbench:file` and
+`#microbench:end`), and the runner writes it. The runner writes only the
+files it was asked for, and prints any other framed text as it is. Run
+without the runner, as with `node`, the program prints the marker lines with
+the rest of its output. `--baseline` and `--update` read a file, so they need
+a native target: save each web run with `--save` and compare them with
+`dart run microbench diff`.
 
 ## Output
 
@@ -190,9 +196,32 @@ A value follows `=` or a space, so `-p3`, `-p 3`, `--processes 3` and
 mistyped option stops the run with exit code 64 and names the closest one,
 such as `did you mean --processes?`.
 
-`dart run microbench help` prints the same list, and
+`dart run microbench help` prints the same list,
+[`report`](#writing-a-saved-run-again) writes a saved run again, and
 `dart run microbench diff` is covered in
 [Regressions and CI](regressions-and-ci.md).
+
+## Writing a saved run again
+
+`dart run microbench report` writes the tables of a saved run again without
+measuring them: in another format, in other units, or to several files.
+
+```sh
+dart run microbench report all.jsonl                                  # text
+dart run microbench report --units=iec -o BENCHMARK.md all.jsonl      # MiB/s, in Markdown
+dart run microbench report -o BENCHMARK.md -o results.html all.jsonl  # two files
+```
+
+It takes the output options of a run: each `-o, --out` gets the format its
+extension names, unless `--format` names one for all, and standard output
+shows the first. `--units` and `--time-unit` change only what is written;
+the saved file keeps its units.
+
+The report ends with the machine the run was measured on, which every run
+saves with its tables, so a report written on another computer still names
+the right one. A run saved by 0.9 has no such line, so the report builds a
+shorter one from what it saved: the processor count, operating system and
+Dart version.
 
 ## Updating part of a report
 

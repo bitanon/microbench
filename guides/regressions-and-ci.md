@@ -60,7 +60,14 @@ To compare without measuring again, save both runs and diff them:
 dart run microbench --save=after.jsonl
 dart run microbench diff before.jsonl after.jsonl
 dart run microbench diff --threshold=10 before.jsonl after.jsonl
+dart run microbench diff --format=md before.jsonl after.jsonl    # a table for a pull request comment
+dart run microbench diff -o diff.json before.jsonl after.jsonl   # also a file; its extension picks the format
 ```
+
+`--format` is `text` (the default), `md` or `json`. The JSON holds the
+threshold, the warnings, and each change with its label, verdict, times in
+microseconds, ratio, p-value and whether it was kept. The exit code is 1 on
+a regression whatever the format.
 
 If the runs used a different runtime, Dart version or operating system, the
 diff says so in a `Warning:` line: such times are not comparable.

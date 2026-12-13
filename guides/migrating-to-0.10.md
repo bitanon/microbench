@@ -40,17 +40,17 @@ Messages say "suite" where they said "group", for example
 
 ## Removed
 
-| 0.9                                                           | 0.10                                                                                                      |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `compare(title, {name: f})`                                   | `suite(title, () { benchmark(name, f); })`, or `compareTable` for the table in code                       |
-| `matrix(name, cases: ..., variants: ...)`                     | a `suite` that declares `benchmark(variant, () => f(input), column: '$input')` for each variant and input |
-| `microbench pool a.jsonl b.jsonl`                             | `--processes=N`, which pools the samples of N processes in one run                                        |
-| `--merge=pool`                                                | none: `--update` replaces the cells of the suites it measures again                                       |
-| `--statistic=iq-mean`, `hodges-lehmann` or `fenced-mean`      | `trimmed-mean` (the default), `median`, `p10` or `mean`                                                   |
-| `--batch=MS`                                                  | `MeasureOptions(batchTarget: ...)` in code                                                                |
-| `--progress=line`                                             | `--progress=rich` (one line when the panel does not fit) or `--progress=plain`                            |
-| `measureAll`, `deepEquals`, `mannWhitneyP`, `poolComparisons` | none: the tables measure, verify and test the samples themselves                                          |
-| `currentEnvironment()`, `detectRuntime()`                     | `table.environment`, whose `runtime` key names the runtime                                                |
+| 0.9                                                           | 0.10                                                                                                             |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `compare(title, {name: f})`                                   | `suite(title, () { benchmark(name, f); })`, or `compareTable` for the table in code                              |
+| `matrix(name, cases: ..., variants: ...)`                     | a `suite` that declares `benchmark(variant, () => f(input), column: '$input')` for each variant and input        |
+| `microbench pool a.jsonl b.jsonl`                             | `--processes=N`, which pools the samples of N processes in one run; `microbench report` writes a saved run again |
+| `--merge=pool`                                                | none: `--update` replaces the cells of the suites it measures again                                              |
+| `--statistic=iq-mean`, `hodges-lehmann` or `fenced-mean`      | `trimmed-mean` (the default), `median`, `p10` or `mean`                                                          |
+| `--batch=MS`                                                  | `MeasureOptions(batchTarget: ...)` in code                                                                       |
+| `--progress=line`                                             | `--progress=rich` (one line when the panel does not fit) or `--progress=plain`                                   |
+| `measureAll`, `deepEquals`, `mannWhitneyP`, `poolComparisons` | none: the tables measure, verify and test the samples themselves                                                 |
+| `currentEnvironment()`, `detectRuntime()`                     | `table.environment`, whose `runtime` key names the runtime                                                       |
 
 `compare` returned the measured table. To keep using it in code, call
 `compareTable`:
@@ -86,6 +86,9 @@ final table = await compareTable(
   and `microbench diff` accept files saved by 0.9.
 - **Your own tools** that read the JSON must read `suites` and
   `suiteHeader` in files saved by 0.10.
+- **The machine is saved.** Each table's `environment` gains `summary`,
+  the `> Measured on` line, which `microbench report` writes. A 0.9 file
+  gets a shorter line built from its `cpus`, `os`, `dart` and `runtime`.
 - **Units are not saved.** Files keep bytes per second and microseconds,
   so a 0.9 file shows `MB/s` when 0.10 renders it.
 - **Column labels made with `formatSize`** change with it (`1KB` becomes

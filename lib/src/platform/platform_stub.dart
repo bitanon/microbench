@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import '../frames.dart';
 import '../progress.dart';
 import '../statistic.dart';
 
@@ -25,20 +26,30 @@ String? processShare() => null;
 /// Standard output, through [print].
 StringSink standardOutput() => _PrintSink();
 
-Never _noFiles() => throw UnsupportedError(
-    'Files need dart:io; on the web, redirect the output instead');
+Never _noFiles() => throw UnsupportedError('Files need dart:io');
 
-/// Unsupported without `dart:io`.
-StringSink openOutput(String path, {bool echo = false}) => _noFiles();
+/// Whether files can be read: not without `dart:io`.
+bool readsFiles() => false;
 
-/// Unsupported without `dart:io`.
-void closeOutput(StringSink sink) => _noFiles();
+/// A sink for the file at [path], which the `microbench` runner writes:
+/// [closeOutput] prints its text framed for the runner (see [frame]).
+///
+/// Parameters:
+/// - [path]: the file the runner writes.
+/// - [echo]: whether to also print the text as it comes.
+StringSink openOutput(String path, {bool echo = false}) =>
+    _FramedFile(path, echo ? _PrintSink() : null);
+
+/// Prints the text of a sink from [openOutput], framed for the runner.
+void closeOutput(StringSink sink) => (sink as _FramedFile).close();
 
 /// Unsupported without `dart:io`.
 String readText(String path) => _noFiles();
 
-/// Unsupported without `dart:io`.
-void writeText(String path, String text) => _noFiles();
+/// Prints [text] framed for the `microbench` runner, which writes it to the
+/// file at [path] (see [frame]). Run some other way, the frame is printed
+/// with the rest of the output.
+void writeText(String path, String text) => frame(path, text).forEach(print);
 
 /// Does nothing: there is no exit code without `dart:io`.
 void setExitCode(int code) {}
@@ -103,9 +114,49 @@ Future<Progress> progressElsewhere({
 void Function() everyQuarterSecond(void Function() tick) =>
     Timer.periodic(const Duration(milliseconds: 250), (_) => tick()).cancel;
 
+/// The text of a file, printed framed for the runner when closed, and as it
+/// comes to [_echo] when there is one.
+final class _FramedFile implements StringSink {
+  _FramedFile(this._path, this._echo);
+
+  final String _path;
+  final _PrintSink? _echo;
+  final _text = StringBuffer();
+
+  @override
+  void write(Object? object) {
+    final text = '$object';
+    _text.write(text);
+    _echo?.write(text);
+  }
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      write(objects.join(separator));
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => write('$object\n');
+
+  /// Prints what [_echo] holds of an unfinished line, then the frame.
+  void close() {
+    _echo?.flush();
+    writeText(_path, _text.toString());
+  }
+}
+
 /// Prints each complete line with [print].
 class _PrintSink implements StringSink {
   final _buffer = StringBuffer();
+
+  /// Prints the unfinished line, if any.
+  void flush() {
+    if (_buffer.isEmpty) return;
+    print(_buffer);
+    _buffer.clear();
+  }
 
   @override
   void write(Object? object) {

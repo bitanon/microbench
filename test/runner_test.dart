@@ -10,6 +10,7 @@ library;
 import 'dart:io';
 
 import 'package:microbench/src/cli/runner.dart';
+import 'package:microbench/src/frames.dart';
 import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
@@ -23,8 +24,11 @@ void main() {
     test('jit: dart run with the arguments', () {
       expect(
           planRun('b/x_benchmark.dart', 'jit', arguments: ['-q']).single,
-          isA<RunCommand>().having((s) => s.arguments, 'arguments',
-              ['run', 'b/x_benchmark.dart', '-q']));
+          isA<RunCommand>().having((s) => s.arguments, 'arguments', [
+            'run',
+            'b/x_benchmark.dart',
+            '-q'
+          ]).having((s) => s.files, 'files', isNull));
     });
 
     test('aot: compile to an executable in the output folder, then run it', () {
@@ -33,6 +37,7 @@ void main() {
       expect(aot[0].executable, Platform.resolvedExecutable);
       expect(aot[0].arguments.last, Platform.isWindows ? 'o/x.exe' : 'o/x');
       expect(aot[1].arguments, isEmpty);
+      expect(aot.map((s) => s.files), everyElement(isNull));
     });
 
     test('js: a runner with `self`, dart2js with the args define, node', () {
@@ -44,6 +49,8 @@ void main() {
       expect(runner.content, contains("require('./x.js')"));
       expect(compile.arguments, contains('-Dmicrobench.args=["a b"]'));
       expect(node.toString(), 'node build/microbench/x.run.cjs');
+      // Not a program's options: it may write no file.
+      expect((node as RunCommand).files, isEmpty);
     });
 
     test('wasm: a module runner, dart2wasm, node', () {
@@ -54,6 +61,22 @@ void main() {
       expect(runner.toString(), 'write build/microbench/x.run.mjs');
       expect(compile.arguments, contains('wasm'));
       expect((node as RunCommand).arguments, ['build/microbench/x.run.mjs']);
+      expect(compile.files, isNull);
+      expect(node.files, isEmpty);
+    });
+
+    test('js and wasm: node may write the files --save and -o name', () {
+      for (final target in ['js', 'wasm']) {
+        final node = planRun('x.dart', target, arguments: [
+          '-q',
+          '-s',
+          'run.jsonl',
+          '-o',
+          'a.md',
+          '--out=b.html',
+        ]).last as RunCommand;
+        expect(node.files, {'run.jsonl', 'a.md', 'b.html'});
+      }
     });
 
     test('rejects an unknown target', () {
@@ -61,6 +84,43 @@ void main() {
           () => planRun('x.dart', 'native'),
           throwsWith<ArgumentError>('Invalid argument (target): '
               'not one of [jit, aot, js, wasm]: "native"'));
+    });
+  });
+
+  group('runStep', () {
+    test('a command with files: writes those it frames, forwards the rest',
+        () async {
+      final script = writeIn(temp(), 'echo.dart',
+          'void main(List<String> a) => a.forEach(print);');
+      final allowed = pathIn(temp(), 'out/sub/run.jsonl');
+      final other = pathIn(temp(), 'other.txt');
+      final lines = <String>[];
+      final failed = await runStep(
+        RunCommand(Platform.resolvedExecutable, [
+          script,
+          'before',
+          ...frame(allowed, 'a\nb\n'),
+          ...frame(other, 'c'),
+          'after',
+        ], files: {
+          allowed
+        }),
+        output: lines.add,
+      );
+      expect(failed, isNull);
+      expect(File(allowed).readAsStringSync(), 'a\nb\n');
+      expect(File(other).existsSync(), isFalse);
+      expect(lines, ['before', ...frame(other, 'c'), 'after']);
+    });
+
+    test('a command with files: its exit code', () async {
+      final script = writeIn(temp(), 'fail.dart',
+          'import "dart:io";\nvoid main() { exitCode = 3; }\n');
+      expect(
+          await runStep(
+              RunCommand(Platform.resolvedExecutable, [script], files: {}),
+              output: (_) {}),
+          startsWith('Failed with exit code 3: '));
     });
   });
 

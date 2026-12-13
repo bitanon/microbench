@@ -118,6 +118,33 @@ Future<void> main(List<String> args) => microbench(args, () {
   check('--update kept every cell', [for (final c in kept.changes) c.isKept],
       [true, true]);
 
+  // report writes a saved run again, here in Markdown for the file's
+  // extension, ending with the machine it was measured on, saved with it.
+  final reported = path('reported.md');
+  final reportRun = await _microbench(['report', '-o', reported, saved]);
+  check('report exits 0', reportRun.exitCode, 0);
+  final reportedText =
+      File(reported).existsSync() ? File(reported).readAsStringSync() : '';
+  checkThat('report wrote the table',
+      reportedText.startsWith('| Benchmark | Variant |'));
+  check('report ends with the saved machine', reportedText.split('\n\n').last,
+      '> Measured on ${describeEnvironment()}\n');
+
+  // diff in Markdown, for a pull request comment, and in JSON for tools.
+  final diffMarkdown = await _microbench(
+      ['diff', '--format=md', '--threshold=1000', saved, updated]);
+  check('diff --format=md exits 0', diffMarkdown.exitCode, 0);
+  checkThat(
+      'diff --format=md',
+      '${diffMarkdown.stdout}'.startsWith('| Benchmark | Before |'),
+      diffMarkdown.stdout);
+  final diffJson = path('diff.json');
+  await _microbench(['diff', '-o', diffJson, saved, updated]);
+  checkThat(
+      'diff -o diff.json',
+      File(diffJson).existsSync() &&
+          File(diffJson).readAsStringSync().contains('"changes"'));
+
   // An invalid option prints the usage and exits 64.
   final invalid = await Process.run(
     Platform.resolvedExecutable,
@@ -160,6 +187,28 @@ void main() {
       plain.path,
     ]);
     check('plain main on the js target', js.exitCode, 0);
+
+    // A program on node cannot write files: it prints them framed, and the
+    // runner writes those --save and -o name.
+    final webSaved = path('web.jsonl');
+    final webReport = path('web.md');
+    final web = await _microbench([
+      '--quick',
+      '--target=js',
+      '--out-dir=${path('js')}',
+      '--save=$webSaved',
+      '-o',
+      webReport,
+      script.path,
+    ]);
+    check('the js target saves', web.exitCode, 0);
+    check('the js target wrote --save', await _savedTitle(webSaved), 'Strings');
+    checkThat(
+        'the js target wrote -o',
+        File(webReport).existsSync() &&
+            File(webReport).readAsStringSync().contains('| Strings |'));
+    checkThat('the runner kept the frames out of its output',
+        !'${web.stdout}'.contains('#microbench:'));
   } else {
     print('js target => SKIPPED: node is not installed');
   }

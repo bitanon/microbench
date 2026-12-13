@@ -25,6 +25,7 @@ src/web.dart          what runs the same on the web
 src/extending.dart    a user Renderer, and the renderers' parts
 src/runner.dart       VM only: microbench scripts, --out / --save / --baseline
                       files, ReportFile, `dart run microbench` processes
+                      (report, diff --format, the js target's files)
 ```
 
 A green run ends with "All checks passed." for each runtime; a failed one

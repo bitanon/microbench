@@ -2,9 +2,9 @@
 
 Clearer names, standard units and options, and a leaner API: `runMain` is
 now `microbench`, `group` is `suite`, throughput reads `MB/s`, options have
-short forms, and `compare`, `matrix`, the `pool` command and rarely used
-options and statistics are gone. `guides/migrating-to-0.10.md` maps every
-change.
+short forms, `report` writes a saved run again, web targets save, and
+`compare`, `matrix`, the `pool` command and rarely used options and
+statistics are gone. `guides/migrating-to-0.10.md` maps every change.
 
 - 💥 **Breaking Changes**
   - Renamed, with no aliases: `runMain` -> `microbench`, `group` ->
@@ -32,8 +32,9 @@ change.
     `compare('Join', {'join': f})` ->
     `compareTable(columns: ['Rate'], metric: Metric.rate, suites: {'Join': (_) => [SyncBenchmark.from('join', f)]})`.
   - The `microbench pool` command is removed: `--processes=N` pools the
-    processes of one run. `--merge=pool` is removed too, so `--update`
-    always replaces the suites it measures again.
+    processes of one run, and `microbench report` writes a saved run
+    again. `--merge=pool` is removed too, so `--update` always replaces the
+    suites it measures again.
   - The `iq-mean`, `hodges-lehmann` and `fenced-mean` statistics are
     removed; use `trimmed-mean` (the default), `median`, `p10` or `mean`.
     A run saved with one of them loads summarized again from its samples
@@ -89,6 +90,20 @@ change.
     `1.17 ns/B`.
   - `consume(value)` keeps a value from being optimized away where `run`
     cannot return it, as in `benchmark('forEach', () => list.forEach(consume))`.
+  - `microbench report run.jsonl` writes a saved run again without
+    measuring it: in another `--format`, `--units` or `--time-unit`, and
+    to each `-o` file in the format its extension names.
+  - `microbench diff --format=md` writes the changes as a Markdown table
+    for a pull request comment, and `--format=json` for other tools
+    (`BenchmarkDiff.renderMarkdown` and `toJson`). `-o FILE` also writes
+    them to a file.
+  - The `js` and `wasm` targets save: a program on the web prints the
+    files `--save` and `--out` name, and the runner writes them. On the
+    web, `--baseline` and `--update` now say that they need a native
+    runtime.
+  - Saved runs keep the `> Measured on` line, so a report written from
+    one later names the machine it was measured on, not the one writing
+    it.
 - 🔧 **Improvements**
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.

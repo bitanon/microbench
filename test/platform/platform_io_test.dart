@@ -29,9 +29,14 @@ void main() {
       expect(io.environmentLine(), describeEnvironment());
     });
 
-    test('runtime, Dart version, OS, CPUs and time, in that order', () {
+    test('files can be read', () {
+      expect(io.readsFiles(), isTrue);
+    });
+
+    test('runtime, Dart version, OS, CPUs, summary and time, in order', () {
       final env = currentEnvironment();
-      expect(env.keys, ['runtime', 'dart', 'os', 'cpus', 'time']);
+      expect(env.keys, ['runtime', 'dart', 'os', 'cpus', 'summary', 'time']);
+      expect(env['summary'], describeEnvironment());
       expect(env['dart'], Platform.version.split(' ').first);
       expect(env['os'], Platform.operatingSystem);
       expect(env['cpus'], '${Platform.numberOfProcessors}');

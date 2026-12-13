@@ -1,11 +1,13 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// The `microbench` executable's commands: run (the default), diff and help.
+// The `microbench` executable's commands: run (the default), report, diff
+// and help.
 
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/io.dart';
@@ -41,6 +43,20 @@ Future<String> savedTable(double micros) async {
   return const JsonRenderer().render(t);
 }
 
+/// A saved run of `g / r` at [micros] per run over 1000 bytes, measured on
+/// [environment]. Unlike [savedTable], its cell has no time of measuring, so
+/// `diff` never takes it for a cell kept from the other run.
+String savedRun(double micros, [Map<String, String> environment = const {}]) =>
+    jsonEncode(Comparison(
+      columns: ['x'],
+      environment: environment,
+      suites: [
+        ComparisonSuite('g', [
+          ComparisonRow('r', [fixed(micros)])
+        ]),
+      ],
+    ).toJson());
+
 void main() {
   final temp = tempDirPerTest();
 
@@ -52,6 +68,7 @@ void main() {
         ['-h'],
         ['run', '-h'],
         ['diff', '--help'],
+        ['report', '-h'],
       ]) {
         expect(await command(args), (code: 0, output: microbenchUsage()));
       }
@@ -62,6 +79,7 @@ void main() {
         ['--version'],
         ['-V'],
         ['diff', '-V'],
+        ['report', '--version'],
       ]) {
         expect(await command(args),
             (code: 0, output: 'microbench $packageVersion'));
@@ -168,13 +186,138 @@ void main(List<String> args) {
       expect(
           (await command(['diff', '--threshold=50', before, after])).code, 0);
     });
+
+    test('--format=md or markdown: the Markdown table', () async {
+      final before = writeIn(temp(), 'before.json', savedRun(10));
+      final after = writeIn(temp(), 'after.json', savedRun(12));
+      for (final format in ['md', 'markdown']) {
+        final (:code, :output) =
+            await command(['diff', '--format=$format', before, after]);
+        expect(code, 1);
+        expect(output.split('\n').take(3), [
+          '| Benchmark | Before | After | Change | Verdict |',
+          '| --- | ---: | ---: | ---: | --- |',
+          '| g / r / x | 10 µs | 12 µs | +20% | regression |',
+        ]);
+      }
+    });
+
+    test('-o writes the file too, in the format its extension names', () async {
+      final before = writeIn(temp(), 'before.json', savedRun(10));
+      final after = writeIn(temp(), 'after.json', savedRun(12));
+      final json = pathIn(temp(), 'out/diff.json');
+      final result = await command(['diff', '-o', json, before, after]);
+      expect(result.code, 1);
+      final decoded = jsonDecode(result.output) as Map<String, Object?>;
+      expect(decoded['threshold'], 0.05);
+      expect(decoded['changes'], [
+        containsPair('kind', 'regression'),
+      ]);
+      expect(jsonDecode(File(json).readAsStringSync()), decoded);
+
+      final md = pathIn(temp(), 'diff.md');
+      await command(['diff', '-o', md, before, after]);
+      expect(File(md).readAsStringSync(), startsWith('| Benchmark |'));
+
+      // Text for any other extension, and --format over the extension.
+      final txt = pathIn(temp(), 'diff.txt');
+      expect((await command(['diff', '-o', txt, before, after])).output,
+          startsWith('Benchmark  '));
+      expect(File(txt).readAsStringSync(), startsWith('Benchmark  '));
+      await command(['diff', '--format=md', '-o', txt, before, after]);
+      expect(File(txt).readAsStringSync(), startsWith('| Benchmark |'));
+    });
+  });
+
+  group('report', () {
+    test('writes a saved run again, as text by default', () async {
+      final saved = writeIn(temp(), 'run.jsonl', savedRun(2));
+      final (:code, :output) = await command(['report', saved]);
+      expect(code, 0);
+      expect(output, contains('  r  500 MB/s [best]'));
+      expect(output, isNot(contains('Measured on')));
+    });
+
+    test('--units and --time-unit', () async {
+      final saved = writeIn(temp(), 'run.jsonl', savedRun(2));
+      expect((await command(['report', '--units=bits', saved])).output,
+          contains('  r  4 Gbit/s [best]'));
+      expect((await command(['report', '--units=iec', saved])).output,
+          contains('  r  477 MiB/s [best]'));
+      // The saved run is unchanged: units are never saved.
+      expect(File(saved).readAsStringSync(), savedRun(2));
+
+      final timed = writeIn(
+          temp(),
+          'timed.jsonl',
+          jsonEncode(Comparison(
+            metric: Metric.runtime,
+            columns: ['x'],
+            suites: [
+              ComparisonSuite('g', [
+                ComparisonRow('r', [fixed(2)])
+              ]),
+            ],
+          ).toJson()));
+      expect((await command(['report', timed])).output,
+          contains('  r  2 µs [best]'));
+      expect((await command(['report', '--time-unit=ns', timed])).output,
+          contains('  r  2000 ns [best]'));
+    });
+
+    test('each -o in the format its extension names; output as the first',
+        () async {
+      final saved = writeIn(temp(), 'run.jsonl', await savedTable(2));
+      final md = pathIn(temp(), 'out/report.md');
+      final html = pathIn(temp(), 'report.html');
+      final (:code, :output) =
+          await command(['report', '-o', md, '-o', html, saved]);
+      expect(code, 0);
+      final measuredOn = '> Measured on ${describeEnvironment()}';
+      expect(File(md).readAsStringSync(), contains('| g | r | '));
+      expect(File(md).readAsStringSync(), endsWith('$measuredOn\n'));
+      expect(File(html).readAsStringSync(), contains('<table>'));
+      expect(File(html).readAsStringSync(), endsWith('$measuredOn\n'));
+      expect(output, contains('| g | r | '));
+      expect(output, endsWith(measuredOn));
+
+      // --format applies to standard output and every file.
+      await command(['report', '--format=text', '-o', md, saved]);
+      expect(File(md).readAsStringSync(), contains('  r  500 MB/s [best]'));
+    });
+
+    test('names the machine the run was measured on, not this one', () async {
+      final elsewhere = writeIn(
+          temp(),
+          'elsewhere.jsonl',
+          savedRun(
+              2, {'runtime': 'aot', 'summary': '2 logical processors; os'}));
+      expect((await command(['report', '--format=md', elsewhere])).output,
+          endsWith('> Measured on 2 logical processors; os'));
+      // Saved by 0.9, without the line: one from what it saved.
+      final old = writeIn(
+          temp(),
+          'old.jsonl',
+          savedRun(2,
+              {'runtime': 'aot', 'dart': '3.5.0', 'os': 'linux', 'cpus': '8'}));
+      expect(
+          (await command(['report', '--format=md', old])).output,
+          endsWith(
+              '> Measured on 8 logical processors; linux; Dart 3.5.0, AOT'));
+    });
+
+    test('an unknown format is a usage error', () async {
+      final saved = writeIn(temp(), 'run.jsonl', savedRun(2));
+      expect((await command(['report', '--format=pdf', saved])).code, 64);
+    });
   });
 
   test('pool says it was removed, and what to use', () async {
     expect(
         (await command(['pool', 'a.jsonl', 'b.jsonl'])).output,
-        startsWith('microbench: pool was removed in 0.10.0; to pool the '
-            'samples of several processes, run with --processes=N'));
+        startsWith('microbench: pool was removed in 0.10.0: --processes=N '
+            'pools the samples of several processes in one run, and report '
+            'writes a saved run again'));
   });
 
   group('rejection', () {
@@ -188,6 +331,11 @@ void main(List<String> args) {
       ['diff', 'a', 'b', 'c'],
       ['diff', '--bogus', 'a', 'b'],
       ['diff', '--threshold=x', 'a', 'b'],
+      ['diff', '--format=html', 'a', 'b'],
+      ['report'],
+      ['report', 'a', 'b'],
+      ['report', '--units=bytes', 'a'],
+      ['report', '--progress=off', 'a'],
       ['pool', 'a', 'b'],
     ]) {
       test('a usage error exits 64: ${args.join(' ')}', () async {
@@ -201,6 +349,14 @@ void main(List<String> args) {
           (await command(['diff', pathIn(temp(), 'a'), pathIn(temp(), 'b')]))
               .code,
           1);
+      expect((await command(['report', pathIn(temp(), 'a')])).code, 1);
+    });
+
+    test('only run shows the starter for a missing benchmark folder', () async {
+      // benchmark/ is a folder here, which report cannot read as a file.
+      final (:code, :output) = await command(['report', 'benchmark']);
+      expect(code, 1);
+      expect(output, isNot(contains('example_benchmark.dart')));
     });
 
     test('an unknown command is taken as a path', () async {

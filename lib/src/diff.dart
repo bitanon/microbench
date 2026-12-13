@@ -113,24 +113,45 @@ final class BenchmarkDiff {
           if (c.kind == ChangeKind.improvement) c
       ];
 
+  /// The changes [render] lists: all but the cells kept.
+  List<BenchmarkChange> get _shown => [
+        for (final c in changes)
+          if (!c.isKept) c
+      ];
+
+  /// The header and one row of text per change in [_shown].
+  List<List<String>> get _rows => [
+        ['Benchmark', 'Before', 'After', 'Change', 'Verdict'],
+        for (final c in _shown)
+          [
+            c.label,
+            _time(c.before),
+            _time(c.after),
+            _percent(c.ratio),
+            c.kind.name,
+          ],
+      ];
+
+  /// `2 regression, 1 unchanged, 3 not measured again`: how many changes
+  /// of each kind [render] lists, and how many cells were kept.
+  String get _summary {
+    final shown = _shown;
+    final counts = {for (final k in ChangeKind.values) k: 0};
+    for (final c in shown) {
+      counts.update(c.kind, (n) => n + 1);
+    }
+    final kept = changes.length - shown.length;
+    return [
+      for (final k in ChangeKind.values)
+        if (counts[k]! > 0) '${counts[k]} ${k.name}',
+      if (kept > 0) '$kept not measured again',
+    ].join(', ');
+  }
+
   /// An aligned text table of every change but the cells kept (see
   /// [BenchmarkChange.isKept]), and a summary line that counts them.
   String render() {
-    final shown = [
-      for (final c in changes)
-        if (!c.isKept) c
-    ];
-    final rows = <List<String>>[
-      ['Benchmark', 'Before', 'After', 'Change', 'Verdict'],
-      for (final c in shown)
-        [
-          c.label,
-          _time(c.before),
-          _time(c.after),
-          _percent(c.ratio),
-          c.kind.name,
-        ],
-    ];
+    final rows = _rows;
     final widths = List<int>.filled(5, 0);
     for (final row in rows) {
       for (var i = 0; i < row.length; i++) {
@@ -143,23 +164,61 @@ final class BenchmarkDiff {
         for (var i = 0; i < row.length; i++) row[i].padRight(widths[i]),
       ].join('  ').trimRight());
     }
-    out.writeln();
-    final counts = {for (final k in ChangeKind.values) k: 0};
-    for (final c in shown) {
-      counts.update(c.kind, (n) => n + 1);
-    }
-    final kept = changes.length - shown.length;
-    out.writeln([
-      for (final k in ChangeKind.values)
-        if (counts[k]! > 0) '${counts[k]} ${k.name}',
-      if (kept > 0) '$kept not measured again',
-    ].join(', '));
+    out
+      ..writeln()
+      ..writeln(_summary);
     for (final w in warnings) {
       out.writeln('Warning: $w');
     }
     return out.toString();
   }
+
+  /// The table of [render] in Markdown, for a pull request comment: its
+  /// times right-aligned, then the summary line and each warning as a
+  /// quote.
+  String renderMarkdown() {
+    final rows = _rows;
+    final out = StringBuffer()
+      ..writeln(_markdownRow(rows.first))
+      ..writeln('| --- | ---: | ---: | ---: | --- |');
+    for (final row in rows.skip(1)) {
+      out.writeln(_markdownRow(row));
+    }
+    out
+      ..writeln()
+      ..writeln(_summary);
+    for (final w in warnings) {
+      out
+        ..writeln()
+        ..writeln('> **Warning:** $w');
+    }
+    return out.toString();
+  }
+
+  /// These changes as JSON-encodable values, for other tools: the
+  /// [threshold], every change with its times in microseconds, and the
+  /// [warnings].
+  Map<String, Object?> toJson() => {
+        'threshold': threshold,
+        'changes': [
+          for (final c in changes)
+            {
+              'label': c.label,
+              'kind': c.kind.name,
+              'beforeMicros': c.before?.runtimeMicros,
+              'afterMicros': c.after?.runtimeMicros,
+              'ratio': c.ratio,
+              'pValue': c.pValue,
+              'kept': c.isKept,
+            },
+        ],
+        'warnings': warnings,
+      };
 }
+
+/// One Markdown table row of [cells], with `|` escaped.
+String _markdownRow(List<String> cells) =>
+    '| ${cells.map((c) => c.replaceAll('|', r'\|')).join(' | ')} |';
 
 /// A note for each environment key whose value differs between the runs.
 List<String> _environmentNotes(

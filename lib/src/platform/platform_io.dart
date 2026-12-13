@@ -39,6 +39,9 @@ String? processShare() => Platform.environment[processShareVariable];
 /// Standard output.
 StringSink standardOutput() => stdout;
 
+/// Whether files can be read: yes with `dart:io`.
+bool readsFiles() => true;
+
 /// A sink writing to the file at [path], which [closeOutput] closes.
 ///
 /// Parameters:

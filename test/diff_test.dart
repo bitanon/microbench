@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:convert';
+
 import 'package:microbench/microbench.dart';
 import 'package:test/test.dart';
 
@@ -228,6 +230,89 @@ void main() {
         '1 regression, 2 not measured again',
         '',
       ]);
+    });
+  });
+
+  group('BenchmarkDiff.renderMarkdown', () {
+    test('the rows as a Markdown table, then the summary', () {
+      final diff = BenchmarkDiff(
+        [
+          oneColumn(null, {'a|b': fixed(10), 'gone': fixed(1)})
+        ],
+        [
+          oneColumn(null, {'a|b': fixed(12), 'new': fixed(2)})
+        ],
+      );
+      expect(diff.renderMarkdown().split('\n'), [
+        '| Benchmark | Before | After | Change | Verdict |',
+        '| --- | ---: | ---: | ---: | --- |',
+        r'| g / a\|b / x | 10 µs | 12 µs | +20% | regression |',
+        '| g / new / x | - | 2 µs | - | added |',
+        '| g / gone / x | 1 µs | - | - | removed |',
+        '',
+        '1 regression, 1 added, 1 removed',
+        '',
+      ]);
+    });
+
+    test('each warning follows as a quote', () {
+      final diff = BenchmarkDiff([
+        on({'os': 'linux'})
+      ], [
+        on({'os': 'windows'})
+      ]);
+      expect(diff.renderMarkdown(),
+          endsWith('1 unchanged\n\n> **Warning:** ${diff.warnings.single}\n'));
+    });
+  });
+
+  group('BenchmarkDiff.toJson', () {
+    test('the threshold, every change with its times, the warnings', () {
+      final kept = Measurement.fromSamples([5], measuredAt: DateTime.utc(2026));
+      final diff = BenchmarkDiff(
+        [
+          oneColumn(null, {'a': fixed(10), 'k': kept, 'gone': fixed(1)})
+        ],
+        [
+          oneColumn(null, {'a': fixed(12), 'k': kept})
+        ],
+        threshold: 0.1,
+      );
+      final json = diff.toJson();
+      expect(json, {
+        'threshold': 0.1,
+        'changes': [
+          {
+            'label': 'g / a / x',
+            'kind': 'regression',
+            'beforeMicros': 10.0,
+            'afterMicros': 12.0,
+            'ratio': 1.2,
+            'pValue': null,
+            'kept': false,
+          },
+          {
+            'label': 'g / k / x',
+            'kind': 'unchanged',
+            'beforeMicros': 5.0,
+            'afterMicros': 5.0,
+            'ratio': 1.0,
+            'pValue': null,
+            'kept': true,
+          },
+          {
+            'label': 'g / gone / x',
+            'kind': 'removed',
+            'beforeMicros': 1.0,
+            'afterMicros': null,
+            'ratio': null,
+            'pValue': null,
+            'kept': false,
+          },
+        ],
+        'warnings': <String>[],
+      });
+      expect(jsonDecode(jsonEncode(json)), json);
     });
   });
 

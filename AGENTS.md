@@ -62,7 +62,8 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   - values: `format.dart`, `metric.dart`, `options.dart`, `statistic.dart`,
     `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,
     `environment.dart`, `version.dart` (`packageVersion`, kept equal to
-    `pubspec.yaml` by a test);
+    `pubspec.yaml` by a test), `frames.dart` (the marker lines a web
+    program prints a file between, and the runner's reader of them);
   - measuring: `benchmark.dart` (the classes), `engine.dart` (the timing
     loop, warmup and rounds: **the product**; also `consume`, a store to
     the loop's blackhole);
@@ -78,10 +79,10 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   - `platform/`: `dart:io` access for the core, through `platform_io.dart`
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
-  - `cli/`: native only. `command.dart` (`run`, `diff`, `help`, and the
-    runner's own options), `runner.dart` (discover, compile, run targets,
-    and refuse a project on another microbench version),
-    `report_file.dart`.
+  - `cli/`: native only. `command.dart` (`run`, `report`, `diff`, `help`,
+    and the runner's own options), `runner.dart` (discover, compile, run
+    targets, write the files a web program prints, and refuse a project on
+    another microbench version), `report_file.dart`.
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.

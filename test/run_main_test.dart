@@ -6,8 +6,8 @@
 // run_main_io_test.dart.
 
 import 'package:microbench/microbench.dart';
-import 'package:microbench/src/run_main.dart'
-    show effectiveArgs, environmentSettings, shareOptions;
+import 'package:microbench/src/args.dart';
+import 'package:microbench/src/run_main.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -247,6 +247,28 @@ void main() {
         expect(s.verify, isFalse);
       });
     }
+  });
+
+  group('checkReadable', () {
+    ParsedArgs parsed(List<String> args) =>
+        parseArgs(args, const [...programOptions, ...otherOptions]);
+
+    test('refuses --baseline and --update where files cannot be read', () {
+      for (final name in ['baseline', 'update']) {
+        expect(
+            () => checkReadable(parsed(['--$name=a.jsonl']), readsFiles: false),
+            throwsA(isA<FormatException>().having(
+                (e) => e.message,
+                'message',
+                startsWith('--$name reads a file, which needs dart:io; on the '
+                    'web, save each run with --save'))));
+      }
+    });
+
+    test('lets them be where files can be read, and the rest anywhere', () {
+      checkReadable(parsed(['--baseline=a', '--update=b']), readsFiles: true);
+      checkReadable(parsed(['--save=a', '-o', 'b.md']), readsFiles: false);
+    });
   });
 
   group('shareOptions', () {
