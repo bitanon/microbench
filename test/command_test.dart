@@ -98,11 +98,11 @@ void main(List<String> args) {
         <String>[],
         ['run']
       ]) {
+        // No benchmark folder where the command runs.
         final result = await IOOverrides.runZoned(
           () => command(args),
-          getCurrentDirectory: temp,
+          fseGetTypeSync: (path, followLinks) => FileSystemEntityType.notFound,
         );
-        // No benchmark folder in the temporary directory.
         expectStarter(
             result, 'microbench: No such file or directory: benchmark');
       }

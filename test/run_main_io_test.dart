@@ -649,6 +649,13 @@ Future<void> main(List<String> args) async {
       micros = 10;
       await quiet(() => runMain(['--save=$file'], body));
       micros = 20;
+      // The clock can stand still for a tick (15.6 ms on Windows): wait
+      // until it moves, so a cell measured again is newer than the saved
+      // one, as it always is in a real run.
+      final saved = DateTime.now();
+      while (!DateTime.now().isAfter(saved)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
     });
 
     test('measures what --filter matches, and writes the whole report',
