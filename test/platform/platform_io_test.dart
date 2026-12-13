@@ -29,13 +29,29 @@ void main() {
       expect(io.environmentLine(), describeEnvironment());
     });
 
+    test('environment variables', () {
+      expect(io.environmentVariable('PATH'), Platform.environment['PATH']);
+      expect(io.environmentVariable('MICROBENCH_NO_SUCH_VARIABLE'), isNull);
+    });
+
     test('files can be read', () {
       expect(io.readsFiles(), isTrue);
     });
 
-    test('runtime, Dart version, OS, CPUs, summary and time, in order', () {
+    test('runtime, Dart, OS, CPUs, microbench, asserts, timer, summary, time',
+        () {
       final env = currentEnvironment();
-      expect(env.keys, ['runtime', 'dart', 'os', 'cpus', 'summary', 'time']);
+      expect(env.keys, [
+        'runtime',
+        'dart',
+        'os',
+        'cpus',
+        'microbench',
+        'asserts',
+        'timer',
+        'summary',
+        'time',
+      ]);
       expect(env['summary'], describeEnvironment());
       expect(env['dart'], Platform.version.split(' ').first);
       expect(env['os'], Platform.operatingSystem);

@@ -178,6 +178,88 @@ void main() {
     });
   });
 
+  group('warnings of the machine', () {
+    Measurement timed(double micros, {int runs = 1000, double deviation = 0}) =>
+        Measurement(
+          runtimeMicros: micros,
+          bestMicros: micros,
+          worstMicros: micros,
+          deviationMicros: deviation,
+          runs: runs,
+          samples: 1,
+        );
+
+    Comparison table(Measurement m, [String? timer]) => Comparison(
+          columns: ['x'],
+          environment: {if (timer != null) 'timer': timer},
+          suites: [
+            ComparisonSuite('g', [
+              ComparisonRow('r', [m])
+            ]),
+          ],
+        );
+
+    test('batches that varied by more than 10% mean a busy machine', () {
+      expect(table(timed(10, deviation: 2)).warnings, [
+        '"g / r" varied by ±20% between batches in "x": the machine was '
+            'busy. Close other programs and run again.',
+      ]);
+      expect(table(timed(10, deviation: 1)).warnings, isEmpty);
+    });
+
+    test('a batch under 100 steps of the timer may be off', () {
+      expect(table(timed(0.01, runs: 100), '100 ns').warnings, [
+        '"g / r" was timed in batches of 1 µs in "x", but the timer moves '
+            'in steps of 100 ns, so its time may be off by up to 10%. '
+            'Measure longer batches (MeasureOptions.batchTarget).',
+      ]);
+    });
+
+    test('a batch of 100 steps of the timer or more is fine', () {
+      expect(table(timed(0.01, runs: 1000), '100 ns').warnings, isEmpty);
+    });
+
+    test('no timer, or one it cannot read, gives no timer warning', () {
+      expect(table(timed(0.01, runs: 100)).warnings, isEmpty);
+      expect(table(timed(0.01, runs: 100), 'fast').warnings, isEmpty);
+    });
+
+    test('one warning per cell: the busy machine first', () {
+      expect(
+        table(timed(0.01, runs: 100, deviation: 0.005), '100 ns').warnings,
+        [contains('the machine was busy')],
+      );
+    });
+  });
+
+  group('notes', () {
+    test('a run on the JIT and with asserts on is not a release build', () {
+      final t = Comparison(
+        columns: const [],
+        environment: const {'runtime': 'jit', 'asserts': 'on'},
+      );
+      expect(t.notes, [
+        'Ran on the JIT, as debug builds do. Release builds are compiled '
+            'ahead of time and can rank code differently: measure them with '
+            'dart run microbench --target=aot.',
+        'Ran with asserts on, as in a debug build. Asserts slow code down, '
+            'and release builds leave them out.',
+      ]);
+      expect(t.warnings, isEmpty);
+    });
+
+    test('a release build, or an unknown one, has none', () {
+      expect(
+        Comparison(
+          columns: const [],
+          environment: const {'runtime': 'aot', 'asserts': 'off'},
+        ).notes,
+        isEmpty,
+      );
+      expect(Comparison(columns: const []).notes, isEmpty);
+    });
+  });
+
   group('toJson', () {
     test('writes the headers, metric, baseline, columns and cells', () async {
       final t = await compareTable(
@@ -186,6 +268,9 @@ void main() {
         suites: sampleSuites(),
       );
       final json = t.toJson();
+      // The layout's version comes first.
+      expect(json.keys.first, 'schema');
+      expect(json['schema'], 1);
       expect(json['title'], 'Speed');
       expect(json['metric'], 'Throughput');
       expect(json['suiteHeader'], 'Benchmark');
@@ -394,6 +479,11 @@ void main() {
         'FormatException: Not a comparison table',
       ),
       'not an object': ('[1]', 'FormatException: Expected a JSON object'),
+      'a table from a newer microbench': (
+        '{"schema": 2, "metric": "Rate"}',
+        'FormatException: This table was saved by a newer microbench, with '
+            'schema 2; this one reads up to 1. Update microbench to read it.',
+      ),
       'not a suite': (
         tableOf([
           {'name': 1}

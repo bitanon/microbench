@@ -60,6 +60,13 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - `compareTable` writes text by default, like declared suites and as the
     `--format` help said. For Markdown, pass
     `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`.
+  - `--update` refuses a file saved by another major or minor version of
+    microbench, such as one saved by 0.9, which may measure differently;
+    `--force` mixes them anyway.
+  - Reports end with notes on how the run differs from a release build:
+    a run on the JIT, or with asserts on, prints a `Note:` line before the
+    `Measured on` line, which now also names the program's peak memory.
+    Tests that compare a whole report see both.
 - ✨ **New**
   - Options have short forms (`-q`, `-p 3`, `-f`, `-b`, `-s`, `-o`, `-t`,
     `-h`), take their value after `=` or a space (`--processes 3`), and a
@@ -107,6 +114,24 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - `-l, --list` prints the `title / suite / row` of each row `--filter`
     matches and measures nothing, so a filter can be checked before a long
     run.
+  - Saved runs record the microbench version, whether asserts were on, the
+    timer's resolution, and the commit measured: in a git checkout the
+    runner passes the hash of `HEAD`, with `+dirty` for changed files, in
+    `MICROBENCH_COMMIT`. Each table also writes `"schema": 1`, and a file
+    of a newer schema is refused with a request to update microbench.
+    `microbench diff` and `--baseline` print the commits and a change of
+    version as `Note:` lines.
+  - `Comparison.notes` (`Ran on the JIT`, `Ran with asserts on`) is kept
+    apart from `Comparison.warnings` and never fails a run. Renderers
+    print notes with `Renderer.notes`.
+  - A new warning names a cell timed in batches shorter than 100 steps of
+    the timer, whose time may be off by more than 1%.
+  - `--fail-on-warning` exits with code 1 when a table has a warning, for
+    a program and for `microbench report`.
+  - `Measurement.outliers` counts the samples outside Tukey's fences, and
+    the one-line summary shows them (`40 samples, 2 outliers`).
+  - Runs on the VM save the program's peak memory (`peakRss`, the largest
+    of all `--processes`) and show it after the `Measured on` line.
 - 🔧 **Improvements**
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.

@@ -151,6 +151,7 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--verify`                     | fail if the rows of a suite return different results                         |
 | `-b, --baseline=FILE`          | compare with saved results; exit code 1 on a regression                      |
 | `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                             |
+| `--fail-on-warning`            | exit code 1 when a table has a warning, such as a busy machine               |
 | `-s, --save=FILE`              | save every result as JSON lines                                              |
 | `--update=FILE`                | measure again only some suites of a saved run; report and save them all      |
 | `--force`                      | let `--update` use a file saved in another environment                       |

@@ -34,7 +34,7 @@ const _runOptions = [...programOptions, ..._runnerOptions, ...otherOptions];
 const _runnerOnly = {'target', 'out-dir'};
 
 /// The program options `report` takes: those of the output.
-const _reportNames = {'out', 'format', 'units', 'time-unit'};
+const _reportNames = {'out', 'format', 'units', 'time-unit', 'fail-on-warning'};
 
 const _diffSection = 'Comparing (diff only)';
 
@@ -72,8 +72,8 @@ after a -- that microbench skips.
 
 report writes the tables of a file that --save wrote, without measuring
 again: to standard output and to each --out, in another format or other
-units. It takes the Output options but --progress, and ends with the
-machine the tables were measured on.
+units. It takes the Output options but --progress, and --fail-on-warning,
+and ends with the machine the tables were measured on.
 
 diff compares two files written by --save, and exits with code 1 on a
 regression bigger than --threshold percent. Cells that --update kept
@@ -236,7 +236,10 @@ int _report(List<String> args, void Function(String line) log) {
     for (final out in outs) {
       _write(out, render(format ?? formatOfPath(out, const {})));
     }
-    return 0;
+    return parsed.has('fail-on-warning') &&
+            tables.any((t) => t.warnings.isNotEmpty)
+        ? 1
+        : 0;
   }
   throw const FormatException('report needs one file');
 }

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../args.dart';
+import '../environment.dart';
 import '../frames.dart';
 import '../run_main.dart';
 import '../version.dart';
@@ -90,12 +91,32 @@ final class WriteFile extends RunStep {
   String toString() => 'write $path';
 }
 
+/// The commit checked out in [project]: its hash, with `+dirty` when tracked
+/// files have changed since; `null` outside a git repository, or when
+/// [git] does not start.
+Future<String?> gitCommit(String project, {String git = 'git'}) async {
+  try {
+    final head = await Process.run(git, const ['rev-parse', 'HEAD'],
+        workingDirectory: project);
+    if (head.exitCode != 0) return null;
+    final status = await Process.run(
+        git, const ['status', '--porcelain', '--untracked-files=no'],
+        workingDirectory: project);
+    final hash = '${head.stdout}'.trim();
+    return '${status.stdout}'.trim().isEmpty ? hash : '$hash+dirty';
+  } on ProcessException {
+    return null;
+  }
+}
+
 /// The steps that compile (if needed) and run the program [script] on
 /// [target], one of [runTargets], passing it [arguments].
 ///
 /// Compiled files go to [outputDir]. Programs compiled for the web get no
-/// command-line arguments, so `js` and `wasm` pass [arguments] as the
-/// `microbench.args` define, which `microbench` reads.
+/// command-line arguments or environment variables, so `js` and `wasm`
+/// pass [arguments] as the `microbench.args` define, and [commit], when
+/// known, as `microbench.commit` (see [commitVariable]); `microbench` reads
+/// them.
 ///
 /// Throws:
 /// - [ArgumentError] for an unknown [target].
@@ -104,12 +125,16 @@ List<RunStep> planRun(
   String target, {
   List<String> arguments = const [],
   String outputDir = 'build/microbench',
+  String? commit,
 }) {
   final dart = Platform.resolvedExecutable;
   var name = script.split(RegExp(r'[\\/]')).last;
   if (name.endsWith('.dart')) name = name.substring(0, name.length - 5);
   final base = '$outputDir/$name';
-  final define = '-Dmicrobench.args=${jsonEncode(arguments)}';
+  final defines = [
+    '-Dmicrobench.args=${jsonEncode(arguments)}',
+    if (commit != null) '-Dmicrobench.commit=$commit',
+  ];
   final exe = Platform.isWindows ? '$base.exe' : base;
   return switch (target) {
     'jit' => [
@@ -121,14 +146,14 @@ List<RunStep> planRun(
       ],
     'js' => [
         WriteFile('$base.run.cjs', _jsRunner(name)),
-        RunCommand(
-            dart, ['compile', 'js', '-O2', define, '-o', '$base.js', script]),
+        RunCommand(dart,
+            ['compile', 'js', '-O2', ...defines, '-o', '$base.js', script]),
         RunCommand('node', ['$base.run.cjs'], files: _savedFiles(arguments)),
       ],
     'wasm' => [
         WriteFile('$base.run.mjs', _wasmRunner(name)),
         RunCommand(dart,
-            ['compile', 'wasm', '-O2', define, '-o', '$base.wasm', script]),
+            ['compile', 'wasm', '-O2', ...defines, '-o', '$base.wasm', script]),
         RunCommand('node', ['$base.run.mjs'], files: _savedFiles(arguments)),
       ],
     _ => throw ArgumentError.value(target, 'target', 'not one of $runTargets'),
@@ -195,7 +220,6 @@ String? projectMicrobenchVersion(String directory) {
 }
 
 /// `1.2` of `1.2.3`: the part of a version below which releases may break.
-String _majorMinor(String version) => version.split('.').take(2).join('.');
 
 /// Runs every benchmark program in [paths] (see [findBenchmarks]) on each
 /// of [targets], one at a time, and returns 0 if all succeed, else 1 (also
@@ -232,7 +256,7 @@ Future<int> runBenchmarks(
   String project = '.',
 }) async {
   final version = projectMicrobenchVersion(project);
-  if (version != null && _majorMinor(version) != _majorMinor(packageVersion)) {
+  if (version != null && majorMinor(version) != majorMinor(packageVersion)) {
     log('This runner is microbench $packageVersion, but the project uses '
         "$version. Run the project's own runner: dart run microbench");
     return 1;
@@ -249,14 +273,18 @@ Future<int> runBenchmarks(
     return 1;
   }
   Directory(outputDir).createSync(recursive: true);
-  final environment = {'MICROBENCH_ARGS': jsonEncode(arguments)};
+  final commit = await gitCommit(project);
+  final environment = {
+    'MICROBENCH_ARGS': jsonEncode(arguments),
+    if (commit != null) commitVariable: commit,
+  };
   var failed = 0;
   for (final script in scripts) {
     for (final target in targets) {
       final label = '$script ($target)';
       log('== $label ==');
       for (final step in planRun(script, target,
-          arguments: arguments, outputDir: outputDir)) {
+          arguments: arguments, outputDir: outputDir, commit: commit)) {
         final failure = await runStep(step,
             environment: environment, label: label, output: log);
         if (failure != null) {

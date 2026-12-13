@@ -106,8 +106,37 @@ optimized away. Return the result from run().
   machine competed for the CPU while measuring: a build, a browser, a
   virus scan. Close it and run again; the numbers in that row are
   unreliable.
+- **Timed in batches shorter than 100 steps of the timer.** The clock
+  moves in steps (saved as `timer`), so a short batch can be off by more
+  than 1%. Give `MeasureOptions.batchTarget` a longer time.
 - **Time barely changes as input grows.** Check how much of each input the
   function should visit. Constant time can be expected for an indexed lookup.
+
+A warning never stops the run. To fail a CI job on one, pass
+`--fail-on-warning`: the program, or `microbench report`, then exits with
+code 1 when a table has a warning.
+
+## Notes
+
+A note says how the run differs from a release build. It is printed once,
+before the "Measured on" line, and never fails a run:
+
+```text
+Note: Ran on the JIT, as debug builds do. Release builds are compiled ahead
+of time and can rank code differently: measure them with dart run
+microbench --target=aot.
+```
+
+- **Ran on the JIT.** `dart run file.dart` and `--target=jit` compile as
+  the program runs. Release builds, and the runner's default `aot` target,
+  compile ahead of time.
+- **Ran with asserts on.** `dart run --enable-asserts`, and `dart test`,
+  run every `assert`, which release builds leave out.
+
+The "Measured on" line at the end of Markdown and HTML output also names
+the program's peak memory on the VM (the largest of all `--processes`),
+such as `peak memory 41.2 MiB`. It covers the whole program, the benchmarks
+and microbench together, and is never compared.
 
 ## The one-line summary
 
@@ -129,6 +158,9 @@ optimized away. Return the result from run().
   other programs and run again, or pool more processes.
 - `3440 runs, 40 samples`: runs are grouped into batches, and each batch is
   timed as a whole and gives one sample.
+- `2 outliers`, when there are any: samples more than 1.5 interquartile
+  ranges outside the middle half (Tukey's fences). For information only; a
+  few are usual, from garbage collection or other programs.
 
 ## Comparing with a saved run
 
@@ -153,6 +185,8 @@ Join 1000 words / + operator / Rate    278.56 µs  275.28 µs  -1.2%   unchanged
 - A `Warning:` line after the summary means the two runs used a different
   runtime, Dart version or operating system, so their times are not
   comparable.
+- A `Note:` line names the commits measured, when known, and a change of
+  microbench version (major.minor), which may measure differently.
 
 ## When the run stops with an error
 

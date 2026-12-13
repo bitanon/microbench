@@ -149,7 +149,7 @@ void main() {
       final m = await b.report(options: single, log: lines.add);
       expect(m, same(b.result));
       expect(b.lastOptions, same(single));
-      expect(lines, ['lib: 500 MB/s | 2 µs/run (1 runs, 1 samples)']);
+      expect(lines, ['lib: 500 MB/s | 2 µs/run (1000 runs, 1 samples)']);
     });
 
     test('shows runs per second without a size', () async {

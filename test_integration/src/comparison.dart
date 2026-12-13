@@ -74,6 +74,15 @@ Future<void> comparisons() async {
   check('Comparison headers', [sized.suiteHeader, sized.rowHeader],
       ['Benchmark', 'Variant']);
   show('Comparison.warnings', sized.warnings);
+  // Notes say how a run differs from a release build, and never fail it.
+  show('Comparison.notes', sized.notes);
+  final debug = Comparison(
+      columns: const [],
+      environment: const {'runtime': 'jit', 'asserts': 'on'});
+  check(
+      'Comparison.notes of a debug build',
+      [for (final n in debug.notes) n.split(',').first],
+      ['Ran on the JIT', 'Ran with asserts on']);
 
   final explicit = await compareTable(
     columns: ['Runtime'],
@@ -226,6 +235,10 @@ Future<void> comparisons() async {
   checkThat('diff.regressions + improvements',
       slower.length + faster.length <= 1, [slower.length, faster.length]);
   show('diff.warnings', diff.warnings);
+  // Notes name the commits measured, and another microbench version.
+  show('diff.notes', diff.notes);
+  checkThat('diff.notes: the same microbench version',
+      !diff.notes.any((n) => n.contains('microbench version')), diff.notes);
   final change = diff.changes.single;
   checkThat('BenchmarkChange.before and after',
       change.before != null && change.after != null);

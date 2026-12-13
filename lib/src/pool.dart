@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'comparison.dart';
+import 'environment.dart';
 import 'measurement.dart';
 import 'statistic.dart';
 
@@ -141,13 +142,20 @@ final class SavedRun {
 
   /// Where the tables were measured and [environment] differ, as
   /// `key (saved -> now)`, for the keys that make times incomparable:
-  /// runtime, Dart version, operating system and number of processors.
-  /// Keys either side lacks are left out.
+  /// runtime, Dart version, operating system, number of processors, and
+  /// the microbench major and minor version (see [measuredBy]), which may
+  /// measure differently. Keys either side lacks are left out, but a table
+  /// saved before microbench recorded its version differs from any.
   List<String> environmentChanges(Map<String, String> environment) => {
-        for (final table in tables)
+        for (final table in tables) ...[
           for (final key in const ['runtime', 'dart', 'os', 'cpus'])
             if ((table.environment[key], environment[key])
                 case (final saved?, final now?) when saved != now)
               '$key ($saved -> $now)',
+          if (environment.containsKey('microbench') &&
+              measuredBy(table.environment) != measuredBy(environment))
+            'microbench (${measuredBy(table.environment)} -> '
+                '${measuredBy(environment)})',
+        ],
       }.toList();
 }

@@ -75,7 +75,9 @@ cell.ratio;      // score / baseline's score: 2.0 is twice as good
 cell.isSimilar;  // the difference from the baseline is not significant
 ```
 
-`table.warnings` lists the same warnings the renderers print.
+`table.warnings` lists the same warnings the renderers print, and
+`table.notes` the [notes](reading-results.md#notes): how the run differs
+from a release build, such as running on the JIT.
 
 ## Choose the output
 
@@ -102,7 +104,9 @@ better on GitHub.
 
 A `Renderer` returns text in three parts, so a long run can be written
 while it is measured: `header`, one `suite` per suite, and `footer`. A
-report that `microbench` writes ends with its `trailer`, given one line
+report that `microbench` writes ends with its `notes`, given the notes of
+all its tables once each (`Note: ...` in text, `> **Note:** ...` in
+Markdown and HTML, nothing by default), then its `trailer`, given one line
 describing the machine (`describeEnvironment`): nothing by default, and
 `> Measured on ...` in Markdown and HTML. The
 [CSV renderer example](../example/custom_renderer_example.dart) is a

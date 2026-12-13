@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/io.dart';
@@ -67,7 +68,9 @@ Future<void> main(List<String> args) => microbench(args, () {
       ['Strings / repeat', 'Strings / buffer']);
   check('--list saves nothing', File(path('listed.jsonl')).existsSync(), false);
 
-  // --out=<file>.md writes the tables, then the machine they ran on.
+  // --out=<file>.md writes the tables, then notes on how the run differs
+  // from a release build (dart run is the JIT), then the machine they ran on
+  // and the most memory the program held.
   final markdown = path('report.md');
   final written = await Process.run(
     Platform.resolvedExecutable,
@@ -76,8 +79,10 @@ Future<void> main(List<String> args) => microbench(args, () {
   check('--out exits 0', written.exitCode, 0);
   final reportText =
       File(markdown).existsSync() ? File(markdown).readAsStringSync() : '';
-  check('--out ends with the machine', reportText.split('\n\n').last,
-      '> Measured on ${describeEnvironment()}\n');
+  checkThat('--out ends with the machine and its peak memory',
+      _measuredHere.hasMatch(reportText.split('\n\n').last), reportText);
+  checkThat('--out notes the JIT',
+      reportText.contains('> **Note:** Ran on the JIT'), reportText);
 
   // The same script under the runner, which compiles it to an executable,
   // with the ordinary options and a custom argument after --.
@@ -139,8 +144,46 @@ Future<void> main(List<String> args) => microbench(args, () {
       File(reported).existsSync() ? File(reported).readAsStringSync() : '';
   checkThat('report wrote the table',
       reportedText.startsWith('| Benchmark | Variant |'));
-  check('report ends with the saved machine', reportedText.split('\n\n').last,
-      '> Measured on ${describeEnvironment()}\n');
+  checkThat('report ends with the saved machine',
+      _measuredHere.hasMatch(reportedText.split('\n\n').last), reportedText);
+
+  // --fail-on-warning: exit code 1 when a table has a warning, as for
+  // batches that varied by 50% on a busy machine; a note never fails.
+  String savedCell(String name, double deviation) {
+    final file = File(path(name))
+      ..writeAsStringSync(jsonEncode(Comparison(
+        columns: ['x'],
+        environment: const {'runtime': 'jit'},
+        suites: [
+          ComparisonSuite('g', [
+            ComparisonRow('r', [
+              Measurement(
+                runtimeMicros: 10,
+                bestMicros: 10 - deviation,
+                worstMicros: 10 + deviation,
+                deviationMicros: deviation,
+                runs: 1000,
+                samples: 1,
+              )
+            ])
+          ])
+        ],
+      ).toJson()));
+    return file.path;
+  }
+
+  check(
+      'report --fail-on-warning: a warning exits 1',
+      (await _microbench(
+              ['report', '--fail-on-warning', savedCell('busy.jsonl', 5)]))
+          .exitCode,
+      1);
+  check(
+      'report --fail-on-warning: a note exits 0',
+      (await _microbench(
+              ['report', '--fail-on-warning', savedCell('noted.jsonl', 0)]))
+          .exitCode,
+      0);
 
   // diff in Markdown, for a pull request comment, and in JSON for tools.
   final diffMarkdown = await _microbench(
@@ -266,6 +309,11 @@ Future<void> main(List<String> args) => microbench(args, () {
 }
 
 /// Runs `dart run microbench [args]` from this package.
+/// The last line of a report measured on this machine: its description,
+/// then the peak memory of the program.
+final _measuredHere = RegExp('^> Measured on '
+    '${RegExp.escape(describeEnvironment())}; peak memory [0-9.]+ [KMGT]?i?B\n\$');
+
 Future<ProcessResult> _microbench(List<String> args) => Process.run(
       Platform.resolvedExecutable,
       ['run', 'microbench', ...args],

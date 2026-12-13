@@ -100,13 +100,14 @@ const twoRounds = MeasureOptions(
 );
 
 /// A measurement of [runtimeMicros] per run over [size] bytes, with no
-/// spread and no samples.
+/// spread and no samples: one batch of 1000 runs, long enough for any
+/// timer.
 Measurement fixed(double runtimeMicros, {int size = 1000}) => Measurement(
       runtimeMicros: runtimeMicros,
       bestMicros: runtimeMicros,
       worstMicros: runtimeMicros,
       deviationMicros: 0,
-      runs: 1,
+      runs: 1000,
       samples: 1,
       size: size,
     );

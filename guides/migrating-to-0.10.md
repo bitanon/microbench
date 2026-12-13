@@ -78,17 +78,26 @@ final table = await compareTable(
 | times in `us`                                | `µs`                                                                                                        |
 | `8.57K ops/s`, `formatCount(1500)` is `1.5K` | `8.57 kops/s`, `1.5k`                                                                                       |
 | `formatSize(1536)` is `1.5KB`                | `1.5 KiB`                                                                                                   |
+| a JIT run prints only the table              | it also prints a `Note:` line; Markdown and HTML reports add the peak memory to `> Measured on`             |
 
 ## Saved runs
 
 - **0.9 files load.** 0.10 writes the keys `suites` and `suiteHeader`, and
-  still reads 0.9's `groups` and `groupHeader`. `--baseline`, `--update`
-  and `microbench diff` accept files saved by 0.9.
+  still reads 0.9's `groups` and `groupHeader`. `--baseline` and
+  `microbench diff` accept files saved by 0.9, and note that another
+  version measured them. `--update` refuses them unless you pass
+  `--force`, since a report should not mix two versions' numbers.
 - **Your own tools** that read the JSON must read `suites` and
   `suiteHeader` in files saved by 0.10.
 - **The machine is saved.** Each table's `environment` gains `summary`,
   the `> Measured on` line, which `microbench report` writes. A 0.9 file
   gets a shorter line built from its `cpus`, `os`, `dart` and `runtime`.
+- **More is saved.** Each table starts with `"schema": 1`, and its
+  `environment` gains `microbench` (the version), `asserts` (`on` or
+  `off`), `timer` (the clock's step, such as `100 ns`) and, when known,
+  `commit`. On the VM, the last table's `environment` also has
+  `peakRss`, the program's peak memory in bytes. 0.10 refuses a file of
+  a newer schema.
 - **Units are not saved.** Files keep bytes per second and microseconds,
   so a 0.9 file shows `MB/s` when 0.10 renders it.
 - **Column labels made with `formatSize`** change with it (`1KB` becomes

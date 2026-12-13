@@ -188,6 +188,45 @@ void main() {
       expect(BenchmarkDiff([], []).warnings, isEmpty);
       expect(BenchmarkDiff([on({})], [on({})]).warnings, isEmpty);
     });
+
+    test('notes the commits and another microbench version', () {
+      final diff = BenchmarkDiff([
+        on({'commit': 'abc'})
+      ], [
+        on({'microbench': '0.10.1', 'commit': 'def+dirty'})
+      ]);
+      expect(diff.notes, [
+        'the runs differ in microbench version (before 0.10 -> 0.10), which '
+            'may measure differently.',
+        'the runs measured commit abc -> def+dirty.',
+      ]);
+      expect(diff.warnings, isEmpty);
+      expect(
+          diff.render(),
+          endsWith('1 unchanged\nNote: ${diff.notes[0]}\n'
+              'Note: ${diff.notes[1]}\n'));
+      expect(diff.renderMarkdown(),
+          endsWith('\n\n> **Note:** ${diff.notes[1]}\n'));
+      expect(diff.toJson()['notes'], diff.notes);
+    });
+
+    test('notes nothing for one commit unknown both times, or a patch', () {
+      expect(
+          BenchmarkDiff([
+            on({'microbench': '0.10.0'})
+          ], [
+            on({'microbench': '0.10.2'})
+          ]).notes,
+          isEmpty);
+      expect(
+          BenchmarkDiff([
+            on({})
+          ], [
+            on({'commit': 'def'})
+          ]).notes,
+          ['the runs measured commit unknown -> def.']);
+      expect(BenchmarkDiff([], [on({})]).notes, isEmpty);
+    });
   });
 
   group('BenchmarkDiff.render', () {
@@ -310,6 +349,7 @@ void main() {
             'kept': false,
           },
         ],
+        'notes': <String>[],
         'warnings': <String>[],
       });
       expect(jsonDecode(jsonEncode(json)), json);

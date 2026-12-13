@@ -348,9 +348,37 @@ final class Measurement {
   String toString() {
     final margin =
         marginMicros > 0 ? ' ±${formatDecimal(relativeMargin * 100, 1)}%' : '';
+    final outliers = this.outliers;
     return '${formatDuration(runtimeMicros)}/run$margin '
-        '($runs runs, $samples samples)';
+        '($runs runs, $samples samples'
+        '${switch (outliers) {
+      0 => '',
+      1 => ', 1 outlier',
+      _ => ', $outliers outliers',
+    }})';
   }
+
+  /// How many [sampleMicros] lie outside Tukey's fences: more than 1.5
+  /// interquartile ranges below the first quartile or above the third. For
+  /// information only: a few are usual, from garbage collection or other
+  /// programs, and the default statistic, the trimmed mean, leaves out the
+  /// slowest samples. 0 with fewer than 4 samples.
+  int get outliers {
+    if (sampleMicros.length < 4) return 0;
+    final sorted = List.of(sampleMicros)..sort();
+    final q1 = _quantile(sorted, 0.25);
+    final q3 = _quantile(sorted, 0.75);
+    final fence = 1.5 * (q3 - q1);
+    return sorted.where((s) => s < q1 - fence || s > q3 + fence).length;
+  }
+}
+
+/// The [q] quantile of [sorted], at least 4 values in ascending order, for
+/// [q] up to 0.75: interpolated between the two nearest values.
+double _quantile(List<double> sorted, double q) {
+  final at = q * (sorted.length - 1);
+  final i = at.floor();
+  return sorted[i] + (sorted[i + 1] - sorted[i]) * (at - i);
 }
 
 /// [m] with [Measurement.measuredAt] set to [at].

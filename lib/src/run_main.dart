@@ -80,6 +80,10 @@ const programOptions = <OptionSpec>[
       valueName: 'PCT',
       section: _checking,
       help: 'smallest change --baseline reports (default: 5)'),
+  OptionSpec('fail-on-warning',
+      section: _checking,
+      help: 'exit with code 1 when a table has a warning, such as a busy '
+          'machine'),
   OptionSpec('save',
       abbr: 's',
       valueName: 'FILE',
@@ -349,6 +353,7 @@ const _reportOnly = {
   'save',
   'baseline',
   'threshold',
+  'fail-on-warning',
   'force',
   'format',
   'processes',
@@ -556,10 +561,11 @@ Future<Progress?> _progress(
 }
 
 /// The cells of the other processes of `--processes`, measured one after
-/// another before this one; `null` with one process, or on the web, where
-/// a program cannot start itself (said on [console] when `--processes` was
-/// given). [progress] shows how they are doing.
-Future<PooledRuns?> _otherProcesses(
+/// another before this one, and the most memory any of them held; `null`
+/// with one process, or on the web, where a program cannot start itself
+/// (said on [console] when `--processes` was given). [progress] shows how
+/// they are doing.
+Future<({PooledRuns runs, int? peak})?> _otherProcesses(
   ParsedArgs args,
   int processes,
   StringSink console,
@@ -587,22 +593,61 @@ Future<PooledRuns?> _otherProcesses(
           platform.runAgain(args, share: share, onProgress: onProgress);
   // coverage:ignore-end
   final runs = <List<Comparison>>[];
+  int? peak;
   final other = _otherProcessArgs(args);
   final stop =
       progress == null ? null : platform.everyQuarterSecond(progress.tick);
   try {
     for (var i = 1; i < processes; i++) {
       progress?.startProcess(i);
-      final tables = Comparison.parseAll(
-          await runAgain(other, processes, progress?.childLine));
+      final (:tables, peak: own) =
+          _sent(await runAgain(other, processes, progress?.childLine));
       progress?.endProcess(_cellCount(tables));
       runs.add(tables);
+      peak = _larger(peak, own);
     }
   } finally {
     stop?.call();
   }
-  return PooledRuns(runs);
+  return (runs: PooledRuns(runs), peak: peak);
 }
+
+/// What a process of another's `--processes` writes after its tables: the
+/// most memory it held, in bytes.
+const _peakLine = '#microbench:peak ';
+
+/// The tables and peak memory (see [_peakLine]) in what a process of
+/// another's `--processes` wrote.
+({List<Comparison> tables, int? peak}) _sent(String output) {
+  int? peak;
+  final tables = StringBuffer();
+  for (final line in const LineSplitter().convert(output)) {
+    if (line.startsWith(_peakLine)) {
+      peak = int.tryParse(line.substring(_peakLine.length));
+    } else {
+      tables.writeln(line);
+    }
+  }
+  return (tables: Comparison.parseAll(tables.toString()), peak: peak);
+}
+
+/// The larger of [a] and [b], either of which may be unknown.
+int? _larger(int? a, int? b) =>
+    a == null ? b : (b == null ? a : math.max(a, b));
+
+/// [table] with [peak], the most memory the program held, in bytes, as the
+/// `peakRss` of its environment.
+Comparison _withPeak(Comparison table, int peak) => Comparison(
+      columns: table.columns,
+      title: table.title,
+      suiteHeader: table.suiteHeader,
+      rowHeader: table.rowHeader,
+      metric: table.metric,
+      baseline: table.baseline,
+      alpha: table.alpha,
+      environment: {...table.environment, 'peakRss': '$peak'},
+      suites: table.suites,
+    );
 
 /// The settings of [args], by default the options the program was started
 /// with (see [effectiveArgs]); the defaults when there are none, or when
@@ -731,8 +776,11 @@ Future<void> microbench(
     if (cells != null) progress.plannedCells(cells);
   }
   PooledRuns? pooled;
+  int? othersPeak;
   try {
-    pooled = await _otherProcesses(command, processes, console, progress);
+    final others = await _otherProcesses(command, processes, console, progress);
+    pooled = others?.runs;
+    othersPeak = others?.peak;
   } on StateError catch (e) {
     await progress?.finish(summary: false);
     console.write('${e.message}\n');
@@ -795,12 +843,21 @@ Future<void> microbench(
       },
     );
     progress?.endProcess(saved?.measuredCells ?? _cellCount(tables));
-    // Where the report was measured, below its last table. A process of
-    // another's `--processes` writes no tables.
+    // The most memory the program held, saved with its last table. A
+    // process of another's `--processes` sends this one its own.
+    final peak = _larger(platform.peakMemory(), othersPeak);
+    if (child) {
+      if (peak != null) out.write('$_peakLine$peak\n');
+    } else if (peak != null && tables.isNotEmpty) {
+      tables.last = _withPeak(tables.last, peak);
+    }
+    // Notes on where the report was measured, then the machine, below its
+    // last table. A process of another's `--processes` writes no tables.
     final environment = measuredOn(tables);
-    final renderer = settings.renderer;
-    if (renderer != null && !child && environment != null) {
-      out.write(renderer.trailer(environment));
+    final renderer = settings.renderer ?? const TextRenderer();
+    if (!child) {
+      out.write(renderer.notes(notesOf(tables)));
+      if (environment != null) out.write(renderer.trailer(environment));
     }
     for (final path in outs.skip(1)) {
       final format = command.has('format')
@@ -827,20 +884,25 @@ Future<void> microbench(
       out.write('\nCompared with $baseline:\n\n${diff.render()}');
       if (diff.regressions.isNotEmpty) platform.setExitCode(1);
     }
+    if (command.has('fail-on-warning') &&
+        tables.any((t) => t.warnings.isNotEmpty)) {
+      platform.setExitCode(1);
+    }
   } finally {
     await progress?.finish();
     if (file != null) platform.closeOutput(file);
   }
 }
 
-/// [tables] rendered whole by [renderer], ending with its trailer for
-/// [environment], if known.
+/// [tables] rendered whole by [renderer], ending with its notes (see
+/// [notesOf]) and its trailer for [environment], if known.
 String renderReport(
     List<Comparison> tables, Renderer renderer, String? environment) {
   final text = StringBuffer();
   for (final table in tables) {
     text.write(renderer.render(table));
   }
+  text.write(renderer.notes(notesOf(tables)));
   if (environment != null) text.write(renderer.trailer(environment));
   return text.toString();
 }

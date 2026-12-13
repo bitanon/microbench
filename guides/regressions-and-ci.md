@@ -65,12 +65,15 @@ dart run microbench diff -o diff.json before.jsonl after.jsonl   # also a file; 
 ```
 
 `--format` is `text` (the default), `md` or `json`. The JSON holds the
-threshold, the warnings, and each change with its label, verdict, times in
-microseconds, ratio, p-value and whether it was kept. The exit code is 1 on
-a regression whatever the format.
+threshold, the notes, the warnings, and each change with its label,
+verdict, times in microseconds, ratio, p-value and whether it was kept.
+The exit code is 1 on a regression whatever the format.
 
 If the runs used a different runtime, Dart version or operating system, the
-diff says so in a `Warning:` line: such times are not comparable.
+diff says so in a `Warning:` line: such times are not comparable. `Note:`
+lines name the commits the runs measured, when the runner recorded them,
+and a change of microbench version (major.minor), which may measure
+differently. Neither changes the exit code.
 
 Cells that the new run kept from the old one, as
 [`--update`](running-benchmarks.md#updating-part-of-a-report) keeps the
@@ -119,7 +122,10 @@ jobs:
 ```
 
 CI machines are shared and noisy: use a higher threshold than you would
-locally, and treat a failure as a reason to look, not as proof. For numbers
+locally, and treat a failure as a reason to look, not as proof. Add
+`--fail-on-warning` to fail the job when a table has a
+[warning](reading-results.md#warnings), such as a cell that varied by more
+than 10% because the runner was busy. For numbers
 you publish, use a quiet machine of your own and `--full`.
 
 ## In code

@@ -36,9 +36,18 @@ Future<String> failingProcess(List<String> args, int share,
         void Function(String json)? onProgress) async =>
     throw StateError('boom');
 
+/// The notes before the trailer of a Markdown or HTML report in these
+/// tests, which run on the JIT with asserts on.
+final notes = const MarkdownRenderer().notes(
+    Comparison(columns: const [], environment: currentEnvironment()).notes);
+
 /// The line that ends a Markdown or HTML report of `microbench` on this
-/// machine.
-final measuredOn = '> Measured on ${describeEnvironment()}\n';
+/// machine, with its peak memory as X (see [report]).
+final measuredOn = '> Measured on ${describeEnvironment()}; peak memory X\n';
+
+/// [text] with the peak memory of its trailer, which varies, as X.
+String report(String text) =>
+    text.replaceAll(RegExp(r'peak memory [0-9.]+ [A-Za-z]+'), 'peak memory X');
 
 /// Runs [script] with `dart run` and [environment].
 Future<ProcessResult> dartRun(String script, Map<String, String> environment) =>
@@ -115,6 +124,22 @@ void main() => benchmark('plain', () => 1);
       // A third of the samples in each process.
       expect(savedCell(save).samples, MeasureOptions.quick.samples);
     }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('MICROBENCH_COMMIT names the commit measured', () async {
+      final script = writeIn(dir(), 'plain.dart', '''
+import 'package:microbench/microbench.dart';
+
+void main() => benchmark('plain', () => 1);
+''');
+      final save = pathIn(dir(), 'plain.jsonl');
+      final result = await dartRun(script, {
+        'MICROBENCH_ARGS': jsonEncode(['--quick', '--save=$save']),
+        'MICROBENCH_COMMIT': 'abc123+dirty',
+      });
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final [table] = Comparison.parseAll(File(save).readAsStringSync());
+      expect(table.environment['commit'], 'abc123+dirty');
+    }, timeout: const Timeout(Duration(minutes: 2)));
   });
 
   group('--processes in real processes', () {
@@ -249,6 +274,48 @@ Future<void> main(List<String> args) async {
       expect(m.runs, 5);
     });
 
+    test('saves the most memory any process held', () async {
+      final save = pathIn(temp(), 'peak.jsonl');
+      Future<String> other(List<String> args, int share,
+          void Function(String json)? onProgress) async {
+        final table = oneColumn('T', {
+          'r': Measurement.fromSamples([100, 200], runs: 2)
+        });
+        // More than this process holds, so it is the largest.
+        return '${jsonEncode(table.toJson())}\n#microbench:peak 1099511627776\n';
+      }
+
+      await quiet(() => runZoned(
+            () => microbench(
+                ['--quick', '--processes=2', '--save=$save'],
+                () => compareTable(title: 'T', columns: [
+                      'x'
+                    ], suites: {
+                      'g': (_) => [
+                            FixedBenchmark('r', Measurement.fromSamples([1]))
+                          ]
+                    })),
+            zoneValues: {runAgainZoneKey: other},
+          ));
+      final saved = Comparison.parseAll(File(save).readAsStringSync());
+      expect(saved.last.environment['peakRss'], '1099511627776');
+    });
+
+    test('a process of another\'s --processes sends its peak memory', () async {
+      final out = StringBuffer();
+      await quiet(() => runZoned(
+          () => RunSettings(out: out).apply(() => microbench(
+              ['--quick', '--progress=off', '--format=json'],
+              () => compareTable(columns: ['x'], suites: oneRow(1)))),
+          zoneValues: {processShareZoneKey: '2'}));
+      final lines = const LineSplitter().convert(out.toString());
+      expect(lines, hasLength(2));
+      expect(jsonDecode(lines.first), isA<Map<String, Object?>>());
+      expect(lines.last, matches(RegExp(r'^#microbench:peak [1-9][0-9]*$')));
+      // The process that started it saves the peak, and writes the notes.
+      expect(lines.first, isNot(contains('peakRss')));
+    });
+
     test('a failing process stops before measuring, exit code 1', () async {
       var runs = 0;
       await quiet(() => runZoned(
@@ -352,7 +419,7 @@ Future<void> main(List<String> args) async {
       expect(text, contains('\x1b[Jmicrobench: 1 cells x 2 processes in '));
       expect(out.toString(), isNot(contains('\x1b')));
       expect(out.toString(), contains('| g | r |'));
-      expect(out.toString(), endsWith('note\n1,2!$measuredOn'));
+      expect(report(out.toString()), endsWith('note\n1,2!$notes$measuredOn'));
     });
 
     group('drawn as in another isolate', () {
@@ -387,8 +454,8 @@ Future<void> main(List<String> args) async {
         final progress = StringBuffer();
         await run(['--out=$path'], progress);
         expect(File(path).readAsStringSync(), contains('| g | r |'));
-        expect(
-            File(path).readAsStringSync(), endsWith('note\n1,2!$measuredOn'));
+        expect(report(File(path).readAsStringSync()),
+            endsWith('note\n1,2!$notes$measuredOn'));
         expect(progress.toString(), contains('| g | r |'));
         expect(progress.toString(), contains('note\n'));
       });
@@ -569,9 +636,9 @@ Future<void> main(List<String> args) async {
     });
 
     for (final (ext, start, end) in [
-      ('md', '### T', '|\n\n$measuredOn'),
-      ('html', '<table>', '</table>\n\n$measuredOn'),
-      ('htm', '<table>', '</table>\n\n$measuredOn'),
+      ('md', '### T', '|\n\n$notes$measuredOn'),
+      ('html', '<table>', '</table>\n\n$notes$measuredOn'),
+      ('htm', '<table>', '</table>\n\n$notes$measuredOn'),
       ('json', '{', '}\n'),
       ('jsonl', '{', '}\n'),
       ('txt', 'T\n=', '\n\n'),
@@ -580,7 +647,7 @@ Future<void> main(List<String> args) async {
         final out = pathIn(temp(), 'report.$ext');
         await quiet(() => microbench(['--out=$out'],
             () => compareTable(title: 'T', columns: ['x'], suites: oneRow(1))));
-        final text = File(out).readAsStringSync();
+        final text = report(File(out).readAsStringSync());
         expect(
             text, ext.startsWith('htm') ? contains(start) : startsWith(start));
         expect(text, endsWith(end));
@@ -596,13 +663,13 @@ Future<void> main(List<String> args) async {
           () => compareTable(title: 'T', columns: ['x'], suites: oneRow(1)))));
       // The first streams, echoed to standard output.
       expect(File(md).readAsStringSync(), startsWith('### T'));
-      expect(File(md).readAsStringSync(), endsWith(measuredOn));
+      expect(report(File(md).readAsStringSync()), endsWith(measuredOn));
       expect(output, File(md).readAsStringSync());
       // The others are written when the run ends.
       expect(
           Comparison.parseAll(File(json).readAsStringSync()).single.title, 'T');
       expect(File(html).readAsStringSync(), contains('<table>'));
-      expect(File(html).readAsStringSync(), endsWith(measuredOn));
+      expect(report(File(html).readAsStringSync()), endsWith(measuredOn));
     });
 
     test('--format applies to every -o', () async {
@@ -625,7 +692,7 @@ Future<void> main(List<String> args) async {
               await compareTable(columns: ['x'], suites: oneRow(2));
             },
           )));
-      expect(out.toString(), endsWith('|\n\n$measuredOn'));
+      expect(report(out.toString()), endsWith('|\n\n$notes$measuredOn'));
       expect('Measured on'.allMatches(out.toString()), hasLength(1));
     });
 
@@ -664,6 +731,48 @@ Future<void> main(List<String> args) async {
                 () => compareTable(columns: ['x'], suites: oneRow(1)),
               )));
       expect(out.toString(), startsWith('suite,row,column\n'));
+    });
+
+    group('--fail-on-warning', () {
+      Map<String, List<Benchmark> Function(int)> busy() => {
+            'g': (_) => [
+                  FixedBenchmark(
+                      'r',
+                      const Measurement(
+                        runtimeMicros: 10,
+                        bestMicros: 5,
+                        worstMicros: 15,
+                        deviationMicros: 5,
+                        runs: 1000,
+                        samples: 1,
+                      ))
+                ],
+          };
+
+      test('exit code 1 when a table has a warning', () async {
+        final out = StringBuffer();
+        await quiet(() => RunSettings(out: out).apply(() => microbench(
+            ['--fail-on-warning'],
+            () => compareTable(columns: ['x'], suites: busy()))));
+        expect(exitCode, 1);
+        expect(out.toString(), contains('the machine was busy'));
+      });
+
+      test('a warning alone does not fail the run', () async {
+        await quiet(() =>
+            microbench([], () => compareTable(columns: ['x'], suites: busy())));
+        expect(exitCode, 0);
+      });
+
+      test('notes never fail the run', () async {
+        final out = StringBuffer();
+        await quiet(() => RunSettings(out: out).apply(() => microbench(
+            ['--fail-on-warning'],
+            () => compareTable(columns: ['x'], suites: oneRow(10)))));
+        expect(exitCode, 0);
+        // These tests run on the JIT, which a note names.
+        expect(out.toString(), contains('Note: Ran on the JIT'));
+      });
     });
 
     test('--save, then --baseline: exit 0 unchanged, 1 on a regression',
@@ -764,9 +873,9 @@ Future<void> main(List<String> args) async {
       expect(newH.measuredAt!.isAfter(g.measuredAt!), true);
       final table = Comparison.parseAll(File(file).readAsStringSync()).single;
       expect(
-          File(out).readAsStringSync(),
+          report(File(out).readAsStringSync()),
           '# Header\n\n${const MarkdownRenderer().render(table)}'
-          '$measuredOn');
+          '$notes$measuredOn');
     });
 
     test('--baseline of the same file compares with what it held', () async {
@@ -870,6 +979,30 @@ Future<void> main(List<String> args) async {
         [10],
         [20]
       ]);
+    });
+
+    test('refuses a file saved before 0.10, unless --force', () async {
+      final legacy = Comparison(
+        title: 'T',
+        columns: ['x'],
+        environment: {...currentEnvironment()}..remove('microbench'),
+        suites: [
+          ComparisonSuite('g', [
+            ComparisonRow('r', [
+              Measurement.fromSamples([10])
+            ]),
+          ]),
+        ],
+      );
+      writeIn(temp(), 'all.jsonl', '${jsonEncode(legacy.toJson())}\n');
+      final output = await quiet(
+          () => standardOutputOf(() => microbench(['--update=$file'], body)));
+      expect(exitCode, 1);
+      expect(
+          output,
+          contains('the runs differ in microbench (before 0.10 -> '
+              '${majorMinor(packageVersion)})'));
+      exitCode = 0;
     });
 
     test('a file that cannot be read sets exit code 1, measuring nothing',

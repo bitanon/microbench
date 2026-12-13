@@ -18,6 +18,9 @@ Map<String, String> describe() => const {};
 String? environmentLine() => null;
 
 /// No environment variables on the web.
+String? environmentVariable(String name) => null;
+
+/// No environment variables on the web.
 String? environmentArgs() => null;
 
 /// Never set: no process starts this one on the web.
@@ -27,6 +30,9 @@ String? processShare() => null;
 StringSink standardOutput() => _PrintSink();
 
 Never _noFiles() => throw UnsupportedError('Files need dart:io');
+
+/// Unknown without `dart:io`.
+int? peakMemory() => null;
 
 /// Whether files can be read: not without `dart:io`.
 bool readsFiles() => false;

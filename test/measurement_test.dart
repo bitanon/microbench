@@ -198,6 +198,44 @@ void main() {
       );
       expect(pooled.toString(), '2 µs/run ±25% (3 runs, 3 samples)');
     });
+
+    test('the outliers when there are any', () {
+      expect(
+        Measurement.fromSamples([1, 1, 1, 1, 1, 1, 1, 1, 1, 50]).toString(),
+        endsWith('(10 runs, 10 samples, 1 outlier)'),
+      );
+      expect(
+        Measurement.fromSamples([0.01, 1, 1, 1, 1, 1, 1, 1, 1, 50]).toString(),
+        endsWith('(10 runs, 10 samples, 2 outliers)'),
+      );
+    });
+  });
+
+  group('outliers', () {
+    test('samples beyond 1.5 interquartile ranges of the middle half', () {
+      // Quartiles 2.75 and 6.25 (interpolated): the fences are -2.5 and
+      // 11.5.
+      expect(
+        Measurement.fromSamples([1, 2, 3, 4, 5, 6, 7, 11.5]).outliers,
+        0,
+      );
+      expect(
+        Measurement.fromSamples([1, 2, 3, 4, 5, 6, 7, 11.6]).outliers,
+        1,
+      );
+    });
+
+    test('slow and fast samples both count', () {
+      expect(
+        Measurement.fromSamples([0, 10, 10, 10, 10, 10, 10, 20]).outliers,
+        2,
+      );
+    });
+
+    test('none with fewer than 4 samples, or with no samples', () {
+      expect(Measurement.fromSamples([1, 1, 100]).outliers, 0);
+      expect(fixed(1).outliers, 0);
+    });
   });
 
   group('JSON', () {

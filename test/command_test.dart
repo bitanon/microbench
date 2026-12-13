@@ -310,6 +310,48 @@ void main(List<String> args) {
       final saved = writeIn(temp(), 'run.jsonl', savedRun(2));
       expect((await command(['report', '--format=pdf', saved])).code, 64);
     });
+
+    test('the notes of the saved run, then its machine', () async {
+      final jit = writeIn(
+          temp(),
+          'jit.jsonl',
+          savedRun(2, {
+            'runtime': 'jit',
+            'summary': 'linux',
+            'peakRss': '1048576',
+          }));
+      final (:code, :output) = await command(['report', '--format=md', jit]);
+      expect(code, 0);
+      expect(
+          output,
+          endsWith('> **Note:** Ran on the JIT, as debug builds do. Release '
+              'builds are compiled ahead of time and can rank code '
+              'differently: measure them with dart run microbench '
+              '--target=aot.\n\n> Measured on linux; peak memory 1 MiB'));
+    });
+
+    test('--fail-on-warning: exit code 1 when a table has a warning', () async {
+      final fine = writeIn(temp(), 'fine.jsonl', savedRun(2));
+      final busy = writeIn(
+          temp(),
+          'busy.jsonl',
+          jsonEncode(oneColumn(null, {
+            'r': const Measurement(
+              runtimeMicros: 10,
+              bestMicros: 5,
+              worstMicros: 15,
+              deviationMicros: 5,
+              runs: 1000,
+              samples: 1,
+            )
+          }).toJson()));
+      expect((await command(['report', '--fail-on-warning', fine])).code, 0);
+      expect((await command(['report', busy])).code, 0);
+      final (:code, :output) =
+          await command(['report', '--fail-on-warning', busy]);
+      expect(code, 1);
+      expect(output, contains('the machine was busy'));
+    });
   });
 
   test('pool says it was removed, and what to use', () async {

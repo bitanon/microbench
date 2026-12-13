@@ -153,6 +153,13 @@ The runner passes its options in the `MICROBENCH_ARGS` environment
 variable as well, which is how a plain `void main()` sees them. You can set
 it yourself: `MICROBENCH_ARGS=--quick dart run benchmark/join_benchmark.dart`.
 
+The runner also records the commit it measured. In a git checkout it
+passes the hash of `HEAD` in `MICROBENCH_COMMIT`, with `+dirty` when
+tracked files have changes, and saved runs keep it as `commit`. A program
+started on its own records the commit only when you set the variable,
+for example `MICROBENCH_COMMIT=$(git rev-parse HEAD)`. On the web the
+runner passes it as the define `microbench.commit`.
+
 ## Arguments of your own
 
 Put arguments for your program after `--`:
@@ -186,9 +193,10 @@ void main(List<String> args) => microbench(args, () {
 | `--verify`               | stop if the rows of a suite return different results                                                                                                                                                                        |
 | `-b, --baseline=FILE`    | compare with saved results; exit code 1 on a regression                                                                                                                                                                     |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                                                            |
+| `--fail-on-warning`      | exit code 1 when a table has a [warning](reading-results.md#warnings), so its numbers cannot be trusted; [notes](reading-results.md#notes) never fail a run                                                                 |
 | `-s, --save=FILE`        | save every result as JSON lines                                                                                                                                                                                             |
 | `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, report them all, and save them to FILE, or to `--save` ([more](#updating-part-of-a-report))                                 |
-| `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                                                     |
+| `--force`                | let `--update` use a file saved with another runtime, Dart version, microbench version (major.minor), operating system or processor count                                                                                   |
 | `-o, --out=FILE`         | also write the tables to FILE, in the format `--format` or its extension names; Markdown and HTML end with the machine they ran on. Repeat it for more files: the first is written as the run goes, the others when it ends |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered (default: from the first `--out`, else `text`)                                                                                                                       |
 | `--units=UNITS`          | byte rates in `si` (`852 MB/s`, the default), `iec` (`813 MiB/s`) or `bits` (`6.82 Gbit/s`); saved runs keep bytes per second ([units](reading-results.md#units))                                                           |
@@ -268,8 +276,9 @@ saving.
 
 Give each program its own file, as with `--save`. Mixing runs is only
 fair on the same machine and setup. `--update` refuses
-a file measured with another runtime, Dart version, operating system or
-processor count (`--force` mixes them anyway). It cannot tell other
+a file measured with another runtime, Dart version, operating system,
+processor count or microbench major.minor version, such as a file saved
+by 0.9 (`--force` mixes them anyway). It cannot tell other
 options apart: update a `--full` report with `--full`.
 
 ## For stable numbers

@@ -30,6 +30,12 @@ abstract class Renderer {
   /// describes the machine. Nothing by default.
   String trailer(String environment) => '';
 
+  /// The text after the last table of a report that `microbench` writes,
+  /// before the [trailer], for [notes] about where the tables were measured
+  /// (see [Comparison.notes] and [notesOf]); nothing when there are none.
+  /// Nothing by default.
+  String notes(List<String> notes) => '';
+
   /// The whole [table] at once.
   String render(Comparison table) {
     final out = StringBuffer(header(table));
@@ -41,24 +47,35 @@ abstract class Renderer {
   }
 }
 
-String _warnings(Comparison table, bool show, String prefix) {
-  if (!show) return '';
-  final out = StringBuffer();
-  for (final warning in table.warnings) {
-    out.writeln('$prefix$warning');
-  }
-  if (out.isNotEmpty) out.writeln();
-  return out.toString();
-}
+String _warnings(Comparison table, bool show, String prefix) =>
+    show ? _lines(table.warnings, prefix) : '';
+
+/// Each of [lines] after [prefix], then a blank line; nothing for none.
+String _lines(List<String> lines, String prefix) =>
+    lines.isEmpty ? '' : '${[for (final l in lines) '$prefix$l\n'].join()}\n';
+
+/// The notes of [tables] (see [Comparison.notes]), each once, in order.
+List<String> notesOf(List<Comparison> tables) =>
+    {for (final t in tables) ...t.notes}.toList();
 
 /// Where [tables] were measured, for [Renderer.trailer]: the `summary` that
 /// the last table saved; for a table saved before 0.10.0, which has none, a
 /// shorter line from its `cpus`, `os`, `dart` and `runtime`; `null` when
-/// the last table names none of them, as on the web.
+/// the last table names none of them, as on the web. Then the most memory
+/// the program held, when the last table saved it as `peakRss`.
 String? measuredOn(List<Comparison> tables) {
   if (tables.isEmpty) return null;
   final e = tables.last.environment;
-  if (e['summary'] case final summary?) return summary;
+  final line = e['summary'] ?? _savedLine(e);
+  if (line == null) return null;
+  return switch (int.tryParse(e['peakRss'] ?? '')) {
+    final peak? => '$line; peak memory ${formatSize(peak)}',
+    _ => line,
+  };
+}
+
+/// The line of [measuredOn] from the keys of [e] that 0.9 saved.
+String? _savedLine(Map<String, String> e) {
   final runtime = e['runtime'];
   final parts = [
     if (e['cpus'] case final cpus?) '$cpus logical processors',
@@ -190,8 +207,8 @@ class MarkdownRenderer extends Renderer {
   /// Whether to list [Comparison.warnings] below the table.
   final bool showWarnings;
 
-  /// Whether a report that `microbench` writes ends with the machine the
-  /// benchmarks ran on (see [trailer]).
+  /// Whether a report that `microbench` writes ends with its notes (see
+  /// [notes]) and the machine the benchmarks ran on (see [trailer]).
   final bool showEnvironment;
 
   @override
@@ -234,6 +251,11 @@ class MarkdownRenderer extends Renderer {
   String footer(Comparison table) =>
       '\n${_warnings(table, showWarnings, '> **Warning:** ')}';
 
+  /// Each note as `> **Note:** `, unless not [showEnvironment].
+  @override
+  String notes(List<String> notes) =>
+      showEnvironment ? _lines(notes, '> **Note:** ') : '';
+
   /// `> Measured on ` and [environment], unless not [showEnvironment].
   @override
   String trailer(String environment) =>
@@ -261,8 +283,8 @@ class HtmlRenderer extends Renderer {
   /// Whether to list [Comparison.warnings] below the table.
   final bool showWarnings;
 
-  /// Whether a report that `microbench` writes ends with the machine the
-  /// benchmarks ran on (see [trailer]).
+  /// Whether a report that `microbench` writes ends with its notes (see
+  /// [notes]) and the machine the benchmarks ran on (see [trailer]).
   final bool showEnvironment;
 
   @override
@@ -317,6 +339,11 @@ class HtmlRenderer extends Renderer {
   String footer(Comparison table) => '</tbody>\n</table>\n\n'
       '${_warnings(table, showWarnings, '> **Warning:** ')}';
 
+  /// Each note as `> **Note:** `, unless not [showEnvironment].
+  @override
+  String notes(List<String> notes) =>
+      showEnvironment ? _lines(notes, '> **Note:** ') : '';
+
   /// `> Measured on ` and [environment], unless not [showEnvironment].
   @override
   String trailer(String environment) =>
@@ -340,7 +367,8 @@ class TextRenderer extends Renderer {
   /// `±0.4%` (see [Measurement.relativeMargin]).
   final bool margins;
 
-  /// Whether to list [Comparison.warnings] after the table.
+  /// Whether to list [Comparison.warnings] after the table, and a
+  /// report's notes (see [notes]) at its end.
   final bool showWarnings;
 
   @override
@@ -392,6 +420,11 @@ class TextRenderer extends Renderer {
   @override
   String footer(Comparison table) =>
       _warnings(table, showWarnings, 'Warning: ');
+
+  /// Each note as `Note: `, unless not [showWarnings].
+  @override
+  String notes(List<String> notes) =>
+      showWarnings ? _lines(notes, 'Note: ') : '';
 }
 
 /// Renders each table as one line of JSON (see [Comparison.toJson]), so a

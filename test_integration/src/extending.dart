@@ -52,6 +52,14 @@ Future<void> extending() async {
       const HtmlRenderer(showEnvironment: false).trailer('here'), '');
   check('a user renderer writes no trailer',
       const CsvRenderer().trailer('here'), '');
+  // Before the trailer, the notes of the run's tables, each once.
+  check('MarkdownRenderer.notes', const MarkdownRenderer().notes(['n']),
+      '> **Note:** n\n\n');
+  check('HtmlRenderer.notes', const HtmlRenderer().notes(['n']),
+      '> **Note:** n\n\n');
+  check('TextRenderer.notes', const TextRenderer().notes(['n']), 'Note: n\n\n');
+  final Renderer plain = const CsvRenderer();
+  check('Renderer.notes: a user renderer writes none', plain.notes(['n']), '');
 
   // A user renderer works wherever the built-in ones do.
   final out = StringBuffer();

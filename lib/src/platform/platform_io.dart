@@ -25,6 +25,9 @@ Map<String, String> describe() => {
 /// One line describing where the benchmarks ran: [describeEnvironment].
 String? environmentLine() => describeEnvironment();
 
+/// The environment variable [name].
+String? environmentVariable(String name) => Platform.environment[name];
+
 /// The `MICROBENCH_ARGS` environment variable.
 String? environmentArgs() => Platform.environment['MICROBENCH_ARGS'];
 
@@ -38,6 +41,9 @@ String? processShare() => Platform.environment[processShareVariable];
 
 /// Standard output.
 StringSink standardOutput() => stdout;
+
+/// The most memory this process has held, in bytes.
+int? peakMemory() => ProcessInfo.maxRss;
 
 /// Whether files can be read: yes with `dart:io`.
 bool readsFiles() => true;

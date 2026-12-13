@@ -61,16 +61,18 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
 - `lib/src/`, one file per concern:
   - values: `format.dart`, `metric.dart`, `options.dart`, `statistic.dart`,
     `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,
-    `environment.dart`, `version.dart` (`packageVersion`, kept equal to
-    `pubspec.yaml` by a test), `frames.dart` (the marker lines a web
-    program prints a file between, and the runner's reader of them);
+    `environment.dart` (the saved environment: runtime, versions,
+    asserts, timer resolution, commit), `version.dart` (`packageVersion`,
+    kept equal to `pubspec.yaml` by a test), `frames.dart` (the marker
+    lines a web program prints a file between, and the runner's reader of
+    them);
   - measuring: `benchmark.dart` (the classes), `engine.dart` (the timing
     loop, warmup and rounds: **the product**; also `consume`, a store to
     the loop's blackhole);
-  - tables: `comparison.dart` (models, ranking, warnings, JSON parsing),
-    `run_comparison.dart`, `renderers.dart`, `diff.dart`, `pool.dart`
-    (pooling the cells of the processes of `--processes`, and the saved
-    run `--update` brings up to date);
+  - tables: `comparison.dart` (models, ranking, notes, warnings, JSON
+    parsing and its `schema`), `run_comparison.dart`, `renderers.dart`,
+    `diff.dart`, `pool.dart` (pooling the cells of the processes of
+    `--processes`, and the saved run `--update` brings up to date);
   - entry points: `suite.dart` (`benchmark`/`suite` and the suite hooks
     `setup`/`teardown`/`setupAll`/`teardownAll`), `settings.dart`
     (zone-scoped `RunSettings`), `args.dart` (the option parser and help

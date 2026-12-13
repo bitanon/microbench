@@ -13,6 +13,7 @@ import 'package:microbench/microbench.dart';
 import 'package:microbench/src/environment.dart';
 import 'package:microbench/src/frames.dart';
 import 'package:microbench/src/platform/platform_stub.dart' as stub;
+import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
 import '../utils.dart';
@@ -34,6 +35,19 @@ void main() {
     test('the runtime is js or wasm', () {
       expect(detectRuntime(), isIn(['js', 'wasm']));
       expect(currentEnvironment()['runtime'], detectRuntime());
+    });
+
+    test('the version, asserts and the timer are known', () {
+      final environment = currentEnvironment();
+      expect(environment['microbench'], packageVersion);
+      expect(environment['asserts'], isIn(['on', 'off']));
+      expect(environment['timer'], matches(RegExp(r'^[1-9][0-9]* ns$')));
+    });
+
+    test('no peak memory, and no environment variables', () {
+      expect(stub.peakMemory(), isNull);
+      expect(stub.environmentVariable('PATH'), isNull);
+      expect(currentEnvironment(), isNot(contains('commit')));
     });
   });
 

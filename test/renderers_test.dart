@@ -4,7 +4,7 @@
 import 'dart:convert';
 
 import 'package:microbench/microbench.dart';
-import 'package:microbench/src/renderers.dart' show measuredOn;
+import 'package:microbench/src/renderers.dart' show measuredOn, notesOf;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -231,6 +231,29 @@ void main() {
           'Dart 3.5.0');
     });
 
+    test('the peak memory the last table saved', () {
+      expect(
+          measuredOn([
+            on({'summary': 'linux', 'peakRss': '1536'})
+          ]),
+          'linux; peak memory 1.5 KiB');
+      expect(
+          measuredOn([
+            on({'os': 'linux', 'peakRss': '2048'})
+          ]),
+          'linux; peak memory 2 KiB');
+      expect(
+          measuredOn([
+            on({'summary': 'linux', 'peakRss': 'much'})
+          ]),
+          'linux');
+      expect(
+          measuredOn([
+            on({'peakRss': '1536'})
+          ]),
+          isNull);
+    });
+
     test('nothing to say: no tables, or a run on the web', () {
       expect(measuredOn([]), isNull);
       expect(
@@ -378,6 +401,54 @@ void main() {
           '</tbody>\n</table>\n\n');
       expect(const MarkdownRenderer(showWarnings: false).footer(t), '\n');
       expect(const TextRenderer(showWarnings: false).footer(t), '');
+    });
+  });
+
+  group('notes', () {
+    const notes = ['a', 'b'];
+
+    test('Markdown and HTML quote each note', () {
+      expect(const MarkdownRenderer().notes(notes),
+          '> **Note:** a\n> **Note:** b\n\n');
+      expect(const HtmlRenderer().notes(notes),
+          '> **Note:** a\n> **Note:** b\n\n');
+    });
+
+    test('text writes each note on a line', () {
+      expect(const TextRenderer().notes(notes), 'Note: a\nNote: b\n\n');
+    });
+
+    test('nothing for no notes', () {
+      expect(const MarkdownRenderer().notes([]), '');
+      expect(const HtmlRenderer().notes([]), '');
+      expect(const TextRenderer().notes([]), '');
+    });
+
+    test('left out when told not to', () {
+      expect(const MarkdownRenderer(showEnvironment: false).notes(notes), '');
+      expect(const HtmlRenderer(showEnvironment: false).notes(notes), '');
+      expect(const TextRenderer(showWarnings: false).notes(notes), '');
+    });
+
+    test('JSON and a renderer of your own write nothing', () {
+      expect(const JsonRenderer().notes(notes), '');
+      expect(const CsvRenderer().notes(notes), '');
+    });
+
+    test('notesOf gives the notes of all tables, each once, in order', () {
+      Comparison on(Map<String, String> environment) =>
+          Comparison(columns: const [], environment: environment);
+      final jit = on({'runtime': 'jit'}).notes.single;
+      final asserts = on({'asserts': 'on'}).notes.single;
+      expect(
+        notesOf([
+          on({'runtime': 'aot'}),
+          on({'asserts': 'on'}),
+          on({'runtime': 'jit', 'asserts': 'on'}),
+        ]),
+        [asserts, jit],
+      );
+      expect(notesOf([]), isEmpty);
     });
   });
 

@@ -48,6 +48,8 @@ void main() {
       expect(runner.content, startsWith('globalThis.self = globalThis;'));
       expect(runner.content, contains("require('./x.js')"));
       expect(compile.arguments, contains('-Dmicrobench.args=["a b"]'));
+      expect(compile.arguments.where((a) => a.contains('microbench.commit')),
+          isEmpty);
       expect(node.toString(), 'node build/microbench/x.run.cjs');
       // Not a program's options: it may write no file.
       expect((node as RunCommand).files, isEmpty);
@@ -63,6 +65,14 @@ void main() {
       expect((node as RunCommand).arguments, ['build/microbench/x.run.mjs']);
       expect(compile.files, isNull);
       expect(node.files, isEmpty);
+    });
+
+    test('js and wasm: the commit as a define', () {
+      for (final target in ['js', 'wasm']) {
+        final compile =
+            planRun('x.dart', target, commit: 'abc+dirty')[1] as RunCommand;
+        expect(compile.arguments, contains('-Dmicrobench.commit=abc+dirty'));
+      }
     });
 
     test('js and wasm: node may write the files --save and -o name', () {
@@ -121,6 +131,46 @@ void main() {
               RunCommand(Platform.resolvedExecutable, [script], files: {}),
               output: (_) {}),
           startsWith('Failed with exit code 3: '));
+    });
+  });
+
+  group('gitCommit', () {
+    /// Runs git with [args] in [dir], as a fixed author.
+    Future<String> git(String dir, List<String> args) async {
+      final result = await Process.run(
+          'git',
+          [
+            '-c',
+            'user.name=t',
+            '-c',
+            'user.email=t@t',
+            '-c',
+            'commit.gpgsign=false',
+            ...args
+          ],
+          workingDirectory: dir);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      return '${result.stdout}'.trim();
+    }
+
+    test('the hash, and +dirty once a tracked file changes', () async {
+      final repo = temp().path;
+      writeIn(temp(), 'a.txt', 'one');
+      await git(repo, ['init', '-q']);
+      await git(repo, ['add', 'a.txt']);
+      await git(repo, ['commit', '-q', '-m', 'one']);
+      final hash = await git(repo, ['rev-parse', 'HEAD']);
+      expect(await gitCommit(repo), hash);
+      // A file git does not track changes nothing.
+      writeIn(temp(), 'new.txt', 'untracked');
+      expect(await gitCommit(repo), hash);
+      writeIn(temp(), 'a.txt', 'two');
+      expect(await gitCommit(repo), '$hash+dirty');
+    });
+
+    test('null outside a repository, or without git', () async {
+      expect(await gitCommit(temp().path), isNull);
+      expect(await gitCommit('.', git: 'microbench-no-such-git'), isNull);
     });
   });
 
@@ -219,6 +269,44 @@ void main() {
               outputDir: pathIn(temp(), 'out'),
               log: (_) {},
               project: pathIn(temp(), 'p')),
+          0);
+    });
+
+    test('passes the commit of the project', () async {
+      final project = pathIn(temp(), 'p');
+      writeIn(temp(), 'p/pubspec.yaml', 'name: p\n');
+      for (final args in [
+        ['init', '-q'],
+        ['add', 'pubspec.yaml'],
+        [
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@t',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '-q',
+          '-m',
+          'one'
+        ],
+      ]) {
+        final r = await Process.run('git', args, workingDirectory: project);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+      }
+      final hash = (await gitCommit(project))!;
+      final script = writeIn(temp(), 'b/commit_benchmark.dart', '''
+import 'dart:io';
+void main() {
+  exitCode = Platform.environment['MICROBENCH_COMMIT'] == '$hash' ? 0 : 9;
+}
+''');
+      expect(
+          await runBenchmarks([script],
+              targets: ['jit'],
+              outputDir: pathIn(temp(), 'out'),
+              log: (_) {},
+              project: project),
           0);
     });
 

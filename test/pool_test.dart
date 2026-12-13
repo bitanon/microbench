@@ -144,5 +144,22 @@ void main() {
           ['dart (3.1 -> 3.2)', 'cpus (8 -> 4)']);
       expect(run.environmentChanges({}), isEmpty);
     });
+
+    test('environmentChanges: another microbench major or minor version', () {
+      Comparison by(String? version) => Comparison(
+          columns: ['x'],
+          environment: {if (version != null) 'microbench': version});
+      expect(
+          SavedRun([by('0.10.0')]).environmentChanges({'microbench': '0.10.3'}),
+          isEmpty);
+      expect(
+          SavedRun([by('0.10.0')]).environmentChanges({'microbench': '0.11.0'}),
+          ['microbench (0.10 -> 0.11)']);
+      // Saved before microbench recorded its version.
+      expect(SavedRun([by(null)]).environmentChanges({'microbench': '0.10.0'}),
+          ['microbench (before 0.10 -> 0.10)']);
+      // Nothing to compare with.
+      expect(SavedRun([by('0.10.0')]).environmentChanges({}), isEmpty);
+    });
   });
 }

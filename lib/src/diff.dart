@@ -2,6 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'comparison.dart';
+import 'environment.dart';
 import 'format.dart';
 import 'measurement.dart';
 import 'stats.dart';
@@ -79,15 +80,15 @@ final class BenchmarkDiff {
             kind: ChangeKind.removed));
       }
     }
-    return BenchmarkDiff._(changes, threshold, [
-      ..._environmentNotes(before, after),
+    return BenchmarkDiff._(changes, threshold, _notes(before, after), [
+      ..._environmentWarnings(before, after),
       for (final m in mismatched)
         'some cells were summarized by different statistics ($m) and have '
             'no samples to redo it, so their times are not comparable.',
     ]);
   }
 
-  BenchmarkDiff._(this.changes, this.threshold, this.warnings);
+  BenchmarkDiff._(this.changes, this.threshold, this.notes, this.warnings);
 
   /// Every matched, added and removed cell, in the order of the new run,
   /// then the removed ones.
@@ -95,6 +96,11 @@ final class BenchmarkDiff {
 
   /// The smallest change that counts, as a fraction.
   final double threshold;
+
+  /// What else differs between the two runs, which does not make their
+  /// times incomparable: the commits measured, when known, and the
+  /// microbench version, when another major or minor one measured them.
+  final List<String> notes;
 
   /// Reasons the two runs may not be comparable: a different runtime, Dart
   /// version or operating system between them, or cells summarized by
@@ -167,6 +173,9 @@ final class BenchmarkDiff {
     out
       ..writeln()
       ..writeln(_summary);
+    for (final n in notes) {
+      out.writeln('Note: $n');
+    }
     for (final w in warnings) {
       out.writeln('Warning: $w');
     }
@@ -174,8 +183,8 @@ final class BenchmarkDiff {
   }
 
   /// The table of [render] in Markdown, for a pull request comment: its
-  /// times right-aligned, then the summary line and each warning as a
-  /// quote.
+  /// times right-aligned, then the summary line, and each note and warning
+  /// as a quote.
   String renderMarkdown() {
     final rows = _rows;
     final out = StringBuffer()
@@ -187,6 +196,11 @@ final class BenchmarkDiff {
     out
       ..writeln()
       ..writeln(_summary);
+    for (final n in notes) {
+      out
+        ..writeln()
+        ..writeln('> **Note:** $n');
+    }
     for (final w in warnings) {
       out
         ..writeln()
@@ -196,8 +210,8 @@ final class BenchmarkDiff {
   }
 
   /// These changes as JSON-encodable values, for other tools: the
-  /// [threshold], every change with its times in microseconds, and the
-  /// [warnings].
+  /// [threshold], every change with its times in microseconds, the [notes]
+  /// and the [warnings].
   Map<String, Object?> toJson() => {
         'threshold': threshold,
         'changes': [
@@ -212,6 +226,7 @@ final class BenchmarkDiff {
               'kept': c.isKept,
             },
         ],
+        'notes': notes,
         'warnings': warnings,
       };
 }
@@ -220,8 +235,24 @@ final class BenchmarkDiff {
 String _markdownRow(List<String> cells) =>
     '| ${cells.map((c) => c.replaceAll('|', r'\|')).join(' | ')} |';
 
-/// A note for each environment key whose value differs between the runs.
-List<String> _environmentNotes(
+/// The commits the runs measured, when either is known, and the microbench
+/// versions that measured them, when their major or minor parts differ.
+List<String> _notes(List<Comparison> before, List<Comparison> after) {
+  if (before.isEmpty || after.isEmpty) return const [];
+  final a = before.first.environment;
+  final b = after.first.environment;
+  return [
+    if (measuredBy(a) != measuredBy(b))
+      'the runs differ in microbench version (${measuredBy(a)} -> '
+          '${measuredBy(b)}), which may measure differently.',
+    if (a['commit'] != null || b['commit'] != null)
+      'the runs measured commit ${a['commit'] ?? 'unknown'} -> '
+          '${b['commit'] ?? 'unknown'}.',
+  ];
+}
+
+/// A warning for each environment key whose value differs between the runs.
+List<String> _environmentWarnings(
     List<Comparison> before, List<Comparison> after) {
   if (before.isEmpty || after.isEmpty) return const [];
   final a = before.first.environment;

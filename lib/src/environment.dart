@@ -1,8 +1,19 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:math' as math;
+
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
+import 'version.dart';
+
+/// The environment variable in which the `microbench` runner passes the
+/// commit it measures: its hash, with `+dirty` when tracked files changed.
+const commitVariable = 'MICROBENCH_COMMIT';
+
+/// [commitVariable] for programs compiled for the web, which read no
+/// environment variables: set by `--target=js,wasm`.
+const _definedCommit = String.fromEnvironment('microbench.commit');
 
 /// How this code runs: `jit` (`dart run`), `aot` (a compiled executable),
 /// `js` (dart2js) or `wasm` (dart2wasm).
@@ -11,18 +22,83 @@ import 'platform/platform_stub.dart'
 /// and the web compilers have different costs.
 String detectRuntime() => platform.runtimeName();
 
-/// Where the benchmarks run, recorded with every comparison: the runtime
-/// (see [detectRuntime]); the Dart version, operating system and number of
-/// logical processors when `dart:io` can tell, and the line that ends a
-/// report (`summary`, see `describeEnvironment`); and the UTC time.
+/// Where the benchmarks run, recorded with every comparison:
+///
+/// - `runtime` (see [detectRuntime]);
+/// - `dart`, `os` and `cpus`, the Dart version, operating system and number
+///   of logical processors, when `dart:io` can tell;
+/// - `microbench`, this package's version;
+/// - `asserts`, `on` or `off` (see [assertsEnabled]);
+/// - `timer`, the timer's resolution, such as `100 ns` (see
+///   [timerResolution]), when it can be measured;
+/// - `commit`, the commit the `microbench` runner measured, when it ran in
+///   a git repository (see [commitVariable]);
+/// - `summary`, the line that ends a report (see `describeEnvironment`),
+///   when `dart:io` can tell;
+/// - `time`, the UTC time.
 ///
 /// `microbench diff` warns when two runs differ in runtime, Dart version or
 /// operating system, since their times are then not comparable.
 Map<String, String> currentEnvironment() {
+  final timer = timerResolution();
+  final commit = platform.environmentVariable(commitVariable) ?? _definedCommit;
   return {
     'runtime': detectRuntime(),
     ...platform.describe(),
+    'microbench': packageVersion,
+    'asserts': assertsEnabled() ? 'on' : 'off',
+    if (timer != null) 'timer': '$timer ns',
+    if (commit.isNotEmpty) 'commit': commit,
     if (platform.environmentLine() case final line?) 'summary': line,
     'time': DateTime.now().toUtc().toIso8601String(),
   };
+}
+
+/// The microbench version that measured a table saved with [environment],
+/// as [majorMinor]: `before 0.10` for one saved before microbench recorded
+/// it.
+String measuredBy(Map<String, String> environment) =>
+    switch (environment['microbench']) {
+      final version? => majorMinor(version),
+      _ => 'before 0.10',
+    };
+
+/// Whether asserts run, as they do in tests and in `dart run
+/// --enable-asserts`, which makes code slower than in a release build.
+bool assertsEnabled() {
+  var enabled = false;
+  assert(enabled = true);
+  return enabled;
+}
+
+/// The resolution of [Stopwatch] in whole nanoseconds, at least 1: the
+/// smallest step between two of its readings (see [smallestStep]). `null`
+/// when it does not move at all for about 20 ms.
+int? timerResolution() {
+  final watch = Stopwatch()..start();
+  final step = smallestStep(() => watch.elapsedTicks);
+  if (step == null) return null;
+  return math.max(1, (step * 1e9 / watch.frequency).round());
+}
+
+/// The smallest change of [read] seen in [tries] tries, each reading it
+/// until it changes, at most [limit] times; `null` when it never changes.
+int? smallestStep(int Function() read, {int tries = 5, int limit = 1 << 20}) {
+  int? smallest;
+  for (var t = 0; t < tries; t++) {
+    final step = _nextStep(read, limit);
+    if (step == null) return smallest;
+    if (smallest == null || step < smallest) smallest = step;
+  }
+  return smallest;
+}
+
+/// How much [read] has moved when it first changes, within [limit] reads.
+int? _nextStep(int Function() read, int limit) {
+  final start = read();
+  for (var i = 0; i < limit; i++) {
+    final now = read();
+    if (now != start) return now - start;
+  }
+  return null;
 }

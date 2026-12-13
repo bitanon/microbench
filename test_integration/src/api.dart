@@ -131,6 +131,11 @@ void measurementsAndStats() {
     5.5,
     14.5
   ]);
+  // Tukey's fences around the middle half of ten, 3.25 to 7.75, reach
+  // 14.5: the sample of 100 lies beyond. Counted for information only.
+  check('Measurement.outliers', Measurement.fromSamples(ten).outliers, 1);
+  checkThat('toString counts the outliers',
+      Measurement.fromSamples(ten).toString().endsWith(', 1 outlier)'));
   check('Statistic.byLabel', Statistic.byLabel('trimmed-mean'),
       Statistic.trimmedMean);
   // One process: no margin. Two: from an independent Python copy of the

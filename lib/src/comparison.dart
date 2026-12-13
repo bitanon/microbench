@@ -8,6 +8,10 @@ import 'measurement.dart';
 import 'metric.dart';
 import 'stats.dart';
 
+/// The version of the JSON that [Comparison.toJson] writes. Tables saved
+/// before microbench recorded it are read as version 0.
+const _schema = 1;
+
 /// A measured comparison table: suites of rows, with one column per input.
 ///
 /// `compareTable` builds one; declared `benchmark`s build one through it.
@@ -30,8 +34,14 @@ final class Comparison {
   /// A metric that is not built in keeps its name and ranks by rate.
   ///
   /// Throws:
-  /// - [FormatException] if [json] is not a table.
+  /// - [FormatException] if [json] is not a table, or was written by a
+  ///   newer microbench, whose `schema` this one cannot read.
   factory Comparison.fromJson(Map<String, Object?> json) {
+    if (json['schema'] case final num schema when schema > _schema) {
+      throw FormatException('This table was saved by a newer microbench, '
+          'with schema $schema; this one reads up to $_schema. Update '
+          'microbench to read it.');
+    }
     if ((
       json,
       json['suites'] ?? json['groups'],
@@ -129,15 +139,35 @@ final class Comparison {
   /// The measured suites.
   final List<ComparisonSuite> suites;
 
+  /// Facts about where the table was measured that make its numbers differ
+  /// from a release build's without making them wrong, one sentence each:
+  /// it ran on the JIT, or with asserts on (see [environment]). Unlike
+  /// [warnings], a note never fails a run.
+  List<String> get notes => [
+        if (environment['runtime'] == 'jit')
+          'Ran on the JIT, as debug builds do. Release builds are compiled '
+              'ahead of time and can rank code differently: measure them '
+              'with dart run microbench --target=aot.',
+        if (environment['asserts'] == 'on')
+          'Ran with asserts on, as in a debug build. Asserts slow code down, '
+              'and release builds leave them out.',
+      ];
+
   /// Signs that a result may be wrong, one sentence each:
   ///
   /// - a run faster than 1 ns, whose work was probably optimized away;
   /// - a cell whose batches varied by more than 10%, so the machine was
   ///   busy with something else while measuring;
+  /// - a cell timed in batches shorter than 100 steps of the timer (see
+  ///   the `timer` of [environment]), whose time may be off by more than 1%;
   /// - a row whose time barely changes (under 1.25x) while its size grows
   ///   8x or more, which suggests it does not process its whole input.
   List<String> get warnings {
     final out = <String>[];
+    final timer = switch (environment['timer']) {
+      final text? => int.tryParse(text.split(' ').first),
+      _ => null,
+    };
     for (final suite in suites) {
       for (final row in suite.rows) {
         final label = '"${suite.name} / ${row.name}"';
@@ -155,6 +185,14 @@ final class Comparison {
                 '±${formatDecimal(m.relativeDeviation * 100, 0)}% between '
                 'batches in "${columns[c]}": the machine was busy. Close other '
                 'programs and run again.');
+          } else if (timer != null &&
+              m.runtimeMicros * m.runs / m.samples * 1000 < 100 * timer) {
+            final batch = m.runtimeMicros * m.runs / m.samples;
+            out.add('$label was timed in batches of ${formatDuration(batch)} '
+                'in "${columns[c]}", but the timer moves in steps of '
+                '${formatDuration(timer / 1000)}, so its time may be off by '
+                'up to ${formatDecimal(timer / 10 / batch, 0)}%. Measure '
+                'longer batches (MeasureOptions.batchTarget).');
           }
           if (m.size <= 0) continue;
           if (small == null || m.size < small.size) small = m;
@@ -173,8 +211,10 @@ final class Comparison {
     return out;
   }
 
-  /// This table as JSON-encodable values.
+  /// This table as JSON-encodable values, starting with the `schema`
+  /// version of their layout.
   Map<String, Object?> toJson() => {
+        'schema': _schema,
         'title': title,
         'metric': metric.name,
         'suiteHeader': suiteHeader,
