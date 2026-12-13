@@ -62,6 +62,7 @@ String microbenchUsage() => '''
 Usage: dart run microbench [run] [options] [paths...] [-- program arguments...]
        dart run microbench report [-o FILE]... [output options] <run.jsonl>
        dart run microbench diff [diff options] <before.jsonl> <after.jsonl>
+       dart run microbench init
        dart run microbench help
 
 run (the default) compiles and runs benchmark programs: each file given,
@@ -78,6 +79,9 @@ and ends with the machine the tables were measured on.
 diff compares two files written by --save, and exits with code 1 on a
 regression bigger than --threshold percent. Cells that --update kept
 rather than measured again are counted, not listed.
+
+init writes a first benchmark, $starterPath, in the
+current folder, and the commands to run next. It never writes over a file.
 
 ${usageOf(const [
           ...programOptions,
@@ -97,8 +101,9 @@ Examples
 
 /// Runs the `microbench` command with [args] and returns its exit code.
 ///
-/// Without a command name (`run`, `report`, `diff` or `help`) first,
-/// [args] are those of `run`: `dart run microbench` runs every benchmark.
+/// Without a command name (`run`, `report`, `diff`, `init` or `help`)
+/// first, [args] are those of `run`: `dart run microbench` runs every
+/// benchmark.
 ///
 /// Parameters:
 /// - [args]: the command line.
@@ -115,6 +120,7 @@ Future<int> microbenchCommand(
   try {
     if (command == 'diff') return _diff(args.sublist(1), log);
     if (command == 'report') return _report(args.sublist(1), log);
+    if (command == 'init') return _init(args.sublist(1), log);
     if (command == 'pool') {
       throw const FormatException('pool was removed in 0.10.0: '
           '--processes=N pools the samples of several processes in one run, '
@@ -242,4 +248,44 @@ int _report(List<String> args, void Function(String line) log) {
         : 0;
   }
   throw const FormatException('report needs one file');
+}
+
+/// Whether a `pubspec.yaml` in [root] lists microbench as a dependency.
+bool _dependsOnMicrobench(String root) {
+  final pubspec = File('$root${Platform.pathSeparator}pubspec.yaml');
+  return pubspec.existsSync() &&
+      RegExp(r'^\s+microbench:', multiLine: true)
+          .hasMatch(pubspec.readAsStringSync());
+}
+
+/// Writes [starterPath] in the current folder, then the commands to run
+/// next; asks to add microbench first when `pubspec.yaml` does not list it.
+///
+/// Throws:
+/// - [FileSystemException] if the file exists.
+int _init(List<String> args, void Function(String line) log) {
+  final parsed = parseArgs(args, otherOptions);
+  if (_helpOrVersion(parsed) case final text?) {
+    log(text);
+    return 0;
+  }
+  final root = Directory.current.path;
+  final file =
+      File([root, ...starterPath.split('/')].join(Platform.pathSeparator));
+  if (file.existsSync()) {
+    throw const FileSystemException(
+        'init leaves an existing file alone', starterPath);
+  }
+  _write(file.path, starterBenchmark);
+  log('Wrote $starterPath.');
+  if (!_dependsOnMicrobench(root)) {
+    log('Add microbench to the project first:\n'
+        '  dart pub add dev:microbench');
+  }
+  log('''
+Then, from the project root:
+  dart run microbench --quick                 measure it
+  dart run microbench --full -s before.jsonl  measure carefully, and save
+  dart run microbench -b before.jsonl         after a change, compare''');
+  return 0;
 }

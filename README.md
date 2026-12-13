@@ -51,6 +51,9 @@ Add `microbench` as a development dependency.
 dart pub add dev:microbench
 ```
 
+`dart run microbench init` writes a first benchmark to start from,
+`benchmark/example_benchmark.dart`, and prints the commands to run next.
+
 Benchmarks written for `benchmark_harness` run unchanged once their import
 is `package:microbench/harness.dart`. See
 [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md).

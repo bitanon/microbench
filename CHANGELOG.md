@@ -138,6 +138,10 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     measuring again.
   - Runs on the VM save the program's peak memory (`peakRss`, the largest
     of all `--processes`) and show it after the `Measured on` line.
+  - `dart run microbench init` writes a first benchmark,
+    `benchmark/example_benchmark.dart`, and prints the commands to run
+    next. It never writes over a file or edits `pubspec.yaml`. When the
+    runner finds no benchmarks, it now points to `init`.
   - `package:microbench/harness.dart` is a drop-in for
     `package:benchmark_harness`: change the import, and `BenchmarkBase`,
     `AsyncBenchmarkBase` and the emitters run as before, measured by

@@ -1,8 +1,8 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// The `microbench` executable's commands: run (the default), report, diff
-// and help.
+// The `microbench` executable's commands: run (the default), report, diff,
+// init and help.
 
 @TestOn('vm')
 library;
@@ -12,6 +12,8 @@ import 'dart:io';
 
 import 'package:microbench/io.dart';
 import 'package:microbench/src/cli/command.dart';
+import 'package:microbench/src/cli/runner.dart'
+    show starterBenchmark, starterPath;
 import 'package:microbench/src/run_main.dart' show otherOptions, programOptions;
 import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
@@ -31,10 +33,16 @@ void expectStarter(({int code, String output}) result, String message) {
   final (:code, :output) = result;
   expect(code, 1);
   expect(output, startsWith(message));
+  expect(output, contains('dart run microbench init'));
   expect(output, contains('benchmark/example_benchmark.dart'));
-  expect(output, contains("benchmark('join words'"));
   expect(output, contains('dart run microbench --quick'));
 }
+
+/// Runs the command with [args] in [folder], as its current folder.
+Future<({int code, String output})> commandIn(
+        Directory folder, List<String> args) =>
+    IOOverrides.runZoned(() => command(args),
+        getCurrentDirectory: () => folder);
 
 /// One saved table of `g / r` at [micros] per run, as a line of JSON.
 Future<String> savedTable(double micros) async {
@@ -69,6 +77,7 @@ void main() {
         ['run', '-h'],
         ['diff', '--help'],
         ['report', '-h'],
+        ['init', '--help'],
       ]) {
         expect(await command(args), (code: 0, output: microbenchUsage()));
       }
@@ -175,6 +184,49 @@ void main(List<String> args) {
     test('--target=all names every target', () async {
       final none = await command(['--target=all', temp().path]);
       expectStarter(none, 'No benchmark programs found in ${temp().path}');
+    });
+  });
+
+  group('init', () {
+    String starterIn(Directory folder) =>
+        File(pathIn(folder, starterPath)).readAsStringSync();
+
+    test('writes the starter, then the commands to run next', () async {
+      writeIn(temp(), 'pubspec.yaml',
+          'name: app\ndev_dependencies:\n  microbench: ^0.10.0\n');
+      final (:code, :output) = await commandIn(temp(), ['init']);
+      expect(code, 0);
+      expect(starterIn(temp()), starterBenchmark);
+      expect(output, startsWith('Wrote benchmark/example_benchmark.dart.\n'));
+      expect(output, contains('dart run microbench --quick'));
+      expect(output, isNot(contains('dart pub add')));
+    });
+
+    test('asks to add microbench when pubspec.yaml does not list it', () async {
+      final none = await commandIn(temp(), ['init']);
+      expect(none.code, 0);
+      expect(none.output, contains('dart pub add dev:microbench'));
+
+      final other = Directory(pathIn(temp(), 'other'))..createSync();
+      writeIn(other, 'pubspec.yaml', 'name: microbench\n');
+      expect((await commandIn(other, ['init'])).output,
+          contains('dart pub add dev:microbench'));
+    });
+
+    test('writes over no file', () async {
+      final mine = writeIn(temp(), starterPath, 'mine');
+      final (:code, :output) = await commandIn(temp(), ['init']);
+      expect(code, 1);
+      expect(output,
+          'microbench: init leaves an existing file alone: $starterPath');
+      expect(File(mine).readAsStringSync(), 'mine');
+    });
+
+    test('takes no arguments', () async {
+      final (:code, :output) = await commandIn(temp(), ['init', 'x']);
+      expect(code, 64);
+      expect(output, startsWith('microbench: '));
+      expect(Directory(pathIn(temp(), 'benchmark')).existsSync(), isFalse);
     });
   });
 

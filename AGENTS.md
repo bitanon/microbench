@@ -86,10 +86,11 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   - `platform/`: `dart:io` access for the core, through `platform_io.dart`
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
-  - `cli/`: native only. `command.dart` (`run`, `report`, `diff`, `help`,
-    and the runner's own options), `runner.dart` (discover, compile, run
-    targets, write the files a web program prints, and refuse a project on
-    another microbench version), `report_file.dart`.
+  - `cli/`: native only. `command.dart` (`run`, `report`, `diff`, `init`,
+    `help`, and the runner's own options), `runner.dart` (discover,
+    compile, run targets, write the files a web program prints, refuse a
+    project on another microbench version, and the starter program that
+    `init` writes), `report_file.dart`.
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.

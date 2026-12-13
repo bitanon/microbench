@@ -8,7 +8,9 @@ dart run microbench [options] [files or folders...]
 
 With no paths it finds every `*_benchmark.dart` file under `benchmark/`,
 compiles each to a native executable, and runs them one at a time. Give
-files to run just those, or folders to search them.
+files to run just those, or folders to search them. In a project without
+benchmarks yet, `dart run microbench init` writes a first one,
+`benchmark/example_benchmark.dart`; it never writes over a file.
 
 ## How long to measure
 
@@ -213,7 +215,8 @@ mistyped option stops the run with exit code 64 and names the closest one,
 such as `did you mean --processes?`.
 
 `dart run microbench help` prints the same list,
-[`report`](#writing-a-saved-run-again) writes a saved run again, and
+[`report`](#writing-a-saved-run-again) writes a saved run again,
+`dart run microbench init` writes a first benchmark, and
 `dart run microbench diff` is covered in
 [Regressions and CI](regressions-and-ci.md).
 

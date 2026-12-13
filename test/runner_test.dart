@@ -20,6 +20,23 @@ import 'utils.dart';
 void main() {
   final temp = tempDirPerTest();
 
+  group('starterBenchmark', () {
+    // Under build/, so the program resolves package:microbench.
+    final build = buildDirPerTest('starter_');
+
+    test('runs: the program microbench init writes', () async {
+      final script =
+          writeIn(build(), 'example_benchmark.dart', starterBenchmark);
+      final lines = <String>[];
+      final code = await runBenchmarks([script],
+          targets: ['jit'],
+          arguments: ['--quick', '--samples=2', '--progress=off'],
+          outputDir: pathIn(build(), 'out'),
+          log: lines.add);
+      expect(code, 0, reason: lines.join('\n'));
+    });
+  });
+
   group('planRun', () {
     test('jit: dart run with the arguments', () {
       expect(

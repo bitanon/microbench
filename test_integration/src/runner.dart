@@ -301,6 +301,26 @@ Future<void> main(List<String> args) => microbench(args, () {
   check('--help prints usage', '${help.stdout}'.contains('--format=FORMAT'),
       true);
 
+  // dart run microbench init writes a first benchmark in the current
+  // folder, then refuses to write over it.
+  final project = Directory(path('init'));
+  if (project.existsSync()) project.deleteSync(recursive: true);
+  project.createSync();
+  Future<ProcessResult> init() =>
+      Process.run(Platform.resolvedExecutable, ['run', 'microbench', 'init'],
+          workingDirectory: project.path);
+  final first = await init();
+  check('init exits 0', first.exitCode, 0);
+  check(
+      'init wrote the starter',
+      File('${project.path}/benchmark/example_benchmark.dart')
+          .readAsStringSync()
+          .contains("suite('Join 100 words'"),
+      true);
+  checkThat('init prints the next commands',
+      '${first.stdout}'.contains('dart run microbench --quick'), first.stdout);
+  check('init writes over no file', (await init()).exitCode, 1);
+
   // ReportFile writes through to disk and creates its folders.
   final report = ReportFile(path('report/REPORT.md'))..writeln('| table |');
   report.close();

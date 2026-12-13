@@ -15,18 +15,33 @@ import '../version.dart';
 /// on Node.js 22 or later).
 const runTargets = ['jit', 'aot', 'js', 'wasm'];
 
-/// Shown when there is no benchmark program to run.
-const firstBenchmarkHint = '''
-The runner looks for *_benchmark.dart files under benchmark/.
-To get started, save this as benchmark/example_benchmark.dart:
+/// Where `microbench init` writes [starterBenchmark], under the project
+/// root.
+const starterPath = 'benchmark/example_benchmark.dart';
 
+/// The first benchmark program, which `microbench init` writes.
+const starterBenchmark = r'''
 import 'package:microbench/microbench.dart';
 
 void main() {
-  benchmark('join words', () => ['hello', 'world'].join(' '));
-}
+  final words = List.generate(100, (i) => 'word$i');
 
-Then, from the project root, run
+  // Each benchmark returns its result, so the compiler cannot skip the work.
+  // The first one is the baseline the others are compared with.
+  suite('Join 100 words', () {
+    benchmark('join', () => words.join(' '));
+    benchmark('StringBuffer',
+        () => (StringBuffer()..writeAll(words, ' ')).toString());
+  });
+}
+''';
+
+/// Shown when there is no benchmark program to run.
+const firstBenchmarkHint = '''
+The runner looks for *_benchmark.dart files under benchmark/.
+To get started, run
+  dart run microbench init
+which writes $starterPath, then
   dart run microbench --quick''';
 
 /// The benchmark programs in [paths]: each file as given, and every
