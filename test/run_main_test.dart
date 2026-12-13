@@ -99,6 +99,24 @@ void main() {
       expect(s.options!.warmup, const Duration(milliseconds: 1));
     });
 
+    test('--units and --time-unit, else the enclosing settings', () async {
+      var s = await settingsFor(['--units=bits', '--time-unit=ns']);
+      expect(s.units, ByteUnits.bits);
+      expect(s.timeUnit, TimeUnit.ns);
+
+      s = await settingsFor([]);
+      expect(s.units, isNull);
+      expect(s.timeUnit, isNull);
+
+      const outer = RunSettings(units: ByteUnits.iec, timeUnit: TimeUnit.ms);
+      s = await settingsFor([], outer);
+      expect(s.units, ByteUnits.iec);
+      expect(s.timeUnit, TimeUnit.ms);
+      s = await settingsFor(['--units=si', '--time-unit=auto'], outer);
+      expect(s.units, ByteUnits.si);
+      expect(s.timeUnit, TimeUnit.auto);
+    });
+
     test('a registered format name picks its renderer', () async {
       const csv = CsvRenderer();
       final s = await settingsFor(

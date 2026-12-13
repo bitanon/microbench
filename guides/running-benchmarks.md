@@ -12,11 +12,11 @@ files to run just those, or folders to search them.
 
 ## How long to measure
 
-| Option       | Per benchmark                    | Use it for                                    |
-| ------------ | -------------------------------- | --------------------------------------------- |
-| `--quick`    | about 0.1 s                      | trying things out while you write a benchmark |
-| _(none)_     | about 2 s                        | everyday comparisons                          |
-| `--full`     | about 2 s in each of 3 processes | close calls and numbers you will publish      |
+| Option    | Per benchmark                    | Use it for                                    |
+| --------- | -------------------------------- | --------------------------------------------- |
+| `--quick` | about 0.1 s                      | trying things out while you write a benchmark |
+| _(none)_  | about 2 s                        | everyday comparisons                          |
+| `--full`  | about 2 s in each of 3 processes | close calls and numbers you will publish      |
 
 The times are for measuring after warmup; warmup adds at least 20 ms, 100
 ms or 500 ms, and lasts longer while the code is still getting faster.
@@ -85,11 +85,11 @@ doing, and how long is left:
  process 2/3  █████████░░░░░░░░░░░  cell 37 of 112
  12:04 elapsed · about 19 min left · done at 23:41
 
- UTF-8 / decode / 1 KB                                  round 5/8  ▶ B A
-   ✓ base_codecs   ██████████  120/120  2.71 us/run  ±0.2%
-   ○ convertlib    █████░░░░░   60/120  1.92 us/run  ±0.4%  1.41× faster
-   ● dart:convert  ████░░░░░░   47/120  2.38 us/run  ±2.4%  1.14× faster
-   ◐ utf_codec     warming up 3.1 us → 2.6 us
+ UTF-8 / decode / 1 KiB                                 round 5/8  ▶ B A
+   ✓ base_codecs   ██████████  120/120  2.71 µs/run  ±0.2%
+   ○ convertlib    █████░░░░░   60/120  1.92 µs/run  ±0.4%  1.41× faster
+   ● dart:convert  ████░░░░░░   47/120  2.38 µs/run  ±2.4%  1.14× faster
+   ◐ utf_codec     warming up 3.1 µs → 2.6 µs
    · hex           waiting
 ```
 
@@ -111,12 +111,12 @@ by a separate isolate, so its clock keeps moving even while one call of a
 synchronous benchmark takes many seconds. `--progress=MODE` picks how
 progress shows:
 
-| Mode    | Shows                                                                                                                                                                                     |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto`  | the default: `plain` when standard error is not a terminal, has no ANSI escapes or has `TERM=dumb`, or the `CI` variable is set; otherwise `rich`; `off` on the web                        |
-| `rich`  | the panel above, redrawn in place, or one line when the terminal is too short for it; colors unless `NO_COLOR` is set                                                                     |
-| `plain` | a line per finished cell, in ASCII, for logs and CI                                                                                                                                       |
-| `off`   | nothing                                                                                                                                                                                   |
+| Mode    | Shows                                                                                                                                                               |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`  | the default: `plain` when standard error is not a terminal, has no ANSI escapes or has `TERM=dumb`, or the `CI` variable is set; otherwise `rich`; `off` on the web |
+| `rich`  | the panel above, redrawn in place, or one line when the terminal is too short for it; colors unless `NO_COLOR` is set                                               |
+| `plain` | a line per finished cell, in ASCII, for logs and CI                                                                                                                 |
+| `off`   | nothing                                                                                                                                                             |
 
 ## Running a file directly
 
@@ -177,6 +177,8 @@ void main(List<String> args) => microbench(args, () {
 | `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                                                     |
 | `-o, --out=FILE`         | also write the tables to FILE, in the format `--format` or its extension names; Markdown and HTML end with the machine they ran on. Repeat it for more files: the first is written as the run goes, the others when it ends |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered (default: from the first `--out`, else `text`)                                                                                                                       |
+| `--units=UNITS`          | byte rates in `si` (`852 MB/s`, the default), `iec` (`813 MiB/s`) or `bits` (`6.82 Gbit/s`); saved runs keep bytes per second ([units](reading-results.md#units))                                                           |
+| `--time-unit=UNIT`       | times in `auto` (the largest unit that fits, the default), `ns`, `us` (written `µs`), `ms` or `s`                                                                                                                           |
 | `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `plain` or `off` ([more](#progress))                                                                                                                        |
 | `-t, --target=LIST`      | runner only: `jit`, `aot`, `js`, `wasm`, or `all` for the four (default `aot`)                                                                                                                                              |
 | `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                                                           |

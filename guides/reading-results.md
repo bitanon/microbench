@@ -7,9 +7,9 @@ the metric and baseline, then check the spread before acting on a small lead.
 
 ```text
 Join 1000 words  Rate
-  StringBuffer   49.32K ops/s
-  join           109.51K ops/s [best] (2.22x faster)
-  + operator     3.62K ops/s (13.63x slower)
+  StringBuffer   49.32 kops/s
+  join           109.51 kops/s [best] (2.22x faster)
+  + operator     3.62 kops/s (13.63x slower)
 ```
 
 - **Top-left** is the suite name: the name you gave `suite`.
@@ -21,27 +21,48 @@ Join 1000 words  Rate
 
 ## Metrics: what the numbers mean
 
-| You see         | Metric                      | Meaning                                             | Better is |
-| --------------- | --------------------------- | --------------------------------------------------- | --------- |
-| `109.51K ops/s` | Rate                        | runs per second                                     | higher    |
-| `4.2 Gbps`      | Throughput                  | bits processed per second, from the `size` you give | higher    |
-| `8.58M chars/s` | `Metric.perSecond('chars')` | your unit per second                                | higher    |
-| `9.13 us`       | Runtime                     | time of one run                                     | lower     |
+| You see         | Metric                      | Meaning                                              | Better is |
+| --------------- | --------------------------- | ---------------------------------------------------- | --------- |
+| `109.51 kops/s` | Rate                        | runs per second                                      | higher    |
+| `525 MB/s`      | Throughput                  | bytes processed per second, from the `size` you give | higher    |
+| `8.58 Mchars/s` | `Metric.perSecond('chars')` | your unit per second                                 | higher    |
+| `1.9 ns/B`      | `Metric.timePer('B')`       | time of one unit of the `size`                       | lower     |
+| `9.13 µs`       | Runtime                     | time of one run                                      | lower     |
 
-Suffixes: `K` is thousand, `M` million, `G` billion. Times use `ns`
-(nanoseconds), `us` (microseconds), `ms` (milliseconds) and `s`; one
-microsecond is a millionth of a second.
+Prefixes are decimal, as in SI: `k` is thousand, `M` million, `G` billion.
+Times use `ns` (nanoseconds), `µs` (microseconds), `ms` (milliseconds)
+and `s`; one microsecond is a millionth of a second.
 
 `benchmark` shows Rate unless you give a `size`, which switches to
 Throughput.
+
+## Units
+
+Throughput is in bytes per second with decimal prefixes, as Go's `testing`
+package and OpenSSL print it: `1 MB/s` is 1,000,000 bytes per second. Two
+options change how tables write it:
+
+- `--units=iec` writes powers of 1024: `1 MiB/s` is 1,048,576 bytes per
+  second, so `852 MB/s` reads `813 MiB/s`.
+- `--units=bits` writes bits per second: `852 MB/s` reads `6.82 Gbit/s`.
+  microbench wrote rates this way before 0.10.0, as `6.82 Gbps`.
+
+`--time-unit=ns` (or `us`, `ms`, `s`) writes every time in one unit, which
+makes a column easier to compare by eye. In code, set
+`RunSettings(units: ByteUnits.iec, timeUnit: TimeUnit.ns)`, or pass a metric
+in other units, such as `Metric.throughput.inUnits(bytes: ByteUnits.bits)`.
+
+Units change only how tables are written: `--save` keeps bytes per second
+and microseconds, so saved runs compare the same whatever units each run
+printed.
 
 ## Close results
 
 ```text
 Same work twice  Rate
-  first          109.51K ops/s
-  second         109.66K ops/s (1x faster)
-  third          110.71K ops/s [best] (1.01x faster)
+  first          109.51 kops/s
+  second         109.66 kops/s (1x faster)
+  third          110.71 kops/s [best] (1.01x faster)
 ```
 
 A row always shows its ratio to the baseline, even `1x` when the two are
@@ -54,11 +75,11 @@ difference matters, repeat the run on representative inputs.
 With `--format=md` (or `html`), cells get a bar and marks:
 
 ```text
-| Benchmark       | Variant      | Rate                                              |
-| --------------- | ------------ | ------------------------------------------------- |
-| Join 1000 words | StringBuffer | `███████░░░░░░░░░` <br> 49.58K ops/s              |
-|                 | join         | `████████████████` <br> **109.49K ops/s** 🔺2.21x |
-|                 | + operator   | `█░░░░░░░░░░░░░░░` <br> 3.61K ops/s 🔻13.72x      |
+| Benchmark       | Variant      | Rate                                             |
+| --------------- | ------------ | ------------------------------------------------ |
+| Join 1000 words | StringBuffer | `███████░░░░░░░░░` <br> 49.58 kops/s             |
+|                 | join         | `████████████████` <br> **109.49 kops/s** 🔺2.21x |
+|                 | + operator   | `█░░░░░░░░░░░░░░░` <br> 3.61 kops/s 🔻13.72x      |
 ```
 
 - **The bar** shows each value next to the best one; a full bar is the
@@ -93,12 +114,12 @@ optimized away. Return the result from run().
 `report` on a benchmark class prints a single line:
 
 ```text
-+ operator: 8.51K ops/s | 117.55 us/run ±0.4% (3440 runs, 40 samples)
++ operator: 8.51 kops/s | 117.55 µs/run ±0.4% (3440 runs, 40 samples)
 ```
 
-- `8.51K ops/s`: the metric, runs per second here (throughput when the
+- `8.51 kops/s`: the metric, runs per second here (throughput when the
   benchmark has a `size`).
-- `117.55 us/run`: the representative time of one run, by default the mean
+- `117.55 µs/run`: the representative time of one run, by default the mean
   of the batch samples without the slowest 10% (see
   [How microbench measures](how-it-works.md)).
 - `±0.4%`: the 95% confidence margin of the time, shown only for a
@@ -115,9 +136,9 @@ optimized away. Return the result from run().
 
 ```text
 Benchmark                              Before     After      Change  Verdict
-Join 1000 words / StringBuffer / Rate  20.27 us   20.38 us   +0.5%   unchanged
-Join 1000 words / join / Rate          9.14 us    9.13 us    -0.1%   unchanged
-Join 1000 words / + operator / Rate    278.56 us  275.28 us  -1.2%   unchanged
+Join 1000 words / StringBuffer / Rate  20.27 µs   20.38 µs   +0.5%   unchanged
+Join 1000 words / join / Rate          9.14 µs    9.13 µs    -0.1%   unchanged
+Join 1000 words / + operator / Rate    278.56 µs  275.28 µs  -1.2%   unchanged
 
 3 unchanged
 ```

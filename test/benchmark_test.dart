@@ -149,26 +149,26 @@ void main() {
       final m = await b.report(options: single, log: lines.add);
       expect(m, same(b.result));
       expect(b.lastOptions, same(single));
-      expect(lines, ['lib: 4 Gbps | 2 us/run (1 runs, 1 samples)']);
+      expect(lines, ['lib: 500 MB/s | 2 µs/run (1 runs, 1 samples)']);
     });
 
     test('shows runs per second without a size', () async {
       final lines = <String>[];
       await FixedBenchmark('lib', fixed(2, size: 0)).report(log: lines.add);
-      expect(lines.single, startsWith('lib: 500K ops/s |'));
+      expect(lines.single, startsWith('lib: 500 kops/s |'));
     });
 
     test('with another metric', () async {
       final lines = <String>[];
       await FixedBenchmark('lib', fixed(2))
           .report(metric: Metric.runtime, log: lines.add);
-      expect(lines.single, startsWith('lib: 2 us |'));
+      expect(lines.single, startsWith('lib: 2 µs |'));
     });
 
     test('a size known only after setup still shows throughput', () async {
       final lines = <String>[];
       await _SizedInSetup().report(options: single, log: lines.add);
-      expect(lines.single, contains('bps |'));
+      expect(lines.single, contains('B/s |'));
     });
   });
 
@@ -185,10 +185,10 @@ void main() {
       );
       expect(results, hasLength(4));
       expect(lines, [
-        'mine: 4 Gbps',
-        'fast: 8 Gbps [best] (2x faster)',
-        'slow: 1 Gbps (4x slower)',
-        'same: 4 Gbps (1x faster)',
+        'mine: 500 MB/s',
+        'fast: 1 GB/s [best] (2x faster)',
+        'slow: 125 MB/s (4x slower)',
+        'same: 500 MB/s (1x faster)',
       ]);
     });
 
@@ -196,24 +196,24 @@ void main() {
       final lines = <String>[];
       await FixedBenchmark('mine', fixed(2))
           .compareWith([], metric: Metric.rate, log: lines.add);
-      expect(lines, ['mine: 500K ops/s [best]']);
+      expect(lines, ['mine: 500 kops/s [best]']);
     });
 
     test('shows 1x for equal results', () async {
       // The representative time is the mean of the samples, 3 us here
-      // (five samples are too few to trim one).
+      // (five samples are too few to trim one): 333.33 MB/s, rounded.
       final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
       final lines = <String>[];
       await FixedBenchmark('mine', same)
           .compareWith([FixedBenchmark('other', same)], log: lines.add);
-      expect(lines.last, 'other: 2.67 Gbps [best] (1x faster)');
+      expect(lines.last, 'other: 333 MB/s [best] (1x faster)');
     });
 
     test('a size known only after setup still shows throughput', () async {
       final lines = <String>[];
       await _SizedInSetup()
           .compareWith([_SizedInSetup()], options: single, log: lines.add);
-      expect(lines, everyElement(contains('bps')));
+      expect(lines, everyElement(contains('B/s')));
     });
 
     test('verify makes results that disagree an error', () async {

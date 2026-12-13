@@ -44,7 +44,7 @@ run once per benchmark, untimed, even if a run throws:
 late RandomAccessFile file;
 
 benchmark(
-  'read 4 KB',
+  'read 4 KiB',
   () => (file..setPositionSync(0)).readSync(4096),
   setup: () => file = File('data.bin').openSync(),
   teardown: () => file.closeSync(),
@@ -99,8 +99,10 @@ suite('Encode 1 MB', () {
 });
 ```
 
-With bytes, the cells read in bits per second (`4.2 Gbps`). For another
-unit, call `compareTable` with `metric: Metric.perSecond('items')`.
+With bytes, the cells read in bytes per second (`525 MB/s`; see
+[Units](reading-results.md#units)). For another unit, call `compareTable`
+with `metric: Metric.perSecond('items')`, or `Metric.timePer('item')` for
+the time of one item.
 
 ## One row over several inputs
 
@@ -127,8 +129,8 @@ suite('Sum a list', () {
 
 ```text
 Sum a list  16 items                     1024 items
-  for loop  68.95M ops/s [best]          1.37M ops/s [best]
-  fold      20.84M ops/s (3.31x slower)  377.37K ops/s (3.63x slower)
+  for loop  68.95 Mops/s [best]          1.37 Mops/s [best]
+  fold      20.84 Mops/s (3.31x slower)  377.37 kops/s (3.63x slower)
 ```
 
 A row that has no run for a column leaves that cell empty. Suites that
@@ -220,7 +222,7 @@ Put both in one suite, yours first so the others are compared with it, and
 add the other package as a dev dependency (`dart pub add dev:name`):
 
 ```dart
-suite('Base64 encode 1 KB', () {
+suite('Base64 encode 1 KiB', () {
   benchmark('mine', () => myEncode(bytes), size: bytes.length);
   benchmark('dart:convert', () => base64.encode(bytes), size: bytes.length);
 });

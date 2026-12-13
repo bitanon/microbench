@@ -9,19 +9,39 @@ import 'common.dart';
 
 void formats() {
   section('Formats');
-  // README: formatSize and formatCount examples.
-  check('formatSize(1536)', formatSize(1536), '1.5KB');
-  check('formatSize(0)', formatSize(0), '0B');
-  check('formatSize(1023)', formatSize(1023), '1023B');
+  // The dartdoc examples of the formatters.
+  check('formatSize(1536)', formatSize(1536), '1.5 KiB');
+  check('formatSize(0)', formatSize(0), '0 B');
+  check('formatSize(1023)', formatSize(1023), '1023 B');
   check('formatCount(1234567)', formatCount(1234567), '1.23M');
   check('formatCount(999)', formatCount(999), '999');
-  // The README says 125000 bytes per second is 1 Mbps.
-  check('formatBitRate(125000)', formatBitRate(125000), '1 Mbps');
-  // 1 us per run is 1 million runs per second.
-  check('formatDuration(1)', formatDuration(1), '1 us');
+  check('formatCount with a unit', formatCount(8570, 'ops/s'), '8.57 kops/s');
+  // 125000 bytes per second in each unit; 125000 / 1024 = 122.07.
+  check('formatByteRate(125000)', formatByteRate(125000), '125 kB/s');
+  check('formatByteRate si', formatByteRate(125000, ByteUnits.si), '125 kB/s');
+  check(
+      'formatByteRate iec', formatByteRate(125000, ByteUnits.iec), '122 KiB/s');
+  check('formatByteRate bits', formatByteRate(125000, ByteUnits.bits),
+      '1 Mbit/s');
+  check('ByteUnits', [for (final u in ByteUnits.values) u.name],
+      ['si', 'iec', 'bits']);
+  check('formatDuration(1)', formatDuration(1), '1 µs');
   check('formatDuration(1500)', formatDuration(1500), '1.5 ms');
   check('formatDuration(0.5)', formatDuration(0.5), '500 ns');
   check('formatDuration(2e6)', formatDuration(2e6), '2 s');
+  check('formatDuration in a unit', [
+    formatDuration(1500, TimeUnit.auto),
+    formatDuration(1.5, TimeUnit.ns),
+    formatDuration(1500, TimeUnit.us),
+    formatDuration(1500, TimeUnit.ms),
+    formatDuration(1500, TimeUnit.s),
+  ], [
+    '1.5 ms',
+    '1500 ns',
+    '1500 µs',
+    '1.5 ms',
+    '0.0015 s',
+  ]);
   check('formatDecimal(1.50)', formatDecimal(1.50), '1.5');
   check('formatDecimal(2.0)', formatDecimal(2.0), '2');
   check('formatDecimal(0.333, 3)', formatDecimal(0.333, 3), '0.333');
@@ -38,12 +58,32 @@ void metrics() {
   check('toString', m.toString(), '1 ms/run (3 runs, 3 samples)');
 
   check('Metric.rate name', Metric.rate.name, 'Rate');
-  check('Metric.rate format', Metric.rate.format(m), '1K ops/s');
+  check('Metric.rate format', Metric.rate.format(m), '1 kops/s');
   check('Metric.runtime format', Metric.runtime.format(m), '1 ms');
-  check('Metric.throughput format', Metric.throughput.format(m), '8 Mbps');
+  check('Metric.throughput format', Metric.throughput.format(m), '1 MB/s');
+  // 1e6 bytes per second is 976.56 KiB/s, rounded.
+  check('Metric.inUnits', [
+    Metric.throughput.inUnits(bytes: ByteUnits.bits).format(m),
+    Metric.throughput.inUnits(bytes: ByteUnits.iec).format(m),
+    Metric.runtime.inUnits(time: TimeUnit.us).format(m),
+    Metric.throughput.inUnits(bytes: ByteUnits.bits).name,
+  ], [
+    '8 Mbit/s',
+    '977 KiB/s',
+    '1000 µs',
+    'Throughput',
+  ]);
   final perSecond = Metric.perSecond('items');
   check('Metric.perSecond name', perSecond.name, 'items/s');
-  check('Metric.perSecond format', perSecond.format(m), '1M items/s');
+  check('Metric.perSecond format', perSecond.format(m), '1 Mitems/s');
+  // 1000 us per run over 1000 items: 1 us per item.
+  final perItem = Metric.timePer('item');
+  check('Metric.timePer name', perItem.name, 'Time per item');
+  check('Metric.timePer format', perItem.format(m), '1 µs/item');
+  check('Metric.timePer in ns', perItem.inUnits(time: TimeUnit.ns).format(m),
+      '1000 ns/item');
+  check('Metric.byName Time per item', Metric.byName('Time per item')?.name,
+      'Time per item');
   check('Metric.byName throughput', Metric.byName('Throughput'),
       Metric.throughput);
   check('Metric.byName items/s', Metric.byName('items/s')?.name, 'items/s');
@@ -205,7 +245,7 @@ bool _throws(void Function() body) {
 
 void valueHelpers() {
   section('Value helpers');
-  check('formatSize', formatSize(1 << 20), '1MB');
+  check('formatSize', formatSize(1 << 20), '1 MiB');
 }
 
 void rendererStyles() {

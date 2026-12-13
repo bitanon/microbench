@@ -207,6 +207,38 @@ void main() {
     });
   });
 
+  group('Comparison.inUnits', () {
+    test('a copy whose metric writes other units, the same JSON', () {
+      final t = Comparison(
+        title: 'T',
+        columns: ['x'],
+        suiteHeader: 'S',
+        rowHeader: 'R',
+        baseline: null,
+        alpha: null,
+        environment: const {'runtime': 'aot'},
+        suites: [
+          ComparisonSuite('g', [
+            ComparisonRow('r', [fixed(2)])
+          ]),
+        ],
+      );
+      final bits = t.inUnits(bytes: ByteUnits.bits);
+      expect(bits.metric.format(fixed(2)), '4 Gbit/s');
+      expect(jsonEncode(bits.toJson()), jsonEncode(t.toJson()));
+      expect(bits.suites.single, same(t.suites.single));
+      // The suites list is its own: adding to one leaves the other.
+      bits.suites.add(const ComparisonSuite('more', []));
+      expect(t.suites, hasLength(1));
+      expect(t.metric.format(fixed(2)), '500 MB/s');
+    });
+
+    test('a time unit for a runtime table', () {
+      final t = Comparison(columns: ['x'], metric: Metric.runtime);
+      expect(t.inUnits(time: TimeUnit.ns).metric.format(fixed(2)), '2000 ns');
+    });
+  });
+
   group('Comparison.fromJson', () {
     test('round trip, with a custom metric and the environment', () async {
       final t = await compareTable(
@@ -249,7 +281,7 @@ void main() {
       // An unknown metric scores by rate and formats the runtime.
       expect(t.metric.name, 'Custom');
       expect(t.metric.score(m), m.runsPerSecond);
-      expect(t.metric.format(m), '2 us');
+      expect(t.metric.format(m), '2 µs');
     });
 
     test('a 0.9 table, with groups and groupHeader', () {

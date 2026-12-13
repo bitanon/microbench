@@ -43,7 +43,9 @@ import 'settings.dart';
 /// - [suites]: suite name to per-column benchmark builder.
 /// - [title]: an optional heading.
 /// - [suiteHeader], [rowHeader]: headers of the two label columns.
-/// - [metric]: what the cells rank by.
+/// - [metric]: what the cells rank by, written in the units of
+///   [RunSettings.units] and [RunSettings.timeUnit] (see
+///   [Metric.inUnits]).
 /// - [baseline]: row index others are compared with; `null` for no ratios.
 /// - [alpha]: the significance level that sets
 ///   [ComparisonCell.isSimilar]; `null` for no test.
@@ -83,7 +85,7 @@ Future<Comparison> compareTable({
     title: title,
     suiteHeader: suiteHeader,
     rowHeader: rowHeader,
-    metric: metric,
+    metric: metric.inUnits(bytes: settings.units, time: settings.timeUnit),
     baseline: baseline,
     alpha: alpha,
     environment: currentEnvironment(),

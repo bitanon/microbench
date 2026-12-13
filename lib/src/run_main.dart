@@ -9,6 +9,7 @@ import 'args.dart';
 import 'comparison.dart';
 import 'diff.dart';
 import 'environment.dart';
+import 'format.dart';
 import 'observer.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
@@ -101,6 +102,18 @@ const programOptions = <OptionSpec>[
       section: _output,
       help: 'text, markdown, html, json, or a name registered in '
           'RunSettings.formats (default: from the first --out, else text)'),
+  OptionSpec('units',
+      valueName: 'UNITS',
+      allowed: ['si', 'iec', 'bits'],
+      section: _output,
+      help: 'byte rates in si (MB/s, the default), iec (MiB/s) or bits '
+          '(Mbit/s); saved runs keep bytes'),
+  OptionSpec('time-unit',
+      valueName: 'UNIT',
+      allowed: ['auto', 'ns', 'us', 'ms', 's'],
+      section: _output,
+      help: 'times in auto (the largest that fits, the default), ns, us, ms '
+          'or s'),
   OptionSpec('progress',
       valueName: 'MODE',
       allowed: progressModes,
@@ -252,6 +265,14 @@ RunSettings _settings(
     renderer: renderer,
     formats: formats,
     verify: args.has('verify'),
+    units: switch (args['units']) {
+      final u? => ByteUnits.values.byName(u),
+      _ => null
+    },
+    timeUnit: switch (args['time-unit']) {
+      final t? => TimeUnit.values.byName(t),
+      _ => null
+    },
   );
 }
 
@@ -302,6 +323,8 @@ const _reportOnly = {
   'format',
   'processes',
   'progress',
+  'units',
+  'time-unit',
 };
 
 /// The arguments for another process of `--processes`: the options of
@@ -667,6 +690,8 @@ Future<void> microbench(
     formats: outer.formats,
     out: out,
     verify: parsed.verify || outer.verify,
+    units: parsed.units ?? outer.units,
+    timeUnit: parsed.timeUnit ?? outer.timeUnit,
     onComparison: (table) {
       tables.add(table);
       outer.onComparison?.call(table);

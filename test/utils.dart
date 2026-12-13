@@ -148,7 +148,7 @@ class FixedBenchmark extends Benchmark {
 }
 
 /// Hash: A [1us, 4us], B [2us, 1us], C [skipped, 2us]; Solo: X [1us, skipped].
-/// With 1000 bytes per run, 1us is 8 Gbps. Each call of a suite's factory is
+/// With 1000 bytes per run, 1us is 1 GB/s. Each call of a suite's factory is
 /// added to [calls] as `'<suite> <column>'`.
 Map<String, List<Benchmark> Function(int)> sampleSuites([
   List<String>? calls,

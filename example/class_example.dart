@@ -49,8 +49,9 @@ Future<void> main() async {
   print('${formatDuration(m.runtimeMicros)} per run');
   print('fastest ${formatDuration(m.bestMicros)}, '
       'slowest ${formatDuration(m.worstMicros)}');
-  print(
-      '${formatCount(m.runsPerSecond)} runs/s, ${formatBitRate(m.throughput)}');
+  print('${formatCount(m.runsPerSecond)} runs/s, '
+      '${formatByteRate(m.throughput)}, '
+      '${formatByteRate(m.throughput, ByteUnits.bits)}');
   print('cv ${formatDecimal(m.cv * 100)}% over ${m.samples} samples, '
       '${m.runs} runs\n');
 

@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 import 'utils.dart';
 
-/// 2 us per run over 1000 bytes (4 Gbps) with a confidence margin of
+/// 2 us per run over 1000 bytes (500 MB/s) with a confidence margin of
 /// [margin] us.
 Comparison withMargin(double margin) => Comparison(
     columns: ['c'],
@@ -92,23 +92,23 @@ void main() {
   <tr>
     <td rowspan="3">Hash</td>
     <td>A</td>
-    <td><code>████████████████</code> <br> <small><b>8 Gbps</b> &#127775;</small></td>
-    <td><code>████░░░░░░░░░░░░</code> <br> <small>2 Gbps</small></td>
+    <td><code>████████████████</code> <br> <small><b>1 GB/s</b> &#127775;</small></td>
+    <td><code>████░░░░░░░░░░░░</code> <br> <small>250 MB/s</small></td>
   </tr>
   <tr>
     <td>B</td>
-    <td><code>████████░░░░░░░░</code> <br> <small>4 Gbps &#128315;2x</small></td>
-    <td><code>████████████████</code> <br> <small><b>8 Gbps</b> &#128314;4x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>500 MB/s &#128315;2x</small></td>
+    <td><code>████████████████</code> <br> <small><b>1 GB/s</b> &#128314;4x</small></td>
   </tr>
   <tr>
     <td>C</td>
     <td></td>
-    <td><code>████████░░░░░░░░</code> <br> <small>4 Gbps &#128314;2x</small></td>
+    <td><code>████████░░░░░░░░</code> <br> <small>500 MB/s &#128314;2x</small></td>
   </tr>
   <tr>
     <td>Solo</td>
     <td>X</td>
-    <td><code>████████████████</code> <br> <small><b>8 Gbps</b> &#127775;</small></td>
+    <td><code>████████████████</code> <br> <small><b>1 GB/s</b> &#127775;</small></td>
     <td></td>
   </tr>
 </tbody>
@@ -124,7 +124,7 @@ void main() {
       );
       final html = r.render(table);
       expect(html, startsWith('<table>\n'));
-      expect(html, contains('<td><small><b>8 Gbps</b> *</small></td>'));
+      expect(html, contains('<td><small><b>1 GB/s</b> *</small></td>'));
       expect(html, isNot(contains('<code>')));
     });
 
@@ -157,10 +157,10 @@ void main() {
 
 | Algorithm | Library | small | large |
 | --- | --- | --- | --- |
-| Hash | A | `████████████████` <br> **8 Gbps** 🌟 | `████░░░░░░░░░░░░` <br> 2 Gbps |
-|  | B | `████████░░░░░░░░` <br> 4 Gbps 🔻2x | `████████████████` <br> **8 Gbps** 🔺4x |
-|  | C |  | `████████░░░░░░░░` <br> 4 Gbps 🔺2x |
-| Solo | X | `████████████████` <br> **8 Gbps** 🌟 |  |
+| Hash | A | `████████████████` <br> **1 GB/s** 🌟 | `████░░░░░░░░░░░░` <br> 250 MB/s |
+|  | B | `████████░░░░░░░░` <br> 500 MB/s 🔻2x | `████████████████` <br> **1 GB/s** 🔺4x |
+|  | C |  | `████████░░░░░░░░` <br> 500 MB/s 🔺2x |
+| Solo | X | `████████████████` <br> **1 GB/s** 🌟 |  |
 
 ''');
     });
@@ -172,7 +172,7 @@ void main() {
       );
       final md = r.render(table);
       expect(md, startsWith('## Speed\n\n'));
-      expect(md, contains('|  | B | 4 Gbps | **8 Gbps** 🌟 |'));
+      expect(md, contains('|  | B | 500 MB/s | **1 GB/s** 🌟 |'));
     });
 
     test('escapes pipes and newlines', () {
@@ -209,13 +209,13 @@ void main() {
         'Speed\n'
         '=====\n'
         '\n'
-        'Hash  small${' ' * 15}large\n'
-        '  A   8 Gbps [best]${' ' * 7}2 Gbps\n'
-        '  B   4 Gbps (2x slower)  8 Gbps [best] (4x faster)\n'
-        '  C   -${' ' * 19}4 Gbps (2x faster)\n'
+        'Hash  small${' ' * 17}large\n'
+        '  A   1 GB/s [best]${' ' * 9}250 MB/s\n'
+        '  B   500 MB/s (2x slower)  1 GB/s [best] (4x faster)\n'
+        '  C   -${' ' * 21}500 MB/s (2x faster)\n'
         '\n'
         'Solo  small${' ' * 10}large\n'
-        '  X   8 Gbps [best]  -\n'
+        '  X   1 GB/s [best]  -\n'
         '\n',
       );
     });
@@ -287,11 +287,11 @@ void main() {
       final t = similarRows();
       // 10 us per run, from one process: no confidence margin.
       expect(const MarkdownRenderer().render(t),
-          contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 🔺1x |'));
+          contains('| B | `██░░░░░░░░░░░░░░` <br> 100 MB/s 🔺1x |'));
       expect(const HtmlRenderer().render(t),
-          contains('<small>800 Mbps &#128314;1x</small>'));
+          contains('<small>100 MB/s &#128314;1x</small>'));
       final text = const TextRenderer().render(t);
-      expect(text, contains('  B  800 Mbps (1x faster)\n'));
+      expect(text, contains('  B  100 MB/s (1x faster)\n'));
       expect(text, isNot(contains('≈')));
     });
   });
@@ -300,16 +300,16 @@ void main() {
     test('follow the time in every format', () {
       final t = withMargin(0.03); // 1.5%
       expect(const MarkdownRenderer().render(t),
-          contains('<br> **4 Gbps** ±1.5% 🌟 |'));
+          contains('<br> **500 MB/s** ±1.5% 🌟 |'));
       expect(const HtmlRenderer().render(t),
-          contains('<small><b>4 Gbps</b> ±1.5% &#127775;</small>'));
-      expect(
-          const TextRenderer().render(t), contains('  r  4 Gbps ±1.5% [best]'));
+          contains('<small><b>500 MB/s</b> ±1.5% &#127775;</small>'));
+      expect(const TextRenderer().render(t),
+          contains('  r  500 MB/s ±1.5% [best]'));
     });
 
     test('a margin that rounds to 0 shows as 0%', () {
       expect(const TextRenderer().render(withMargin(0.0005)),
-          contains('4 Gbps ±0% [best]'));
+          contains('500 MB/s ±0% [best]'));
     });
 
     test('can be turned off in every format', () {

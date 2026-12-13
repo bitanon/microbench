@@ -95,9 +95,9 @@ faster each variant ran than `+ operator` on one machine.
 
 ```text
 Repeat one char, 1000 times  Rate
-  + operator                 8.57K ops/s
-  StringBuffer               57.79K ops/s (6.74x faster)
-  * operator                 684.09K ops/s [best] (79.82x faster)
+  + operator                 8.57 kops/s
+  StringBuffer               57.79 kops/s (6.74x faster)
+  * operator                 684.09 kops/s [best] (79.82x faster)
 ```
 
 `benchmark` also takes `size` (units processed per run, to show
@@ -124,9 +124,11 @@ every platform. `package:microbench/io.dart` adds report-file helpers for
 native runtimes.
 
 Use `Metric.runtime` for time per operation or `Metric.rate` for operations
-per second. For throughput, supply the number of bytes processed per run.
-For another unit, pair the amount of work with a metric such as
-`Metric.perSecond('items')`.
+per second. For throughput, supply the number of bytes processed per run:
+cells read in bytes per second with decimal prefixes (`852 MB/s`), or in
+`MiB/s` or `Gbit/s` with `--units`. For another unit, pair the amount of
+work with a metric such as `Metric.perSecond('items')` or
+`Metric.timePer('item')`.
 
 ## 🖥️ Command-line options
 
@@ -153,6 +155,8 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--force`                      | let `--update` use a file saved in another environment                       |
 | `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable |
 | `--format=FORMAT`              | `text` (default), `md`, `html`, `json`, or a name you registered             |
+| `--units=UNITS`                | byte rates in `si` (`MB/s`, default), `iec` (`MiB/s`) or `bits` (`Mbit/s`)   |
+| `--time-unit=UNIT`             | times in `auto` (default), `ns`, `us`, `ms` or `s`                           |
 | `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                   |
 | `-t, --target=LIST`            | runner only: `jit`, `aot`, `js`, `wasm` or `all` (default `aot`)             |
 | `--out-dir=DIR`                | runner only: where compiled files go (default `build/microbench`)            |

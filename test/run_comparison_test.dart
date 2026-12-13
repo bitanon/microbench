@@ -83,6 +83,31 @@ void main() {
       expect(table.suites, isEmpty);
     });
 
+    test('writes the metric in the units of the settings', () async {
+      // 2 us per run over 1000 bytes: 500 MB/s, 4 Gbit/s.
+      final bits = StringBuffer();
+      final table = await const RunSettings(units: ByteUnits.bits).apply(
+          () => compareTable(columns: ['x'], suites: oneRow(2), out: bits));
+      expect(bits.toString(), contains('  r  4 Gbit/s [best]'));
+      expect(table.metric.name, 'Throughput');
+      expect(table.toJson()['metric'], 'Throughput');
+
+      final ns = StringBuffer();
+      final runtime = await const RunSettings(timeUnit: TimeUnit.ns).apply(() =>
+          compareTable(
+              columns: ['x'],
+              suites: oneRow(2),
+              metric: Metric.runtime,
+              out: ns));
+      expect(ns.toString(), contains('  r  2000 ns [best]'));
+      expect(runtime.toJson()['metric'], 'Runtime');
+    });
+
+    test('without unit settings, the metric as given', () async {
+      final table = await compareTable(columns: ['x'], suites: oneRow(2));
+      expect(table.metric, same(Metric.throughput));
+    });
+
     test('records the runtime and the time', () async {
       final t = await compareTable(columns: ['x'], suites: sampleSuites());
       expect(t.environment['runtime'], isIn(['jit', 'aot', 'js', 'wasm']));

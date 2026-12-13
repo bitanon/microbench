@@ -412,11 +412,11 @@ void main() {
       expect(panels[0], contains('· lib           waiting'));
       expect(panels[1], contains('○ lib           setting up'));
       expect(
-          panels[2], contains('◐ lib           warming up 2.48 us → 2.41 us'));
+          panels[2], contains('◐ lib           warming up 2.48 µs → 2.41 µs'));
       expect(panels[3], contains('round 5/8  ▶ B A'));
       expect(panels[3], contains('○ lib           warmed up 0.31 s'));
       expect(panels[3],
-          contains('● dart:convert  ░░░░░░░░░░    1/120  2.4 us/run'));
+          contains('● dart:convert  ░░░░░░░░░░    1/120  2.4 µs/run'));
       expect(panels[4], contains('✓ lib           done'));
     });
 
@@ -470,20 +470,20 @@ void main() {
       final panel = measured(80).richPanel(600000000);
       final text = panel.map(plain).toList();
       expect(text[4], ' 10:00 elapsed · about 10 min left · done at 00:00');
-      expect(text, contains('   ○ a  ██████████      8/8  2 us/run     ±0%'));
+      expect(text, contains('   ○ a  ██████████      8/8  2 µs/run     ±0%'));
       expect(
           text,
           contains(
-              '   ○ b  ██████████      8/8  1 us/run     ±0%    2× faster'));
+              '   ○ b  ██████████      8/8  1 µs/run     ±0%    2× faster'));
       expect(
           text,
           contains(
-              '   ○ c  ██████████      8/8  4 us/run     ±2.4%  2× slower'));
+              '   ○ c  ██████████      8/8  4 µs/run     ±2.4%  2× slower'));
       // Equal to two decimals: the ratio still shows, as 1×.
       expect(
           text,
           contains(
-              '   ● d  ██████████      8/8  2 us/run     ±0%    1× slower'));
+              '   ● d  ██████████      8/8  2 µs/run     ±0%    1× slower'));
       final colored = panel.join('\n');
       // Yellow when the samples vary by more than 2%; the ratio colored by
       // which way it goes.
@@ -502,8 +502,8 @@ void main() {
               ),
       ];
       expect(b[0], endsWith('±0%    2× faster'));
-      expect(b[1], endsWith('1 us/run     ±0%'));
-      expect(b[2], endsWith('1 us/run'));
+      expect(b[1], endsWith('1 µs/run     ±0%'));
+      expect(b[2], endsWith('1 µs/run'));
     });
 
     test('the spread needs four samples, and a child sends it', () {

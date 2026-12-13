@@ -24,8 +24,8 @@ After the tables, a summary compares each cell with the saved one:
 Compared with before.jsonl:
 
 Benchmark                              Before     After      Change  Verdict
-Join 1000 words / StringBuffer / Rate  20.27 us   20.38 us   +0.5%   unchanged
-Join 1000 words / join / Rate          9.14 us    10.13 us   +10.8%  regression
+Join 1000 words / StringBuffer / Rate  20.27 µs   20.38 µs   +0.5%   unchanged
+Join 1000 words / join / Rate          9.14 µs    10.13 µs   +10.8%  regression
 
 1 regression, 1 unchanged
 ```

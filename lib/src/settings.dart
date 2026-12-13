@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'comparison.dart';
+import 'format.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
     if (dart.library.io) 'platform/platform_io.dart' as platform;
@@ -26,6 +27,8 @@ final class RunSettings {
     this.formats = const {},
     this.out,
     this.verify = false,
+    this.units,
+    this.timeUnit,
     this.onComparison,
   });
 
@@ -59,6 +62,16 @@ final class RunSettings {
 
   /// Whether to check that the rows of a suite return equal results.
   final bool verify;
+
+  /// The units tables write byte rates in, through `Metric.inUnits`; the
+  /// metric's own when `null` (powers of 1000 for `Metric.throughput`).
+  /// Saved runs keep bytes per second whatever this is.
+  final ByteUnits? units;
+
+  /// The unit tables write times in, through `Metric.inUnits`; the
+  /// metric's own when `null` (the largest that fits, by default). Saved
+  /// runs keep microseconds whatever this is.
+  final TimeUnit? timeUnit;
 
   /// Called with every finished comparison, for example to save results.
   final void Function(Comparison table)? onComparison;

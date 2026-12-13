@@ -65,6 +65,49 @@ Future<void> settings() async {
   });
   check('filter output only has the kept row',
       filtered.toString().contains('drop'), false);
+  // units and timeUnit change how tables are written, not what is saved.
+  final inBits = StringBuffer();
+  await RunSettings(
+    options: opts,
+    out: inBits,
+    units: ByteUnits.bits,
+    timeUnit: TimeUnit.ns,
+  ).apply(() async {
+    final table = await compareTable(
+      columns: ['Throughput'],
+      suites: {
+        'G': (_) => [SyncBenchmark.from('bytes', () => 1, size: 8)]
+      },
+    );
+    final runtime = await compareTable(
+      columns: ['Runtime'],
+      suites: {
+        'G': (_) => [SyncBenchmark.from('time', () => 1)]
+      },
+      metric: Metric.runtime,
+    );
+    check('units keep the metric name', table.metric.name, 'Throughput');
+    check('units are not saved', table.toJson()['metric'], 'Throughput');
+    check('timeUnit keeps the metric name', runtime.metric.name, 'Runtime');
+    // In other units, a copy: the same cells, written in MB/s.
+    final si = table.inUnits(bytes: ByteUnits.si);
+    check('Comparison.inUnits', [
+      si.suites.single.rows.single.cells.single,
+      si.metric
+          .format(si.suites.single.rows.single.cells.single!)
+          .endsWith('B/s'),
+    ], [
+      table.suites.single.rows.single.cells.single,
+      true,
+    ]);
+    check('Comparison.inUnits time',
+        runtime.inUnits(time: TimeUnit.ms).metric.name, 'Runtime');
+  });
+  check('units write bits', inBits.toString().contains('bit/s'), true);
+  check('timeUnit writes ns', inBits.toString().contains(' ns'), true);
+  final both = RunSettings(units: ByteUnits.iec, timeUnit: TimeUnit.ms);
+  check('settings units', [both.units, both.timeUnit],
+      [ByteUnits.iec, TimeUnit.ms]);
   check('settings.includes',
       RunSettings(filter: RegExp('^g')).includes(null, 'g', 'r'), true);
   check('settings.includes title',

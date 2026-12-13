@@ -33,6 +33,7 @@ file can import both without a prefix or `hide`.
 | `JsonTableRenderer`                           | `JsonRenderer`                                |
 | `ratioText`                                   | `formatRatio`                                 |
 | `environmentSummary()` (`io.dart`)            | `describeEnvironment()`                       |
+| `formatBitRate(x)`                            | `formatByteRate(x, ByteUnits.bits)`           |
 
 Messages say "suite" where they said "group", for example
 `Suite "Encode" has 2 benchmarks in column 1 but 1 in column 0`.
@@ -68,11 +69,15 @@ final table = await compareTable(
 
 ## Changed behavior
 
-| 0.9                                       | 0.10                                                                                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------- |
-| `compareTable` writes Markdown by default | it writes text; pass `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md` |
-| `--update=FILE --save=FILE`               | `--update=FILE`, which saves back to FILE                                             |
-| only `--name=value`                       | also `--name value` and short forms such as `-p 3`; `--name=value` still works        |
+| 0.9                                          | 0.10                                                                                                        |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `compareTable` writes Markdown by default    | it writes text; pass `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`                       |
+| `--update=FILE --save=FILE`                  | `--update=FILE`, which saves back to FILE                                                                   |
+| only `--name=value`                          | also `--name value` and short forms such as `-p 3`; `--name=value` still works                              |
+| throughput in bits per second: `6.82 Gbps`   | bytes per second: `852 MB/s`; `--units=bits` (or `RunSettings(units: ByteUnits.bits)`) writes `6.82 Gbit/s` |
+| times in `us`                                | `µs`                                                                                                        |
+| `8.57K ops/s`, `formatCount(1500)` is `1.5K` | `8.57 kops/s`, `1.5k`                                                                                       |
+| `formatSize(1536)` is `1.5KB`                | `1.5 KiB`                                                                                                   |
 
 ## Saved runs
 
@@ -81,6 +86,12 @@ final table = await compareTable(
   and `microbench diff` accept files saved by 0.9.
 - **Your own tools** that read the JSON must read `suites` and
   `suiteHeader` in files saved by 0.10.
+- **Units are not saved.** Files keep bytes per second and microseconds,
+  so a 0.9 file shows `MB/s` when 0.10 renders it.
+- **Column labels made with `formatSize`** change with it (`1KB` becomes
+  `1 KiB`), and cells match by label: until you measure under the new
+  labels, `--update` measures those columns again and `--baseline` lists
+  their cells as removed and added. Relabel at your next full run.
 - **Removed statistics.** A file saved with `iq-mean`, `hodges-lehmann` or
   `fenced-mean` loads summarized again from its samples by the trimmed
   mean, so its numbers can move slightly. A file saved without samples

@@ -201,7 +201,7 @@ is summarized again from its samples before comparing.
 ## How precise: the confidence margin
 
 A cell measured in two or more processes shows its time with a margin,
-such as `4 Gbps ±0.5%`: a 95% confidence interval of the time per run
+such as `500 MB/s ±0.5%`: a 95% confidence interval of the time per run
 (`Measurement.marginMicros`).
 
 Most of the difference between two runs of a benchmark comes from the

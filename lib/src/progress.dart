@@ -818,7 +818,7 @@ final class ProgressReporter implements Progress {
     return '${_paint(code, '█' * filled)}${_grey('░' * (width - filled))}';
   }
 
-  /// A duration with its number bold and its unit grey: `2.4 us/run`.
+  /// A duration with its number bold and its unit grey: `2.4 µs/run`.
   String _perRun(double micros) {
     final text = formatDuration(micros);
     final space = text.lastIndexOf(' ');

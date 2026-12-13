@@ -877,6 +877,8 @@ Future<void> main(List<String> args) async {
       ['--process-share=2'], // an environment variable since 0.10.0
       ['--samples=0'],
       ['--warmup=x'],
+      ['--units=bytes'],
+      ['--time-unit=min'],
       ['-x'],
       ['stray'],
       ['--merge=pool'], // removed in 0.10.0

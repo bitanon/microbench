@@ -73,15 +73,15 @@ second. Your numbers will differ:
 
 ```text
 Join 1000 words  Rate
-  StringBuffer   49.2K ops/s
-  join           109.24K ops/s [best] (2.22x faster)
-  + operator     3.58K ops/s (13.74x slower)
+  StringBuffer   49.2 kops/s
+  join           109.24 kops/s [best] (2.22x faster)
+  + operator     3.58 kops/s (13.74x slower)
 ```
 
 ## 4. Read the result
 
 - **Rate** is how many times per second each benchmark ran: higher is
-  better. `49.2K ops/s` is about 49,200 runs per second.
+  better. `49.2 kops/s` is about 49,200 runs per second.
 - The **first row is the baseline**. The others say how they compare with
   it: `join` is 2.22 times faster than `StringBuffer`, and `+ operator` is
   13.74 times slower.

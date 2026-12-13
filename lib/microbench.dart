@@ -33,7 +33,9 @@ export 'src/diff.dart' show BenchmarkChange, BenchmarkDiff, ChangeKind;
 export 'src/engine.dart' show consume;
 export 'src/format.dart'
     show
-        formatBitRate,
+        ByteUnits,
+        TimeUnit,
+        formatByteRate,
         formatCount,
         formatDecimal,
         formatDuration,

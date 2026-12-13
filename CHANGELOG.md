@@ -1,9 +1,10 @@
 # _next_
 
-Clearer names, standard command-line options and a leaner API: `runMain`
-is now `microbench`, `group` is `suite`, options have short forms, and
-`compare`, `matrix`, the `pool` command and rarely used options and
-statistics are gone. `guides/migrating-to-0.10.md` maps every change.
+Clearer names, standard units and options, and a leaner API: `runMain` is
+now `microbench`, `group` is `suite`, throughput reads `MB/s`, options have
+short forms, and `compare`, `matrix`, the `pool` command and rarely used
+options and statistics are gone. `guides/migrating-to-0.10.md` maps every
+change.
 
 - 💥 **Breaking Changes**
   - Renamed, with no aliases: `runMain` -> `microbench`, `group` ->
@@ -45,6 +46,16 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     `currentEnvironment` and `detectRuntime` are no longer exported: the
     tables measure, verify and test the samples themselves, and a table's
     `environment` holds the runtime.
+  - Throughput reads in bytes per second with decimal prefixes
+    (`852 MB/s`), as Go's `testing` package and OpenSSL print it, instead
+    of bits per second (`6.82 Gbps`). `--units=bits` writes bits again, as
+    `6.82 Gbit/s`. `formatBitRate(x)` is now
+    `formatByteRate(x, ByteUnits.bits)`.
+  - Times read `µs` instead of `us`, rates `8.57 kops/s` instead of
+    `8.57K ops/s` (`formatCount` writes a lowercase `k`), and `formatSize`
+    writes `1.5 KiB` instead of `1.5KB`. Column labels made with
+    `formatSize` change too, so a saved run's cells under the old labels no
+    longer match them.
   - `compareTable` writes text by default, like declared suites and as the
     `--format` help said. For Markdown, pass
     `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`.
@@ -69,6 +80,13 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     each benchmark, outer suite first; `setupAll` runs once before the
     first benchmark of its suite is measured, and `teardownAll` once after
     the last. None of them is timed.
+  - `--units=si|iec|bits` and `--time-unit=auto|ns|us|ms|s`
+    (`RunSettings.units` and `timeUnit`) write tables in other units:
+    `813 MiB/s`, `6.82 Gbit/s` or every time in nanoseconds.
+    `Metric.inUnits` and `Comparison.inUnits` do the same in code. Saved
+    runs keep bytes per second and microseconds.
+  - `Metric.timePer('B')` shows the time of one unit of the size, such as
+    `1.17 ns/B`.
   - `consume(value)` keeps a value from being optimized away where `run`
     cannot return it, as in `benchmark('forEach', () => list.forEach(consume))`.
 - 🔧 **Improvements**

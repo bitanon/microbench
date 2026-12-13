@@ -200,10 +200,10 @@ void main() {
       );
       expect(diff.render().split('\n'), [
         'Benchmark     Before  After  Change  Verdict',
-        'g / a / x     10 us   12 us  +20%    regression',
-        'g / b / x     10 us   9 us   -10%    improvement',
-        'g / new / x   -       2 us   -       added',
-        'g / gone / x  1 us    -      -       removed',
+        'g / a / x     10 µs   12 µs  +20%    regression',
+        'g / b / x     10 µs   9 µs   -10%    improvement',
+        'g / new / x   -       2 µs   -       added',
+        'g / gone / x  1 µs    -      -       removed',
         '',
         '1 regression, 1 improvement, 1 added, 1 removed',
         '',
@@ -223,7 +223,7 @@ void main() {
       expect(diff.changes, hasLength(3));
       expect(diff.render().split('\n'), [
         'Benchmark  Before  After  Change  Verdict',
-        'g / a / x  10 us   12 us  +20%    regression',
+        'g / a / x  10 µs   12 µs  +20%    regression',
         '',
         '1 regression, 2 not measured again',
         '',

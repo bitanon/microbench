@@ -182,7 +182,7 @@ void main() {
     test('the time per run, runs and samples', () {
       expect(
         Measurement.fromSamples([2, 1, 3]).toString(),
-        '2 us/run (3 runs, 3 samples)',
+        '2 µs/run (3 runs, 3 samples)',
       );
     });
 
@@ -196,7 +196,7 @@ void main() {
         samples: 3,
         marginMicros: 0.5,
       );
-      expect(pooled.toString(), '2 us/run ±25% (3 runs, 3 samples)');
+      expect(pooled.toString(), '2 µs/run ±25% (3 runs, 3 samples)');
     });
   });
 

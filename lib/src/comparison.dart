@@ -186,6 +186,21 @@ final class Comparison {
         'suites': [for (final suite in suites) suite.toJson()],
       };
 
+  /// A copy of this table whose metric writes its cells in [bytes] and
+  /// [time] (see [Metric.inUnits]), for example to render a saved run in
+  /// other units. The two share their suites.
+  Comparison inUnits({ByteUnits? bytes, TimeUnit? time}) => Comparison(
+        columns: columns,
+        title: title,
+        suiteHeader: suiteHeader,
+        rowHeader: rowHeader,
+        metric: metric.inUnits(bytes: bytes, time: time),
+        baseline: baseline,
+        alpha: alpha,
+        environment: environment,
+        suites: List.of(suites),
+      );
+
   /// Ranked cells by suite, filled on first use and kept: every renderer
   /// walks every cell, so rendering a table twice must not rescore it.
   final _ranked = <ComparisonSuite, List<List<ComparisonCell>>>{};
