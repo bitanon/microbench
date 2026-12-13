@@ -21,7 +21,7 @@ run (the default)
   --out-dir=DIR       where compiled files go (default: build/microbench)
 
   These options are passed to every program. Put custom arguments after --:
-  the program receives them after a -- too, which runMain skips.
+  the program receives them after a -- too, which microbench skips.
 $programOptionsUsage
 
 diff
@@ -85,7 +85,7 @@ Future<int> _run(List<String> args, void Function(String line) log) {
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--':
-        // Kept, so the program's runMain knows where its own arguments start.
+        // Kept, so the program's microbench knows where its own arguments start.
         passed.addAll(args.skip(i));
         break arguments;
       case final arg when arg.startsWith('--target='):
@@ -124,8 +124,8 @@ int _diff(List<String> args, void Function(String line) log) {
   }
   if (files case [final before, final after]) {
     final diff = BenchmarkDiff(
-      parseComparisons(File(before).readAsStringSync()),
-      parseComparisons(File(after).readAsStringSync()),
+      Comparison.parseAll(File(before).readAsStringSync()),
+      Comparison.parseAll(File(after).readAsStringSync()),
       threshold: threshold / 100,
     );
     log(diff.render());

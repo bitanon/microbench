@@ -9,24 +9,24 @@
 //   dart run microbench --full --save=build/harness.jsonl benchmark/harness_benchmark.dart
 //   dart run microbench diff build/harness-0.9.2.jsonl build/harness.jsonl
 //
-// Saved cells are matched by title, group and row name: add rows, but never
+// Saved cells are matched by title, suite and row name: add rows, but never
 // rename or remove one.
 
 import 'dart:typed_data';
 
 import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       final bytes64 = _bytes(64);
       final bytes1k = _bytes(1024);
       final hex1k = _encodeHex(bytes1k);
 
       // The time the harness adds around a run.
-      await runComparison(
+      await compareTable(
         title: 'Harness overhead',
         metric: Metric.rate,
         columns: ['Rate'],
-        groups: {
+        suites: {
           'empty run': (_) => [_EmptySync(), _EmptyAsync()],
           'allocate 64 items': (_) => [_NewBytes(), _NewList()],
         },
@@ -38,11 +38,11 @@ Future<void> main(List<String> args) => runMain(args, () async {
       // reaches every method of that name, and the method's loop loses its
       // typed element access (0.9.0 slowed decoders 2-3x this way). Equal
       // rows here mean the harness made no such call.
-      await runComparison(
+      await compareTable(
         title: 'Typed calls',
         rowHeader: 'Called as',
         columns: ['Throughput'],
-        groups: {
+        suites: {
           'xor 64 bytes': (_) => [_XorFunction(bytes64), _XorMethod(bytes64)],
           'Base-16 decode 1 KiB': (_) =>
               [_DecodeFunction(hex1k), _DecodeMethod(hex1k)],
@@ -52,11 +52,11 @@ Future<void> main(List<String> args) => runMain(args, () async {
         },
       );
 
-      // Declared benchmarks: closures, measured when the body ends. A group
-      // each, since --verify wants every row of a group to agree.
-      group('Closures', () {
-        group('empty run', () => benchmark('closure', () => null));
-        group('xor 64 bytes', () => benchmark('closure', () => _xor(bytes64)));
+      // Declared benchmarks: closures, measured when the body ends. A suite
+      // each, since --verify wants every row of a suite to agree.
+      suite('Closures', () {
+        suite('empty run', () => benchmark('closure', () => null));
+        suite('xor 64 bytes', () => benchmark('closure', () => _xor(bytes64)));
       });
     });
 

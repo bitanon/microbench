@@ -7,7 +7,7 @@ import 'measurement.dart';
 import 'stats.dart';
 
 /// The differences between two runs of the same comparisons, matched by
-/// table title, group, row and column. Times are compared, so any metric
+/// table title, suite, row and column. Times are compared, so any metric
 /// works.
 final class BenchmarkDiff {
   /// Compares [before] with [after].
@@ -20,8 +20,8 @@ final class BenchmarkDiff {
   /// one saved by an earlier version, is summarized again from its samples
   /// the way the new result is; without samples, [warnings] says so.
   ///
-  /// A cell the new run kept from the old one, as `runMain --update` does
-  /// for the groups it does not measure again, is in [changes] as
+  /// A cell the new run kept from the old one, as `microbench --update` does
+  /// for the suites it does not measure again, is in [changes] as
   /// unchanged (see [BenchmarkChange.isKept]); [render] leaves it out.
   factory BenchmarkDiff(
     List<Comparison> before,
@@ -185,18 +185,18 @@ String _percent(double? ratio) {
 }
 
 /// Where a cell sits: records compare by value, so this is a map key.
-typedef _Cell = (String title, String group, String row, String column);
+typedef _Cell = (String title, String suite, String row, String column);
 
-/// `title / group / row / column`, without an empty title.
+/// `title / suite / row / column`, without an empty title.
 String _label(_Cell cell) {
-  final (title, group, row, column) = cell;
-  return [if (title.isNotEmpty) title, group, row, column].join(' / ');
+  final (title, suite, row, column) = cell;
+  return [if (title.isNotEmpty) title, suite, row, column].join(' / ');
 }
 
 Map<_Cell, Measurement> _cells(List<Comparison> tables) {
   final cells = <_Cell, Measurement>{};
   for (final t in tables) {
-    for (final g in t.groups) {
+    for (final g in t.suites) {
       for (final r in g.rows) {
         for (var c = 0; c < r.cells.length; c++) {
           final m = r.cells[c];
@@ -242,7 +242,7 @@ final class BenchmarkChange {
     this.pValue,
   });
 
-  /// The cell's path: `title / group / row / column`, without an empty title.
+  /// The cell's path: `title / suite / row / column`, without an empty title.
   final String label;
 
   /// The old result; `null` for [ChangeKind.added].
@@ -259,7 +259,7 @@ final class BenchmarkChange {
   final double? pValue;
 
   /// Whether the new run kept the old result rather than measuring this
-  /// cell again, as `runMain --update` does for the groups it does not
+  /// cell again, as `microbench --update` does for the suites it does not
   /// measure: both results have the same [Measurement.measuredAt].
   bool get isKept => switch ((before?.measuredAt, after?.measuredAt)) {
         (final b?, final a?) => a == b,

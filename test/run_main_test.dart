@@ -1,35 +1,35 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// runMain's options that work on every platform. The native ones
+// microbench's options that work on every platform. The native ones
 // (--processes, --progress, --out, --save, exit codes) are in
 // run_main_io_test.dart.
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/run_main.dart'
     show effectiveArgs, environmentSettings, shareOptions;
 import 'package:test/test.dart';
 
 import 'utils.dart';
 
-/// The settings the body of `runMain(args, ...)` sees inside [outer].
-Future<BenchmarkSettings> settingsFor(List<String> args,
-    [BenchmarkSettings outer = const BenchmarkSettings()]) async {
-  late BenchmarkSettings seen;
+/// The settings the body of `microbench(args, ...)` sees inside [outer].
+Future<RunSettings> settingsFor(List<String> args,
+    [RunSettings outer = const RunSettings()]) async {
+  late RunSettings seen;
   await quiet(() =>
-      outer.apply(() => runMain(args, () => seen = BenchmarkSettings.current)));
+      outer.apply(() => microbench(args, () => seen = RunSettings.current)));
   return seen;
 }
 
 void main() {
-  group('runMain options', () {
+  group('microbench options', () {
     test('--quick, --verify, --filter and --format=md', () async {
       final s = await settingsFor(
           ['--quick', '--verify', '--filter=x', '--format=md']);
-      expect(s.options, same(BenchmarkOptions.quick));
+      expect(s.options, same(MeasureOptions.quick));
       expect(s.verify, isTrue);
       expect(s.filter!.pattern, 'x');
-      expect(s.renderer, isA<MarkdownTableRenderer>());
+      expect(s.renderer, isA<MarkdownRenderer>());
     });
 
     test('--filter ignores case', () async {
@@ -40,16 +40,16 @@ void main() {
 
     test('--full and --format=html', () async {
       final s = await settingsFor(['--full', '--processes=1', '--format=html']);
-      expect(s.options, same(BenchmarkOptions.full));
-      expect(s.renderer, isA<HtmlTableRenderer>());
+      expect(s.options, same(MeasureOptions.full));
+      expect(s.renderer, isA<HtmlRenderer>());
     });
 
     test('--format=json and --format=text', () async {
       var s = await settingsFor(['--format=json']);
       expect(s.options, isNull);
-      expect(s.renderer, isA<JsonTableRenderer>());
+      expect(s.renderer, isA<JsonRenderer>());
       s = await settingsFor(['--format=text']);
-      expect(s.renderer, isA<TextTableRenderer>());
+      expect(s.renderer, isA<TextRenderer>());
     });
 
     test('no arguments: nothing set', () async {
@@ -62,14 +62,14 @@ void main() {
         () async {
       var s = await settingsFor(['--full', '--processes=1', '--statistic=p10']);
       expect(s.options!.statistic, Statistic.p10);
-      expect(s.options!.samples, BenchmarkOptions.full.samples);
+      expect(s.options!.samples, MeasureOptions.full.samples);
 
       s = await settingsFor(['--statistic=mean']);
       expect(s.options!.statistic, Statistic.mean);
-      expect(s.options!.samples, BenchmarkOptions.standard.samples);
+      expect(s.options!.samples, MeasureOptions.standard.samples);
 
       s = await settingsFor(
-          ['--statistic=median'], const BenchmarkSettings(options: single));
+          ['--statistic=median'], const RunSettings(options: single));
       expect(s.options!.statistic, Statistic.median);
       expect(s.options!.samples, single.samples);
     });
@@ -77,7 +77,7 @@ void main() {
     test('a registered format name picks its renderer', () async {
       const csv = CsvRenderer();
       final s = await settingsFor(
-          ['--format=csv'], const BenchmarkSettings(formats: {'csv': csv}));
+          ['--format=csv'], const RunSettings(formats: {'csv': csv}));
       expect(s.renderer, same(csv));
       expect(s.formats, const {'csv': csv});
     });
@@ -85,32 +85,32 @@ void main() {
     test('a registered name replaces a built-in of the same name', () async {
       const csv = CsvRenderer();
       final s = await settingsFor(
-          ['--format=text'], const BenchmarkSettings(formats: {'text': csv}));
+          ['--format=text'], const RunSettings(formats: {'text': csv}));
       expect(s.renderer, same(csv));
     });
   });
 
-  group('runMain and enclosing settings', () {
+  group('microbench and enclosing settings', () {
     final out = StringBuffer();
     final seen = <Comparison>[];
-    final outer = BenchmarkSettings(
+    final outer = RunSettings(
       options: single,
       filter: RegExp('a'),
-      renderer: const MarkdownTableRenderer(),
+      renderer: const MarkdownRenderer(),
       out: out,
       verify: true,
       onComparison: seen.add,
     );
 
     test('without arguments, the body gets the enclosing settings', () async {
-      BenchmarkSettings? inner;
-      await quiet(() => outer.apply(() => runMain([], () async {
-            inner = BenchmarkSettings.current;
+      RunSettings? inner;
+      await quiet(() => outer.apply(() => microbench([], () async {
+            inner = RunSettings.current;
             await closures('x', {'a': () => 1});
           })));
       expect(inner!.options, same(single));
       expect(inner!.filter!.pattern, 'a');
-      expect(inner!.renderer, isA<MarkdownTableRenderer>());
+      expect(inner!.renderer, isA<MarkdownRenderer>());
       expect(inner!.out, same(out));
       expect(inner!.verify, isTrue);
       expect(seen, hasLength(1));
@@ -120,17 +120,17 @@ void main() {
     test('arguments override the enclosing settings', () async {
       final s =
           await settingsFor(['--quick', '--filter=b', '--format=text'], outer);
-      expect(s.options, same(BenchmarkOptions.quick));
+      expect(s.options, same(MeasureOptions.quick));
       expect(s.filter!.pattern, 'b');
-      expect(s.renderer, isA<TextTableRenderer>());
+      expect(s.renderer, isA<TextRenderer>());
     });
   });
 
-  group('runMain --help', () {
+  group('microbench --help', () {
     test('does not run the body', () async {
       var ran = false;
-      await quiet(() => runMain(['--help'], () => ran = true));
-      await quiet(() => runMain(['-h'], () => ran = true));
+      await quiet(() => microbench(['--help'], () => ran = true));
+      await quiet(() => microbench(['-h'], () => ran = true));
       expect(ran, isFalse);
     });
   });
@@ -170,16 +170,16 @@ void main() {
   group('environmentSettings', () {
     test('reads the options of the arguments', () {
       expect(environmentSettings(const ['--quick']).options,
-          same(BenchmarkOptions.quick));
+          same(MeasureOptions.quick));
       final median = environmentSettings(const ['--statistic=median']).options!;
       expect(median.statistic, Statistic.median);
-      expect(median.samples, BenchmarkOptions.standard.samples);
+      expect(median.samples, MeasureOptions.standard.samples);
     });
 
     test('the program\'s own arguments after -- are not options', () {
       expect(
           environmentSettings(const ['--quick', '--', 'x', '--nope']).options,
-          same(BenchmarkOptions.quick));
+          same(MeasureOptions.quick));
     });
 
     test('nothing set in tests: no options', () {
@@ -206,12 +206,11 @@ void main() {
 
   group('shareOptions', () {
     test('one process keeps the options', () {
-      expect(
-          shareOptions(BenchmarkOptions.full, 1), same(BenchmarkOptions.full));
+      expect(shareOptions(MeasureOptions.full, 1), same(MeasureOptions.full));
     });
 
     test('splits the samples, rounds and time cap, keeps the rest', () {
-      const full = BenchmarkOptions.full;
+      const full = MeasureOptions.full;
       final third = shareOptions(full, 3);
       expect(third.samples, 40);
       expect(third.rounds, 3);
@@ -223,10 +222,10 @@ void main() {
 
     test('at least one sample, and 2 rounds when there were 2 or more', () {
       final tinyShare =
-          shareOptions(const BenchmarkOptions(samples: 2, rounds: 4), 5);
+          shareOptions(const MeasureOptions(samples: 2, rounds: 4), 5);
       expect(tinyShare.samples, 1);
       expect(tinyShare.rounds, 2);
-      expect(shareOptions(const BenchmarkOptions(rounds: 1), 5).rounds, 1);
+      expect(shareOptions(const MeasureOptions(rounds: 1), 5).rounds, 1);
     });
   });
 }

@@ -6,7 +6,7 @@ library;
 
 import 'dart:io';
 
-import 'package:microbench/io.dart' hide group;
+import 'package:microbench/io.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
@@ -39,10 +39,10 @@ void main() {
     });
   });
 
-  group('environmentSummary', () {
+  group('describeEnvironment', () {
     test('names the processor count, OS, Dart version and runtime', () {
       expect(
-          environmentSummary(),
+          describeEnvironment(),
           '${Platform.numberOfProcessors} logical processors; '
           '${Platform.operatingSystem} ${Platform.operatingSystemVersion}; '
           'Dart ${Platform.version}, JIT');

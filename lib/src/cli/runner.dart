@@ -85,7 +85,7 @@ final class WriteFile extends RunStep {
 ///
 /// Compiled files go to [outputDir]. Programs compiled for the web get no
 /// command-line arguments, so `js` and `wasm` pass [arguments] as the
-/// `microbench.args` define, which `runMain` reads.
+/// `microbench.args` define, which `microbench` reads.
 ///
 /// Throws:
 /// - [ArgumentError] for an unknown [target].

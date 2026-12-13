@@ -1,22 +1,43 @@
 # _next_
 
-A leaner API: `compare`, `matrix`, the `pool` command and rarely used
-options and statistics are gone.
+Clearer names and a leaner API: `runMain` is now `microbench`, `group`
+is `suite`, and `compare`, `matrix`, the `pool` command and rarely used
+options and statistics are gone. `guides/migrating-to-0.10.md` maps every
+change.
 
 - 💥 **Breaking Changes**
-  - `compare` and `matrix` are removed. Declare rows with `group` and
+  - Renamed, with no aliases: `runMain` -> `microbench`, `group` ->
+    `suite`, `runComparison(groups:)` -> `compareTable(suites:)`,
+    `BenchmarkOptions` -> `MeasureOptions`, `BenchmarkSettings` ->
+    `RunSettings`, `measureRate` -> `report`, `measureDiff` ->
+    `compareWith`, `OutputMismatchError` -> `ResultMismatchError`,
+    `Measurement.rate` -> `runsPerSecond`, `Measurement.speed` ->
+    `throughput`, `parseComparisons` -> `Comparison.parseAll`,
+    `ComparisonGroup` -> `ComparisonSuite`, `Comparison.groups` and
+    `groupHeader` -> `suites` and `suiteHeader`, `TableRenderer` ->
+    `Renderer` (its `group` method -> `suite`), `TextTableRenderer`,
+    `MarkdownTableRenderer`, `HtmlTableRenderer` and `JsonTableRenderer`
+    -> `TextRenderer`, `MarkdownRenderer`, `HtmlRenderer` and
+    `JsonRenderer`, `ratioText` -> `formatRatio`, and
+    `environmentSummary` -> `describeEnvironment`. A file that imports
+    both microbench and `package:test` no longer needs to hide `group`.
+  - Saved runs write `suites` and `suiteHeader` instead of `groups` and
+    `groupHeader`. Runs saved by 0.9 still load, so `--baseline`,
+    `--update` and `microbench diff` accept them; your own tools that read
+    the JSON must read the new keys. Messages say "suite" for "group".
+  - `compare` and `matrix` are removed. Declare rows with `suite` and
     `benchmark` (with `column:` for one column per input), or call
-    `runComparison` when the program needs the table:
+    `compareTable` when the program needs the table:
     `compare('Join', {'join': f})` ->
-    `runComparison(columns: ['Rate'], metric: Metric.rate, groups: {'Join': (_) => [SyncBenchmark.from('join', f)]})`.
+    `compareTable(columns: ['Rate'], metric: Metric.rate, suites: {'Join': (_) => [SyncBenchmark.from('join', f)]})`.
   - The `microbench pool` command is removed: `--processes=N` pools the
     processes of one run. `--merge=pool` is removed too, so `--update`
-    always replaces the groups it measures again.
+    always replaces the suites it measures again.
   - The `iq-mean`, `hodges-lehmann` and `fenced-mean` statistics are
     removed; use `trimmed-mean` (the default), `median`, `p10` or `mean`.
     A run saved with one of them loads summarized again from its samples
     by the trimmed mean.
-  - `--batch` is removed; set `BenchmarkOptions.batchTarget` in code.
+  - `--batch` is removed; set `MeasureOptions.batchTarget` in code.
   - `--progress=line` is removed. `auto` now shows `plain` on a terminal
     without ANSI escapes or with `TERM=dumb`, and `rich` shows one line
     when the terminal is too short for its panel.

@@ -17,89 +17,89 @@ import 'settings.dart';
 
 /// Measures a comparison table and returns it.
 ///
-/// For each entry of [groups], in order, the builder is called once per
+/// For each entry of [suites], in order, the builder is called once per
 /// column with the column index and returns that column's benchmarks, one per
-/// row. Builders run only when their group is measured, so large inputs can
-/// be freed between groups. Every column of a group must return the same
+/// row. Builders run only when their suite is measured, so large inputs can
+/// be freed between suites. Every column of a suite must return the same
 /// number of benchmarks; row names come from the first column. Return a
 /// [SkippedBenchmark] to leave a cell empty.
 ///
 /// The benchmarks of one column are measured together, in alternating
 /// rounds. When [out] is given, the table is written to it with
-/// [renderer] as it is measured: the header first, then each group as soon
+/// [renderer] as it is measured: the header first, then each suite as soon
 /// as it finishes.
 ///
-/// Arguments left `null` come from [BenchmarkSettings.current], which also
+/// Arguments left `null` come from [RunSettings.current], which also
 /// filters rows and receives the finished table. Each measured cell records
 /// when it finished (see [Measurement.measuredAt]).
 ///
-/// Under `runMain --update`, the filter picks groups rather than rows: a
-/// group is measured whole when the filter matches one of its rows or the
-/// saved run lacks one of its cells, and every other group shows its saved
+/// Under `microbench --update`, the filter picks suites rather than rows: a
+/// suite is measured whole when the filter matches one of its rows or the
+/// saved run lacks one of its cells, and every other suite shows its saved
 /// cells without being measured.
 ///
 /// Parameters:
 /// - [columns]: the column headers.
-/// - [groups]: group name to per-column benchmark builder.
+/// - [suites]: suite name to per-column benchmark builder.
 /// - [title]: an optional heading.
-/// - [groupHeader], [rowHeader]: headers of the two label columns.
+/// - [suiteHeader], [rowHeader]: headers of the two label columns.
 /// - [metric]: what the cells rank by.
 /// - [baseline]: row index others are compared with; `null` for no ratios.
 /// - [alpha]: the significance level that sets
 ///   [ComparisonCell.isSimilar]; `null` for no test.
 /// - [options]: timing parameters for every benchmark.
-/// - [verify]: check that the rows of each group and column return equal
+/// - [verify]: check that the rows of each suite and column return equal
 ///   results before measuring them.
 /// - [out]: where to stream the rendered table.
 /// - [renderer]: the output format for [out]; Markdown by default.
 /// - [onMeasure]: called after each cell, for progress reporting.
 ///
 /// Throws:
-/// - [ArgumentError] if the columns of a group differ in row count.
-/// - [OutputMismatchError] if [verify] is set and results differ.
-Future<Comparison> runComparison({
+/// - [ArgumentError] if the columns of a suite differ in row count.
+/// - [ResultMismatchError] if [verify] is set and results differ.
+Future<Comparison> compareTable({
   required List<String> columns,
-  required Map<String, List<Benchmark> Function(int column)> groups,
+  required Map<String, List<Benchmark> Function(int column)> suites,
   String? title,
-  String groupHeader = 'Benchmark',
+  String suiteHeader = 'Benchmark',
   String rowHeader = 'Variant',
   Metric metric = Metric.throughput,
   int? baseline = 0,
   double? alpha = 0.05,
-  BenchmarkOptions? options,
+  MeasureOptions? options,
   bool? verify,
   StringSink? out,
-  TableRenderer? renderer,
-  void Function(String group, Benchmark benchmark, int column, Measurement?)?
+  Renderer? renderer,
+  void Function(String suite, Benchmark benchmark, int column, Measurement?)?
       onMeasure,
 }) async {
-  final settings = BenchmarkSettings.current;
-  final opts = options ?? settings.options ?? BenchmarkOptions.standard;
+  final settings = RunSettings.current;
+  final opts = options ?? settings.options ?? MeasureOptions.standard;
   final check = verify ?? settings.verify;
   final sink = out ?? settings.out;
-  final format = renderer ?? settings.renderer ?? const MarkdownTableRenderer();
+  final format = renderer ?? settings.renderer ?? const MarkdownRenderer();
   final table = Comparison(
     columns: columns,
     title: title,
-    groupHeader: groupHeader,
+    suiteHeader: suiteHeader,
     rowHeader: rowHeader,
     metric: metric,
     baseline: baseline,
     alpha: alpha,
     environment: currentEnvironment(),
   );
-  // Under `runMain --update`, the saved run to bring up to date.
+  // Under `microbench --update`, the saved run to bring up to date.
   final saved = Zone.current[savedRunZoneKey] as SavedRun?;
   final savedOccurrence = saved?.table(title) ?? 0;
-  bool remeasures(String group, List<String> rows) =>
+  bool remeasures(String suite, List<String> rows) =>
       (settings.filter != null &&
-          rows.any((row) => settings.includes(title, group, row))) ||
-      saved!.lacks(title, savedOccurrence, group, rows, columns);
+          rows.any((row) => settings.includes(title, suite, row))) ||
+      saved!.lacks(title, savedOccurrence, suite, rows, columns);
   // Counting: the rows column 0 would measure, times the columns. Every
   // column has the same rows, so only column 0 is built.
   if (Zone.current[cellCountZoneKey] case final void Function(int) count) {
     if (columns.isEmpty) return table;
-    for (final entry in groups.entries) {
+    for (final entry in suites.entries) {
       final names = [for (final b in entry.value(0)) b.name];
       final kept = saved == null
           ? names.where((name) => settings.includes(title, entry.key, name))
@@ -110,13 +110,13 @@ Future<Comparison> runComparison({
     }
     return table;
   }
-  // Under `runMain --processes`, the other processes' cells to pool with.
+  // Under `microbench --processes`, the other processes' cells to pool with.
   final pool = Zone.current[pooledRunsZoneKey] as PooledRuns?;
   final occurrence = pool?.table(title) ?? 0;
   final observer = currentRunObserver();
   sink?.write(format.header(table));
-  for (final entry in groups.entries) {
-    // Under `--update`, a group not measured again keeps its saved cells,
+  for (final entry in suites.entries) {
+    // Under `--update`, a suite not measured again keeps its saved cells,
     // or is left out by a process of another's `--processes`.
     List<Benchmark>? first;
     if (saved != null && columns.isNotEmpty) {
@@ -124,10 +124,10 @@ Future<Comparison> runComparison({
       final rows = [for (final b in first) b.name];
       if (!remeasures(entry.key, rows)) {
         if (saved.keepSaved) {
-          final group = saved.group(
+          final suite = saved.suite(
               title, savedOccurrence, entry.key, rows, columns, opts.statistic);
-          table.groups.add(group);
-          sink?.write(format.group(table, group));
+          table.suites.add(suite);
+          sink?.write(format.suite(table, suite));
         }
         continue;
       }
@@ -150,9 +150,9 @@ Future<Comparison> runComparison({
         ];
       } else if (benchmarks.length != names.length) {
         throw ArgumentError(
-          'Group "${entry.key}" has ${benchmarks.length} benchmarks in column '
+          'Suite "${entry.key}" has ${benchmarks.length} benchmarks in column '
               '$c but ${names.length} in column 0',
-          'groups',
+          'suites',
         );
       }
       final picked = [for (final r in keep) benchmarks[r]];
@@ -177,7 +177,7 @@ Future<Comparison> runComparison({
       }
     }
     if (keep.isEmpty && names.isNotEmpty) continue;
-    final group = ComparisonGroup(
+    final suite = ComparisonSuite(
       entry.key,
       [
         for (var i = 0; i < keep.length; i++)
@@ -187,8 +187,8 @@ Future<Comparison> runComparison({
           ? keep.indexOf(baseline)
           : null,
     );
-    table.groups.add(group);
-    sink?.write(format.group(table, group));
+    table.suites.add(suite);
+    sink?.write(format.suite(table, suite));
   }
   sink?.write(format.footer(table));
   settings.onComparison?.call(table);

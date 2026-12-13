@@ -72,27 +72,26 @@ Future<void> benchmarks() async {
   final threw = await _thrown(() => throwing.measure(opts));
   check('a throwing benchmark tears down', [threw, teardowns], [true, 2]);
 
-  // measureRate and measureDiff print one line per benchmark.
-  check('measureRate logs',
-      await _logged(() => sync.measureRate(options: opts)), 1);
+  // report and compareWith print one line per benchmark.
+  check('report logs', await _logged(() => sync.report(options: opts)), 1);
   check(
-      'measureDiff logs one line per benchmark',
+      'compareWith logs one line per benchmark',
       await _logged(() async {
-        await sync.measureDiff([async], options: opts);
+        await sync.compareWith([async], options: opts);
       }),
       2);
 
-  // A one-group table: a skipped row gets no cell, the others are measured.
+  // A one-suite table: a skipped row gets no cell, the others are measured.
   Future<List<Measurement?>> cells(List<Benchmark> rows) async => [
-        for (final row in (await runComparison(
+        for (final row in (await compareTable(
           columns: ['c'],
-          groups: {'g': (_) => rows},
+          suites: {'g': (_) => rows},
           metric: Metric.rate,
           options: opts,
           verify: true,
           out: StringBuffer(),
         ))
-            .groups
+            .suites
             .single
             .rows)
           row.cells.single,
@@ -116,11 +115,11 @@ Future<void> benchmarks() async {
   // The error names both rows and carries both results, for a log.
   try {
     await cells([sync, const _Computed(2)]);
-    checkThat('OutputMismatchError thrown', false);
-  } on OutputMismatchError catch (e) {
-    check('OutputMismatchError names', [e.baselineName, e.name],
+    checkThat('ResultMismatchError thrown', false);
+  } on ResultMismatchError catch (e) {
+    check('ResultMismatchError names', [e.baselineName, e.name],
         [sync.name, 'computed']);
-    checkThat('OutputMismatchError results differ', e.expected != e.actual,
+    checkThat('ResultMismatchError results differ', e.expected != e.actual,
         [e.expected, e.actual]);
   }
   check('equal results verify', (await cells([sync, _MySync(size)])).length, 2);

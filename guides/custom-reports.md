@@ -1,26 +1,26 @@
 # Custom tables and reports
 
 For a report with several tables, such as a README section comparing your
-package with others, build tables with `runComparison`, and write them with
+package with others, build tables with `compareTable`, and write them with
 the renderer and file of your choice.
 
 ## Build a table
 
-`runComparison` takes column headers, and for each group a function that
+`compareTable` takes column headers, and for each suite a function that
 returns that column's benchmarks, one per row:
 
 ```dart
 import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runMain(args, () async {
+Future<void> main(List<String> args) => microbench(args, () async {
       final sizes = [32, 1024, 1 << 20];
       final inputs = {for (final n in sizes) n: Uint8List(n)};
-      await runComparison(
+      await compareTable(
         title: 'Encoding',
-        groupHeader: 'Codec',
+        suiteHeader: 'Codec',
         rowHeader: 'Library',
         columns: [for (final n in sizes) formatSize(n)],
-        groups: {
+        suites: {
           'Base64': (column) {
             final bytes = inputs[sizes[column]]!;
             return [
@@ -49,7 +49,7 @@ Future<void> main(List<String> args) => runMain(args, () async {
     });
 ```
 
-- A group function runs once per column, just before that column is
+- A suite function runs once per column, just before that column is
   measured, so large inputs can be built there and freed afterwards.
 - It returns the same rows, in the same order, for every column; row names
   come from the first column. A `SkippedBenchmark` keeps a row aligned.
@@ -60,17 +60,17 @@ Future<void> main(List<String> args) => runMain(args, () async {
   from `size`), `Metric.rate`, `Metric.runtime`, or
   `Metric.perSecond('items')`.
 - With `out:`, the table is written as it is measured: the header first,
-  then each group as soon as it finishes.
+  then each suite as soon as it finishes.
 
 ## Read the result
 
-`runComparison` returns a `Comparison`. Its `groups` hold `rows`, whose
+`compareTable` returns a `Comparison`. Its `suites` hold `rows`, whose
 `cells` are the `Measurement`s, `null` where skipped. For a cell's ranking,
 ask the table:
 
 ```dart
-final cell = table.cell(group, row, column);
-cell.isBest;     // best in its group and column
+final cell = table.cell(suite, row, column);
+cell.isBest;     // best in its suite and column
 cell.ratio;      // score / baseline's score: 2.0 is twice as good
 cell.isSimilar;  // the difference from the baseline is not significant
 ```
@@ -79,15 +79,15 @@ cell.isSimilar;  // the difference from the baseline is not significant
 
 ## Choose the output
 
-The built-in renderers are `TextTableRenderer` (the console default),
-`MarkdownTableRenderer`, `HtmlTableRenderer` and `JsonTableRenderer`. Pass
+The built-in renderers are `TextRenderer` (the console default),
+`MarkdownRenderer`, `HtmlRenderer` and `JsonRenderer`. Pass
 one as `renderer:`, or choose it on the command line with `--format` or the
 `--out` file's extension.
 
 Markdown and HTML cells show a bar and marks. `CellStyle` changes them:
 
 ```dart
-const MarkdownTableRenderer(
+const MarkdownRenderer(
   style: CellStyle(barWidth: 0, bestMark: '*'), // no bars, a plain mark
   headingLevel: 2,                              // "## title"
   showWarnings: false,
@@ -95,15 +95,15 @@ const MarkdownTableRenderer(
 );
 ```
 
-HTML tables render inside Markdown files too, and handle long group names
+HTML tables render inside Markdown files too, and handle long suite names
 better on GitHub.
 
 ## Write your own renderer
 
-A `TableRenderer` returns text in three parts, so a long run can be written
-while it is measured: `header`, one `group` per group, and `footer`. A
-report that `runMain` writes ends with its `trailer`, given one line
-describing the machine (`environmentSummary`): nothing by default, and
+A `Renderer` returns text in three parts, so a long run can be written
+while it is measured: `header`, one `suite` per suite, and `footer`. A
+report that `microbench` writes ends with its `trailer`, given one line
+describing the machine (`describeEnvironment`): nothing by default, and
 `> Measured on ...` in Markdown and HTML. The
 [CSV renderer example](../example/custom_renderer_example.dart) is a
 complete one.
@@ -112,8 +112,8 @@ To reach it from the command line, register it under a name:
 
 ```dart
 Future<void> main(List<String> args) =>
-    BenchmarkSettings(formats: {'csv': CsvTableRenderer()})
-        .apply(() => runMain(args, body));
+    RunSettings(formats: {'csv': CsvRenderer()})
+        .apply(() => microbench(args, body));
 ```
 
 Now `--format=csv` picks it, and so does `--out=results.csv`. A registered
@@ -121,30 +121,30 @@ name may replace a built-in one.
 
 ## Settings for a block of code
 
-`BenchmarkSettings(...).apply(body)` sets defaults for every comparison in
+`RunSettings(...).apply(body)` sets defaults for every comparison in
 `body`: timing `options`, a row `filter`, the `renderer`, the `out` sink, and
 `verify`. An argument given to a single call still wins. `onComparison`
 receives each finished table, for example to collect them:
 
 ```dart
 final tables = <Comparison>[];
-await BenchmarkSettings(
-  options: BenchmarkOptions.quick,
+await RunSettings(
+  options: MeasureOptions.quick,
   onComparison: tables.add,
 ).apply(() async {
-  await runComparison(title: 'a', columns: [...], groups: {...});
-  await runComparison(title: 'b', columns: [...], groups: {...});
+  await compareTable(title: 'a', columns: [...], suites: {...});
+  await compareTable(title: 'b', columns: [...], suites: {...});
 });
 ```
 
-`runMain` is built on the same mechanism: it reads the command line and
-applies the result. Inside it, `BenchmarkSettings.current.out` is where the
+`microbench` is built on the same mechanism: it reads the command line and
+applies the result. Inside it, `RunSettings.current.out` is where the
 tables go, so a report can add its own lines:
 
 ```dart
-Future<void> main(List<String> args) => runMain(args, () async {
-      BenchmarkSettings.current.out!.writeln('## Benchmarks\n');
-      await runComparison(...);
+Future<void> main(List<String> args) => microbench(args, () async {
+      RunSettings.current.out!.writeln('## Benchmarks\n');
+      await compareTable(...);
     });
 ```
 
@@ -155,7 +155,7 @@ Future<void> main(List<String> args) => runMain(args, () async {
 - `ReportFile(path)`: a `StringSink` that writes through to a file and
   echoes to the console. Each write reaches the disk at once, so an
   interrupted run keeps what it measured.
-- `environmentSummary()`: one line naming the number of logical
+- `describeEnvironment()`: one line naming the number of logical
   processors, the operating system, and the Dart version and runtime, for
   the report's footer. It leaves out the processor's model, which only a
   command reports, and running one from a benchmark program can slow down

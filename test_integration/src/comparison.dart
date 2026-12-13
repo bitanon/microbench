@@ -4,7 +4,7 @@ import 'package:microbench/microbench.dart';
 
 import 'common.dart';
 
-// The table APIs: runComparison, its renderers, the JSON round trip, and
+// The table APIs: compareTable, its renderers, the JSON round trip, and
 // BenchmarkDiff.
 
 int _sum(List<int> data) {
@@ -15,14 +15,14 @@ int _sum(List<int> data) {
   return sum;
 }
 
-/// A one-group table of [rows] in runs per second, like a quick comparison
+/// A one-suite table of [rows] in runs per second, like a quick comparison
 /// in a user's program; quiet unless [out] is given.
-Future<Comparison> _quick(String group, Map<String, Object? Function()> rows,
-        {StringSink? out, TableRenderer? renderer}) =>
-    runComparison(
+Future<Comparison> _quick(String suite, Map<String, Object? Function()> rows,
+        {StringSink? out, Renderer? renderer}) =>
+    compareTable(
       columns: ['Rate'],
-      groups: {
-        group: (_) => [
+      suites: {
+        suite: (_) => [
               for (final MapEntry(:key, :value) in rows.entries)
                 SyncBenchmark.from(key, value),
             ],
@@ -46,20 +46,20 @@ Future<void> comparisons() async {
     'StringBuffer': () => (StringBuffer()..writeAll(parts)).toString(),
   });
   check('table title', table.title, null);
-  check('table group', table.groups.single.name, 'join');
+  check('table suite', table.suites.single.name, 'join');
   check('table metric', table.metric.name, 'Rate');
-  check('table rows', table.groups.single.rows.map((r) => r.name).toList(),
+  check('table rows', table.suites.single.rows.map((r) => r.name).toList(),
       ['join', 'StringBuffer']);
   check('table measured every cell',
-      table.groups.single.rows.every((r) => r.cells.single != null), true);
+      table.suites.single.rows.every((r) => r.cells.single != null), true);
   check(
-      'table baseline', table.cell(table.groups.single, 0, 0).isBaseline, true);
+      'table baseline', table.cell(table.suites.single, 0, 0).isBaseline, true);
 
   // Throughput is the default metric; it needs a size per run.
   final input = _inputs.last;
-  final sized = await runComparison(
+  final sized = await compareTable(
     columns: ['Throughput'],
-    groups: {
+    suites: {
       'sum': (_) => [
             SyncBenchmark.from('loop', () => _sum(input), size: input.length),
             SyncBenchmark.from(
@@ -71,20 +71,20 @@ Future<void> comparisons() async {
     out: StringBuffer(),
   );
   check('default metric', sized.metric.name, 'Throughput');
-  check('Comparison headers', [sized.groupHeader, sized.rowHeader],
+  check('Comparison headers', [sized.suiteHeader, sized.rowHeader],
       ['Benchmark', 'Variant']);
   show('Comparison.warnings', sized.warnings);
 
-  final explicit = await runComparison(
+  final explicit = await compareTable(
     columns: ['Runtime'],
-    groups: {
+    suites: {
       'explicit': (_) => [SyncBenchmark.from('loop', () => _sum(input))],
     },
     metric: Metric.runtime,
     alpha: null,
     options: opts,
     out: StringBuffer(),
-    renderer: const MarkdownTableRenderer(headingLevel: 0, showWarnings: false),
+    renderer: const MarkdownRenderer(headingLevel: 0, showWarnings: false),
   );
   check('explicit metric', explicit.metric, Metric.runtime);
   check('alpha null', explicit.alpha, null);
@@ -92,9 +92,9 @@ Future<void> comparisons() async {
   // verify compares outputs; this one must throw.
   check(
       'verify throws',
-      await _thrown(() => runComparison(
+      await _thrown(() => compareTable(
             columns: ['Rate'],
-            groups: {
+            suites: {
               'mismatch': (_) => [
                     SyncBenchmark.from('a', () => 1),
                     SyncBenchmark.from('b', () => 2),
@@ -107,10 +107,10 @@ Future<void> comparisons() async {
           )),
       true);
 
-  // runComparison: several groups, several columns, one skipped cell.
-  final groups = await runComparison(
+  // compareTable: several suites, several columns, one skipped cell.
+  final suites = await compareTable(
     columns: ['16B', '1KB'],
-    groups: {
+    suites: {
       'Sum': (c) => [
             SyncBenchmark.from('loop', () => _sum(_inputs[c])),
             SyncBenchmark.from(
@@ -129,33 +129,33 @@ Future<void> comparisons() async {
     options: opts,
     out: StringBuffer(),
   );
-  check('runComparison groups', groups.groups.map((g) => g.name).toList(),
+  check('compareTable suites', suites.suites.map((g) => g.name).toList(),
       ['Sum', 'Only small']);
-  check('runComparison skipped cell', groups.groups[1].rows[1].cells[0], null);
+  check('compareTable skipped cell', suites.suites[1].rows[1].cells[0], null);
   // Which row wins depends on the platform; one of them must.
-  check('runComparison best',
-      [0, 1].any((r) => groups.cell(groups.groups[0], r, 0).isBest), true);
+  check('compareTable best',
+      [0, 1].any((r) => suites.cell(suites.suites[0], r, 0).isBest), true);
 
   // A progress callback sees every cell as it finishes.
   final seen = <String>[];
-  await runComparison(
+  await compareTable(
     columns: ['a'],
-    groups: {
+    suites: {
       'G': (c) => [SyncBenchmark.from('r', () => 1)],
     },
     options: opts,
     out: StringBuffer(),
-    onMeasure: (group, benchmark, column, result) =>
-        seen.add('$group/${benchmark.name}/$column/${result != null}'),
+    onMeasure: (suite, benchmark, column, result) =>
+        seen.add('$suite/${benchmark.name}/$column/${result != null}'),
   );
   check('onMeasure', seen, ['G/r/0/true']);
 
-  // A group whose columns disagree in row count is an error.
+  // A suite whose columns disagree in row count is an error.
   check(
-      'runComparison row count mismatch',
-      await _thrown(() => runComparison(
+      'compareTable row count mismatch',
+      await _thrown(() => compareTable(
             columns: ['a', 'b'],
-            groups: {
+            suites: {
               'G': (c) => [
                     for (var i = 0; i <= c; i++)
                       SyncBenchmark.from('r$i', () => i)
@@ -167,11 +167,11 @@ Future<void> comparisons() async {
       true);
 
   section('Renderers');
-  for (final renderer in <TableRenderer>[
-    const TextTableRenderer(),
-    const MarkdownTableRenderer(),
-    const HtmlTableRenderer(),
-    const JsonTableRenderer(),
+  for (final renderer in <Renderer>[
+    const TextRenderer(),
+    const MarkdownRenderer(),
+    const HtmlRenderer(),
+    const JsonRenderer(),
   ]) {
     final out = StringBuffer();
     await _quick('Repeat one char', {'*': () => 'x' * 100},
@@ -184,22 +184,23 @@ Future<void> comparisons() async {
   // The JSON renderer writes one table per line, which parses back exactly.
   final json = StringBuffer();
   await _quick('saved', {'a': () => 1},
-      out: json, renderer: const JsonTableRenderer());
-  final restored = parseComparisons(json.toString());
+      out: json, renderer: const JsonRenderer());
+  final restored = Comparison.parseAll(json.toString());
   check('JSON round trip', restored.single.toJson(),
       jsonDecode(json.toString().trim()));
-  check('JSON group', restored.single.groups.single.name, 'saved');
+  check('JSON suite', restored.single.suites.single.name, 'saved');
   // Indented JSON and an array of tables parse too.
   final pretty =
       const JsonEncoder.withIndent('  ').convert(restored.single.toJson());
-  check('indented JSON', parseComparisons(pretty).single.groups.single.name,
+  check('indented JSON', Comparison.parseAll(pretty).single.suites.single.name,
       'saved');
-  check('JSON array', parseComparisons('[$pretty]').length, 1);
-  check('bad JSON throws', _throws(() => parseComparisons('not json')), true);
+  check('JSON array', Comparison.parseAll('[$pretty]').length, 1);
+  check(
+      'bad JSON throws', _throws(() => Comparison.parseAll('not json')), true);
 
   section('Regressions');
   // "Before": the saved table. "After": the same table, doing more work.
-  final saved = parseComparisons(json.toString());
+  final saved = Comparison.parseAll(json.toString());
   final after = await _quick('saved', {'a': () => sumTwice()});
   final diff = BenchmarkDiff(saved, [after]);
   check('diff matched the cell', diff.changes.length, 1);
@@ -219,7 +220,7 @@ Future<void> comparisons() async {
   checkThat('BenchmarkChange.before and after',
       change.before != null && change.after != null);
   // Every measured cell records when it finished. A cell with the same time
-  // in both runs was kept, as `--update` keeps the groups it does not
+  // in both runs was kept, as `--update` keeps the suites it does not
   // measure again: unchanged, and only counted by render().
   checkThat('Measurement.measuredAt', change.after!.measuredAt != null);
   check('a cell measured again is not kept', change.isKept, false);

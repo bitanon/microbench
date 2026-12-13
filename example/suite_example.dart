@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// Benchmarks declared like tests, in a plain `main`: groups, nested groups,
+// Benchmarks declared like tests, in a plain `main`: suites, nested suites,
 // untimed setup, throughput from `size`, and one row over several inputs
 // with `column`.
 //
@@ -16,15 +16,15 @@ void main() {
   final text = 'microbench ' * 100; // 1100 ASCII chars
   late List<int> bytes;
 
-  group('UTF-8', () {
-    // Nested groups join their names: "UTF-8 encode".
-    group('encode', () {
+  suite('UTF-8', () {
+    // Nested suites join their names: "UTF-8 encode".
+    suite('encode', () {
       // `size` is the bytes handled per run, so the table shows throughput.
       benchmark('utf8.encode', () => utf8.encode(text), size: text.length);
       benchmark('codeUnits', () => text.codeUnits.toList(), size: text.length);
     });
 
-    group('decode', () {
+    suite('decode', () {
       // `setup` runs once, before timing: the input is not measured.
       benchmark(
         'utf8.decode',
@@ -43,7 +43,7 @@ void main() {
 
   // One row per variant, one column per input: declare a run for each
   // column in a loop. Rows are matched by name.
-  group('Sum a list', () {
+  suite('Sum a list', () {
     for (final n in [16, 1024]) {
       final list = List.generate(n, (i) => i);
       benchmark('for loop', column: '$n items', () {

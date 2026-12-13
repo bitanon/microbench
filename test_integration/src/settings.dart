@@ -4,8 +4,8 @@ import 'package:microbench/microbench.dart';
 
 import 'common.dart';
 
-/// `BenchmarkSettings` supplies the arguments that the table APIs leave out,
-/// filters rows, and receives finished tables. This is what `runMain` builds
+/// `RunSettings` supplies the arguments that the table APIs leave out,
+/// filters rows, and receives finished tables. This is what `microbench` builds
 /// from the command line, but created directly.
 Future<void> settings() async {
   section('Settings');
@@ -13,9 +13,9 @@ Future<void> settings() async {
   final tables = <Comparison>[];
 
   final sync = SyncBenchmark.from('kept', () => 1);
-  const markdown = MarkdownTableRenderer(headingLevel: 0);
+  const markdown = MarkdownRenderer(headingLevel: 0);
 
-  await BenchmarkSettings(
+  await RunSettings(
     options: opts,
     renderer: markdown,
     out: out,
@@ -23,9 +23,9 @@ Future<void> settings() async {
     onComparison: tables.add,
   ).apply(() async {
     // No options, out or renderer given: all come from the settings.
-    final table = await runComparison(
+    final table = await compareTable(
       columns: ['Rate'],
-      groups: {
+      suites: {
         'from settings': (_) => [
               SyncBenchmark.from('kept', () => 1),
               SyncBenchmark.from('kept too', () => 1),
@@ -33,24 +33,24 @@ Future<void> settings() async {
       },
       metric: Metric.rate,
     );
-    check('settings table measured', table.groups.single.rows.length, 2);
+    check('settings table measured', table.suites.single.rows.length, 2);
   });
   check('settings out was written', out.toString().contains('| kept |'), true);
   check('settings onComparison ran', tables.length, 1);
   check('renderer renders a finished table',
       markdown.render(tables.single).contains('kept'), true);
 
-  // A filter drops rows by "title / group / row"; a filtered-out baseline
+  // A filter drops rows by "title / suite / row"; a filtered-out baseline
   // hides the ratios rather than showing the wrong one.
   final filtered = StringBuffer();
-  await BenchmarkSettings(
+  await RunSettings(
     options: opts,
     filter: RegExp('keep'),
     out: filtered,
   ).apply(() async {
-    final table = await runComparison(
+    final table = await compareTable(
       columns: ['size'],
-      groups: {
+      suites: {
         'G': (c) => [
               sync,
               SyncBenchmark.from('drop', () => 2),
@@ -60,27 +60,27 @@ Future<void> settings() async {
       metric: Metric.rate,
     );
     check('filter kept rows',
-        table.groups.single.rows.map((r) => r.name).toList(), ['keep this']);
-    check('filtered table has one row', table.groups.single.rows.length, 1);
+        table.suites.single.rows.map((r) => r.name).toList(), ['keep this']);
+    check('filtered table has one row', table.suites.single.rows.length, 1);
   });
   check('filter output only has the kept row',
       filtered.toString().contains('drop'), false);
   check('settings.includes',
-      BenchmarkSettings(filter: RegExp('^g')).includes(null, 'g', 'r'), true);
+      RunSettings(filter: RegExp('^g')).includes(null, 'g', 'r'), true);
   check('settings.includes title',
-      BenchmarkSettings(filter: RegExp('t / g')).includes('t', 'g', 'r'), true);
+      RunSettings(filter: RegExp('t / g')).includes('t', 'g', 'r'), true);
 
   // apply returns the body's value and nests.
-  final value = await const BenchmarkSettings(options: opts)
+  final value = await const RunSettings(options: opts)
       .apply(() async => await Future<int>.value(7));
   check('apply returns the value', value, 7);
-  final outer = BenchmarkSettings(verify: true);
-  final inner = BenchmarkSettings(filter: RegExp('x'));
+  final outer = RunSettings(verify: true);
+  final inner = RunSettings(filter: RegExp('x'));
   final nested = outer.apply(() {
     return inner.apply(() {
       return [
-        BenchmarkSettings.current.filter?.pattern,
-        BenchmarkSettings.current.verify,
+        RunSettings.current.filter?.pattern,
+        RunSettings.current.verify,
       ];
     });
   });
@@ -88,9 +88,9 @@ Future<void> settings() async {
 
   // current without apply is the default: no options, out or renderer.
   check('default settings', [
-    BenchmarkSettings.current.options,
-    BenchmarkSettings.current.filter,
-    BenchmarkSettings.current.verify,
+    RunSettings.current.options,
+    RunSettings.current.filter,
+    RunSettings.current.verify,
   ], [
     null,
     null,

@@ -10,7 +10,7 @@ import 'dart:convert';
 
 import 'package:microbench/microbench.dart';
 
-const options = BenchmarkOptions.quick;
+const options = MeasureOptions.quick;
 
 class JsonDecode extends SyncBenchmark {
   JsonDecode(this.count) : super('jsonDecode');
@@ -49,16 +49,17 @@ Future<void> main() async {
   print('${formatDuration(m.runtimeMicros)} per run');
   print('fastest ${formatDuration(m.bestMicros)}, '
       'slowest ${formatDuration(m.worstMicros)}');
-  print('${formatCount(m.rate)} runs/s, ${formatBitRate(m.speed)}');
+  print(
+      '${formatCount(m.runsPerSecond)} runs/s, ${formatBitRate(m.throughput)}');
   print('cv ${formatDecimal(m.cv * 100)}% over ${m.samples} samples, '
       '${m.runs} runs\n');
 
   // 2. One line per benchmark.
-  await JsonDecode(1000).measureRate(options: options);
+  await JsonDecode(1000).report(options: options);
 
   // 3. Several against the first, in the terminal.
   final input = JsonDecode(100)..setup();
-  await JsonDecode(100).measureDiff(
+  await JsonDecode(100).compareWith(
     [JsonDecodeStream(input.text)],
     options: options,
     verify: true, // both must decode to the same value

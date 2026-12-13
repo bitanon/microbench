@@ -67,12 +67,12 @@ diff says so in a `Warning:` line: such times are not comparable.
 
 Cells that the new run kept from the old one, as
 [`--update`](running-benchmarks.md#updating-part-of-a-report) keeps the
-groups it does not measure again, are left out of the table and counted
+suites it does not measure again, are left out of the table and counted
 as "not measured again".
 
 ## Keep names stable
 
-Cells are matched by table title, group, row and column. Renaming any of
+Cells are matched by table title, suite, row and column. Renaming any of
 them shows as one removal and one addition. When the meaning of a benchmark
 changes, rename it on purpose and save a fresh baseline.
 
@@ -122,8 +122,8 @@ posts a comment:
 
 ```dart
 final diff = BenchmarkDiff(
-  parseComparisons(File('before.jsonl').readAsStringSync()),
-  parseComparisons(File('after.jsonl').readAsStringSync()),
+  Comparison.parseAll(File('before.jsonl').readAsStringSync()),
+  Comparison.parseAll(File('after.jsonl').readAsStringSync()),
   threshold: 0.05,
 );
 print(diff.render());

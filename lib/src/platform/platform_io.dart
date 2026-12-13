@@ -22,8 +22,8 @@ Map<String, String> describe() => {
       'cpus': '${Platform.numberOfProcessors}',
     };
 
-/// One line describing where the benchmarks ran: [environmentSummary].
-String? describeEnvironment() => environmentSummary();
+/// One line describing where the benchmarks ran: [describeEnvironment].
+String? environmentLine() => describeEnvironment();
 
 /// The `MICROBENCH_ARGS` environment variable.
 String? environmentArgs() => Platform.environment['MICROBENCH_ARGS'];

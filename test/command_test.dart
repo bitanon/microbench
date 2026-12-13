@@ -8,7 +8,7 @@ library;
 
 import 'dart:io';
 
-import 'package:microbench/io.dart' hide group;
+import 'package:microbench/io.dart';
 import 'package:microbench/src/cli/command.dart';
 import 'package:test/test.dart';
 
@@ -34,9 +34,9 @@ void expectStarter(({int code, String output}) result, String message) {
 
 /// One saved table of `g / r` at [micros] per run, as a line of JSON.
 Future<String> savedTable(double micros) async {
-  final t = await runComparison(
-      columns: ['x'], groups: oneRow(micros), out: StringBuffer());
-  return const JsonTableRenderer().render(t);
+  final t = await compareTable(
+      columns: ['x'], suites: oneRow(micros), out: StringBuffer());
+  return const JsonRenderer().render(t);
 }
 
 void main() {

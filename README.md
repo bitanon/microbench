@@ -60,7 +60,7 @@ returns the string it builds so the harness can consume the result.
 import 'package:microbench/microbench.dart';
 
 void main() {
-  group('Repeat one char, 1000 times', () {
+  suite('Repeat one char, 1000 times', () {
     benchmark('+ operator', () {
       var s = '';
       for (var i = 0; i < 1000; i++) {
@@ -103,24 +103,23 @@ Repeat one char, 1000 times  Rate
 `benchmark` also takes `size` (units processed per run, to show
 throughput), `column` (to compare the same rows over several inputs), and
 `setup` and `teardown` callbacks that run outside the timed part. Nested
-groups join their names.
+suites join their names.
 
 For a walkthrough of setup, timing, and the output, see
 [Your first benchmark](guides/getting-started.md).
 
 ## 🧭 Choosing a benchmark API
 
-| Use case                                                         | API                                 | Runnable example                                           |
-| ---------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------- |
-| Declare named benchmarks with shared inputs or untimed setup     | `group` and `benchmark`             | [Benchmark suite](example/suite_example.dart)              |
-| Compare rows over several inputs                                 | `benchmark(..., column:)`           | [Benchmark suite](example/suite_example.dart)              |
-| Reuse a benchmark with its own setup and teardown                | `SyncBenchmark` or `AsyncBenchmark` | [Benchmark classes](example/class_example.dart)            |
-| Build a table with several groups or skipped cells               | `runComparison`                     | [Comparison tables](example/table_example.dart)            |
+| Use case                                                     | API                                 | Runnable example                                |
+| ------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------- |
+| Declare named benchmarks with shared inputs or untimed setup | `suite` and `benchmark`             | [Benchmark suite](example/suite_example.dart)   |
+| Compare rows over several inputs                             | `benchmark(..., column:)`           | [Benchmark suite](example/suite_example.dart)   |
+| Reuse a benchmark with its own setup and teardown            | `SyncBenchmark` or `AsyncBenchmark` | [Benchmark classes](example/class_example.dart) |
+| Build a table with several suites or skipped cells           | `compareTable`                      | [Comparison tables](example/table_example.dart) |
 
 One import, `package:microbench/microbench.dart`, has all of it and runs on
 every platform. `package:microbench/io.dart` adds report-file helpers for
-native runtimes. In a file that also imports `package:test`, hide one of the
-two `group` functions.
+native runtimes.
 
 Use `Metric.runtime` for time per operation or `Metric.rate` for operations
 per second. For throughput, supply the number of bytes processed per run.
@@ -130,7 +129,7 @@ For another unit, pair the amount of work with a metric such as
 ## 🖥️ Command-line options
 
 Pass options directly to the runner. For example, this verifies the variants
-in matching groups and writes a Markdown report from one benchmark file.
+in matching suites and writes a Markdown report from one benchmark file.
 
 ```sh
 dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchmark.dart
@@ -141,22 +140,22 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--quick` / `--full` | short trial runs / long runs for close calls                       |
 | `--statistic=NAME`   | `trimmed-mean` (default) or another summary, see the guide         |
 | `--processes=N`      | pool N processes (default 3 with `--full`, else 1)                 |
-| `--filter=REGEX`     | only rows whose `title / group / row` matches, ignoring case       |
+| `--filter=REGEX`     | only rows whose `title / suite / row` matches, ignoring case       |
 | `--format=FORMAT`    | `text`, `md`, `html`, `json`, or a name you registered             |
 | `--out=FILE`         | also write the tables to FILE; the extension picks the format      |
-| `--verify`           | fail if the rows of a group return different results               |
+| `--verify`           | fail if the rows of a suite return different results               |
 | `--progress=MODE`    | progress on standard error: `auto`, `rich`, `plain`, `off`         |
 | `--save=FILE`        | save every result as JSON lines                                    |
 | `--baseline=FILE`    | compare with saved results; exit code 1 on a regression            |
 | `--threshold=PCT`    | smallest change `--baseline` reports (default 5)                   |
-| `--update=FILE`      | measure again only some groups of a saved run; report them all     |
+| `--update=FILE`      | measure again only some suites of a saved run; report them all     |
 | `--force`            | let `--update` use a file saved in another environment             |
 | `--target=LIST`      | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)            |
 
 A plain `main()` receives options from the runner, whether it declares
-benchmarks or calls `runComparison` directly. When invoking
+benchmarks or calls `compareTable` directly. When invoking
 a file directly with `dart run <file>`, wrap the body in
-`runMain(args, body)` to read its command-line arguments. The runner also
+`microbench(args, body)` to read its command-line arguments. The runner also
 accepts custom program arguments after `--`. `dart run microbench help`
 lists everything.
 
@@ -167,7 +166,7 @@ left. Logs and CI get a plain line per finished cell instead (`--progress=`).
 
 ## 🎯 Trusting the numbers
 
-The variants of a group are measured together:
+The variants of a suite are measured together:
 
 - **Warmup in turns.** Each variant warms up until it stops getting faster.
 - **Alternating rounds.** Batches of about 50 ms are timed over rounds that
@@ -241,17 +240,17 @@ require a native runtime.
 Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table,
 ending with the processor count, operating system and Dart version it ran on.
 For a report with your own headings, use `ReportFile` and
-`environmentSummary()`. [Report example](example/report_example.dart) ·
+`describeEnvironment()`. [Report example](example/report_example.dart) ·
 [Custom tables and reports](guides/custom-reports.md)
 
-To refresh part of a saved report, measure only the groups that changed:
+To refresh part of a saved report, measure only the suites that changed:
 
 ```sh
 dart run microbench --full --filter=join --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-`--update` measures again only the groups `--filter` matches and those the
-saved file lacks, keeps the saved cells of every other group, and writes
+`--update` measures again only the suites `--filter` matches and those the
+saved file lacks, keeps the saved cells of every other suite, and writes
 the whole report, including your program's own headings.
 [Updating part of a report](guides/running-benchmarks.md#updating-part-of-a-report)
 
@@ -260,15 +259,15 @@ the whole report, including your program's own headings.
 The [quickstart example](example/example.dart) runs as written. Explore the
 other examples by task.
 
-| Example                                                              | Shows                                                                                     |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`group()` in a plain `main`: nested groups, setup, throughput, columns      |
-| [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `measureDiff`     |
-| [table_example.dart](example/table_example.dart)                     | `runComparison` with groups and columns, skipped cells, a custom `Metric`, every renderer |
-| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `TableRenderer` of your own (CSV)                                                       |
-| [settings_example.dart](example/settings_example.dart)               | `BenchmarkSettings` to configure a block from code and collect its tables                 |
-| [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                   |
-| [report_example.dart](example/report_example.dart)                   | `ReportFile` and `environmentSummary` (VM only)                                           |
+| Example                                                              | Shows                                                                                    |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`suite()` in a plain `main`: nested suites, setup, throughput, columns     |
+| [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `compareWith`    |
+| [table_example.dart](example/table_example.dart)                     | `compareTable` with suites and columns, skipped cells, a custom `Metric`, every renderer |
+| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `Renderer` of your own (CSV)                                                           |
+| [settings_example.dart](example/settings_example.dart)               | `RunSettings` to configure a block from code and collect its tables                      |
+| [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                  |
+| [report_example.dart](example/report_example.dart)                   | `ReportFile` and `describeEnvironment` (VM only)                                         |
 
 ## 📚 Guides
 

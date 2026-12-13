@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// `runComparison`: full control over a table with several groups and
+// `compareTable`: full control over a table with several suites and
 // columns, skipped cells, a custom metric, and every built-in renderer.
 //
 //   dart run example/table_example.dart
@@ -15,21 +15,21 @@ const sizes = [64, 4096, 262144];
 /// Nanoseconds per byte: lower is better, so the score is the speed.
 final nsPerByte = Metric(
   name: 'ns/byte',
-  score: (m) => m.speed,
+  score: (m) => m.throughput,
   format: (m) => '${formatDecimal(m.runtimeMicros * 1000 / m.size, 3)} ns/B',
 );
 
 Future<void> main() async {
   final data = [for (final n in sizes) List.generate(n, (i) => i & 0xff)];
 
-  final table = await runComparison(
+  final table = await compareTable(
     title: 'Copying bytes',
     columns: [for (final n in sizes) formatSize(n)],
-    groupHeader: 'Task',
+    suiteHeader: 'Task',
     rowHeader: 'Method',
     metric: Metric.throughput,
-    options: BenchmarkOptions.quick,
-    groups: {
+    options: MeasureOptions.quick,
+    suites: {
       // Called once per column: return that column's benchmarks. The first
       // is the baseline the others are compared with.
       'Copy a list': (c) => [
@@ -56,11 +56,11 @@ Future<void> main() async {
   );
 
   // Render the same results any number of ways.
-  print(const TextTableRenderer().render(table));
-  print(const MarkdownTableRenderer(
+  print(const TextRenderer().render(table));
+  print(const MarkdownRenderer(
     style: CellStyle(barWidth: 8), // shorter bars
   ).render(table));
-  print(const HtmlTableRenderer(
+  print(const HtmlRenderer(
     style: CellStyle.html,
     headingLevel: 2,
   ).render(table).split('\n').take(6).join('\n'));
@@ -70,10 +70,10 @@ Future<void> main() async {
   final perByte = Comparison(
     title: table.title,
     columns: table.columns,
-    groups: table.groups,
+    suites: table.suites,
     metric: nsPerByte,
   );
-  print(const TextTableRenderer().render(perByte));
+  print(const TextRenderer().render(perByte));
 
   // JSON, to store or to compare later.
   print(jsonEncode(table.toJson()).substring(0, 80));

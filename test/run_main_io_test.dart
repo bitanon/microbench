@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// runMain's native features: other processes (--processes), the progress
+// microbench's native features: other processes (--processes), the progress
 // display, report files (--out, --save, --baseline), exit codes and
 // MICROBENCH_ARGS in real programs. The web-safe options are in
 // run_main_test.dart.
@@ -13,7 +13,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:microbench/io.dart' hide group;
+import 'package:microbench/io.dart';
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/engine.dart' show measureAll;
 import 'package:microbench/src/environment.dart' show currentEnvironment;
@@ -33,9 +33,9 @@ Future<String> failingProcess(
         List<String> args, void Function(String json)? onProgress) async =>
     throw StateError('boom');
 
-/// The line that ends a Markdown or HTML report of `runMain` on this
+/// The line that ends a Markdown or HTML report of `microbench` on this
 /// machine.
-final measuredOn = '> Measured on ${environmentSummary()}\n';
+final measuredOn = '> Measured on ${describeEnvironment()}\n';
 
 /// Runs [script] with `dart run` and [environment].
 Future<ProcessResult> dartRun(String script, Map<String, String> environment) =>
@@ -49,12 +49,12 @@ void main() {
     final dir = buildDirPerTest('plain_');
     const args = '["--quick", "--format=md", "--filter=kept"]';
 
-    test('reaches benchmark and group', () async {
+    test('reaches benchmark and suite', () async {
       final script = writeIn(dir(), 'plain.dart', '''
 import 'package:microbench/microbench.dart';
 
 void main() {
-  group('g', () {
+  suite('g', () {
     benchmark('kept', () => 1);
     benchmark('dropped', () => 2);
   });
@@ -67,18 +67,18 @@ void main() {
       expect(result.stdout, isNot(contains('dropped')));
     }, timeout: const Timeout(Duration(minutes: 2)));
 
-    test('reaches runComparison and the settings', () async {
+    test('reaches compareTable and the settings', () async {
       final script = writeIn(dir(), 'plain.dart', '''
 import 'dart:io';
 
 import 'package:microbench/microbench.dart';
 
 Future<void> main() async {
-  print('quick: \${BenchmarkSettings.current.options == BenchmarkOptions.quick}');
-  await runComparison(
+  print('quick: \${RunSettings.current.options == MeasureOptions.quick}');
+  await compareTable(
     columns: ['Rate'],
     metric: Metric.rate,
-    groups: {
+    suites: {
       'cmp': (_) => [
             SyncBenchmark.from('kept', () => 'kept'),
             SyncBenchmark.from('dropped', () => 'dropped'),
@@ -110,7 +110,7 @@ void main() => benchmark('plain', () => 1);
       });
       expect(result.exitCode, 0, reason: '${result.stderr}');
       // A third of the samples in each process.
-      expect(savedCell(save).samples, BenchmarkOptions.quick.samples);
+      expect(savedCell(save).samples, MeasureOptions.quick.samples);
     }, timeout: const Timeout(Duration(minutes: 3)));
   });
 
@@ -139,7 +139,7 @@ Future<void> main(List<String> args) async {
       return;
     }
   }
-  await runMain(args, () {
+  await microbench(args, () {
     benchmark('kept', () => 1);
     benchmark('dropped', () => 2);
   });
@@ -174,7 +174,7 @@ Future<void> main(List<String> args) async {
       expect(result.stderr, contains('microbench: 1 cells x 2 processes in'));
       final m = savedCell(save);
       // Two processes of half the samples each.
-      expect(m.samples, BenchmarkOptions.quick.samples);
+      expect(m.samples, MeasureOptions.quick.samples);
       expect(m.marginMicros, greaterThan(0));
       expect(File(out).readAsStringSync(), contains('| kept |'));
     }, timeout: const Timeout(Duration(minutes: 3)));
@@ -204,7 +204,7 @@ Future<void> main(List<String> args) async {
       }
 
       await quiet(() => runZoned(
-            () => runMain([
+            () => microbench([
               '--quick',
               '--processes=3',
               '--save=$save',
@@ -213,10 +213,10 @@ Future<void> main(List<String> args) async {
               '--',
               'own',
             ], () async {
-              await runComparison(
+              await compareTable(
                 title: 'T',
                 columns: ['x'],
-                groups: {
+                suites: {
                   'g': (_) => [fixedRow]
                 },
                 out: StringBuffer(),
@@ -245,7 +245,7 @@ Future<void> main(List<String> args) async {
     test('a failing process stops before measuring, exit code 1', () async {
       var runs = 0;
       await quiet(() => runZoned(
-            () => runMain(['--processes=2'], () => runs++),
+            () => microbench(['--processes=2'], () => runs++),
             zoneValues: {runAgainZoneKey: failingProcess},
           ));
       // Only to count its cells, before the other process.
@@ -254,17 +254,17 @@ Future<void> main(List<String> args) async {
     });
 
     test('--process-share measures a share of the samples', () async {
-      BenchmarkOptions? seen;
-      await quiet(() => runMain(
+      MeasureOptions? seen;
+      await quiet(() => microbench(
           ['--quick', '--process-share=2', '--progress=off'],
-          () => seen = BenchmarkSettings.current.options));
+          () => seen = RunSettings.current.options));
       expect(seen!.samples, 6);
       // Without a preset, a share of the standard options.
-      await quiet(() => runMain(['--process-share=4', '--progress=off'],
-          () => seen = BenchmarkSettings.current.options));
+      await quiet(() => microbench(['--process-share=4', '--progress=off'],
+          () => seen = RunSettings.current.options));
       expect(seen!.samples, 10);
-      await quiet(() => runMain(
-          ['--progress=off'], () => seen = BenchmarkSettings.current.options));
+      await quiet(() => microbench(
+          ['--progress=off'], () => seen = RunSettings.current.options));
       expect(seen, isNull);
     });
   });
@@ -304,11 +304,11 @@ Future<void> main(List<String> args) async {
     }
 
     /// Measures `g / x / r`, then writes a note to the output.
-    Future<void> body() => runComparison(columns: [
+    Future<void> body() => compareTable(columns: [
           'x'
-        ], groups: {
+        ], suites: {
           'g': (_) => [ClosureBenchmark('r', () => 1)],
-        }).then((_) => BenchmarkSettings.current.out!
+        }).then((_) => RunSettings.current.out!
           ..writeln('note')
           ..writeAll([1, 2], ',')
           ..writeCharCode(0x21));
@@ -317,8 +317,8 @@ Future<void> main(List<String> args) async {
       final progress = StringBuffer();
       final out = StringBuffer();
       await quiet(() => runZoned(
-            () => BenchmarkSettings(out: out).apply(() =>
-                runMain(['--quick', '--processes=2', '--format=md'], body)),
+            () => RunSettings(out: out).apply(() =>
+                microbench(['--quick', '--processes=2', '--format=md'], body)),
             zoneValues: {
               progressZoneKey: platform(progress),
               runAgainZoneKey: child,
@@ -342,10 +342,8 @@ Future<void> main(List<String> args) async {
       Future<void> run(List<String> args, StringBuffer progress,
               {StringSink? out}) =>
           runZoned(
-            () => (out == null
-                    ? BenchmarkSettings.current
-                    : BenchmarkSettings(out: out))
-                .apply(() => runMain(
+            () => (out == null ? RunSettings.current : RunSettings(out: out))
+                .apply(() => microbench(
                     ['--quick', '--processes=2', '--format=md', ...args],
                     body)),
             zoneValues: {
@@ -392,9 +390,9 @@ Future<void> main(List<String> args) async {
         () async {
       final progress = StringBuffer();
       await quiet(() => runZoned(
-            () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+            () => RunSettings(out: StringBuffer()).apply(() => microbench(
                   ['--progress=rich'],
-                  () => runComparison(columns: ['x'], groups: oneRow(1)),
+                  () => compareTable(columns: ['x'], suites: oneRow(1)),
                 )),
             zoneValues: {progressZoneKey: platform(progress, lines: 1)},
           ));
@@ -406,7 +404,7 @@ Future<void> main(List<String> args) async {
     });
 
     group('counting cells first', () {
-      /// The one-line progress of `runMain` with [args] and [body], on a
+      /// The one-line progress of `microbench` with [args] and [body], on a
       /// terminal too short for the panel, whose prints go to [onPrint].
       Future<String> lineProgress(
         List<String> args,
@@ -415,8 +413,8 @@ Future<void> main(List<String> args) async {
       ]) async {
         final progress = StringBuffer();
         await quiet(() => runZoned(
-              () => BenchmarkSettings(out: StringBuffer())
-                  .apply(() => runMain(['--progress=rich', ...args], body)),
+              () => RunSettings(out: StringBuffer())
+                  .apply(() => microbench(['--progress=rich', ...args], body)),
               zoneValues: {progressZoneKey: platform(progress, lines: 1)},
               zoneSpecification: ZoneSpecification(
                   print: (_, __, ___, line) => onPrint?.call(line)),
@@ -429,10 +427,10 @@ Future<void> main(List<String> args) async {
         final printed = <String>[];
         final text = await lineProgress(['--filter=keep'], () async {
           print('heading');
-          await runComparison(columns: [
+          await compareTable(columns: [
             'x',
             'y'
-          ], groups: {
+          ], suites: {
             'g': (_) => [
                   FixedBenchmark('keep', fixed(1)),
                   FixedBenchmark('drop', fixed(1)),
@@ -448,20 +446,20 @@ Future<void> main(List<String> args) async {
           () async {
         final text = await lineProgress([], () async {
           await measureAll([ClosureBenchmark('m', () => 1)], options: single);
-          await runComparison(columns: ['x'], groups: oneRow(1));
+          await compareTable(columns: ['x'], suites: oneRow(1));
         });
         // Known only once the process ends.
         expect(text, startsWith('cell 1  '));
         expect(text, contains('\rcell 1 g / x'));
       });
 
-      test('with --update, counts only the groups measured again', () async {
+      test('with --update, counts only the suites measured again', () async {
         final file = pathIn(temp(), 'counted.jsonl');
-        Future<void> body() => runComparison(
+        Future<void> body() => compareTable(
             title: 'T',
             columns: ['x', 'y'],
-            groups: {...oneRow(1), 'h': oneRow(1)['g']!});
-        await quiet(() => runMain(['--save=$file'], body));
+            suites: {...oneRow(1), 'h': oneRow(1)['g']!});
+        await quiet(() => microbench(['--save=$file'], body));
         final text =
             await lineProgress(['--update=$file', '--filter=^T / h'], body);
         expect(text, startsWith('cell 1/2 '));
@@ -473,7 +471,7 @@ Future<void> main(List<String> args) async {
         var calls = 0;
         final text = await lineProgress([], () async {
           if (calls++ == 0) throw StateError('only while counting');
-          await runComparison(columns: ['x'], groups: oneRow(1));
+          await compareTable(columns: ['x'], suites: oneRow(1));
         });
         expect(calls, 2);
         expect(text, contains('\rcell 1 g / x'));
@@ -488,9 +486,9 @@ Future<void> main(List<String> args) async {
           () async {
         final progress = StringBuffer();
         await quiet(() => runZoned(
-              () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+              () => RunSettings(out: StringBuffer()).apply(() => microbench(
                     ['--progress=$flag', '--statistic=median'],
-                    () => runComparison(columns: ['x'], groups: oneRow(1)),
+                    () => compareTable(columns: ['x'], suites: oneRow(1)),
                   )),
               zoneValues: {
                 progressZoneKey: platform(progress, terminal: false)
@@ -504,9 +502,9 @@ Future<void> main(List<String> args) async {
     test('a child process sends its state to its parent', () async {
       final progress = StringBuffer();
       await quiet(() => runZoned(
-            () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
+            () => RunSettings(out: StringBuffer()).apply(() => microbench(
                   ['--processes=1', '--format=json'],
-                  () => runComparison(columns: ['x'], groups: oneRow(1)),
+                  () => compareTable(columns: ['x'], suites: oneRow(1)),
                 )),
             zoneValues: {progressZoneKey: platform(progress, child: true)},
           ));
@@ -518,7 +516,7 @@ Future<void> main(List<String> args) async {
     test('a failing process clears the display', () async {
       final progress = StringBuffer();
       await quiet(() => runZoned(
-            () => runMain(['--processes=2'], () {}),
+            () => microbench(['--processes=2'], () {}),
             zoneValues: {
               progressZoneKey: platform(progress),
               runAgainZoneKey: failingProcess,
@@ -540,10 +538,8 @@ Future<void> main(List<String> args) async {
     ]) {
       test('--out=report.$ext writes that format', () async {
         final out = pathIn(temp(), 'report.$ext');
-        await quiet(() => runMain(
-            ['--out=$out'],
-            () =>
-                runComparison(title: 'T', columns: ['x'], groups: oneRow(1))));
+        await quiet(() => microbench(['--out=$out'],
+            () => compareTable(title: 'T', columns: ['x'], suites: oneRow(1))));
         final text = File(out).readAsStringSync();
         expect(
             text, ext.startsWith('htm') ? contains(start) : startsWith(start));
@@ -553,11 +549,11 @@ Future<void> main(List<String> args) async {
 
     test('the machine follows the last table only, once', () async {
       final out = StringBuffer();
-      await quiet(() => BenchmarkSettings(out: out).apply(() => runMain(
+      await quiet(() => RunSettings(out: out).apply(() => microbench(
             ['--format=md'],
             () async {
-              await runComparison(columns: ['x'], groups: oneRow(1));
-              await runComparison(columns: ['x'], groups: oneRow(2));
+              await compareTable(columns: ['x'], suites: oneRow(1));
+              await compareTable(columns: ['x'], suites: oneRow(2));
             },
           )));
       expect(out.toString(), endsWith('|\n\n$measuredOn'));
@@ -567,55 +563,55 @@ Future<void> main(List<String> args) async {
     test('nothing names the machine without a chosen format, or a table',
         () async {
       final out = StringBuffer();
-      await quiet(() => BenchmarkSettings(out: out).apply(() => runMain(
+      await quiet(() => RunSettings(out: out).apply(() => microbench(
             [],
-            () => runComparison(columns: ['x'], groups: oneRow(1)),
+            () => compareTable(columns: ['x'], suites: oneRow(1)),
           )));
       expect(out.toString(), contains('| g | r |'));
       expect(out.toString(), isNot(contains('Measured on')));
       out.clear();
-      await quiet(() => BenchmarkSettings(out: out).apply(() => runMain(
+      await quiet(() => RunSettings(out: out).apply(() => microbench(
             ['--format=md'],
-            () => BenchmarkSettings.current.out!.write('no benchmarks\n'),
+            () => RunSettings.current.out!.write('no benchmarks\n'),
           )));
       expect(out.toString(), 'no benchmarks\n');
     });
 
-    test('--out and --format reach a renderer of BenchmarkSettings.formats',
+    test('--out and --format reach a renderer of RunSettings.formats',
         () async {
       const csv = CsvRenderer();
       final file = pathIn(temp(), 'custom/report.csv');
-      await quiet(() =>
-          const BenchmarkSettings(formats: {'csv': csv}).apply(() => runMain(
+      await quiet(
+          () => const RunSettings(formats: {'csv': csv}).apply(() => microbench(
                 ['--out=$file'],
-                () => runComparison(columns: ['x'], groups: oneRow(1)),
+                () => compareTable(columns: ['x'], suites: oneRow(1)),
               )));
-      expect(File(file).readAsStringSync(), startsWith('group,row,column\n'));
+      expect(File(file).readAsStringSync(), startsWith('suite,row,column\n'));
       final out = StringBuffer();
-      await quiet(() => BenchmarkSettings(formats: {'csv': csv}, out: out)
-          .apply(() => runMain(
+      await quiet(() =>
+          RunSettings(formats: {'csv': csv}, out: out).apply(() => microbench(
                 ['--format=csv'],
-                () => runComparison(columns: ['x'], groups: oneRow(1)),
+                () => compareTable(columns: ['x'], suites: oneRow(1)),
               )));
-      expect(out.toString(), startsWith('group,row,column\n'));
+      expect(out.toString(), startsWith('suite,row,column\n'));
     });
 
     test('--save, then --baseline: exit 0 unchanged, 1 on a regression',
         () async {
       final saved = pathIn(temp(), 'results/base.jsonl');
-      await quiet(() => runMain(['--save=$saved'],
-          () => runComparison(columns: ['x'], groups: oneRow(10))));
-      expect(parseComparisons(File(saved).readAsStringSync()), hasLength(1));
+      await quiet(() => microbench(['--save=$saved'],
+          () => compareTable(columns: ['x'], suites: oneRow(10))));
+      expect(Comparison.parseAll(File(saved).readAsStringSync()), hasLength(1));
 
       final out = pathIn(temp(), 'same.txt');
-      await quiet(() => runMain(['--baseline=$saved', '--out=$out'],
-          () => runComparison(columns: ['x'], groups: oneRow(10))));
+      await quiet(() => microbench(['--baseline=$saved', '--out=$out'],
+          () => compareTable(columns: ['x'], suites: oneRow(10))));
       expect(exitCode, 0);
       expect(File(out).readAsStringSync(), contains('Compared with $saved:'));
 
-      await quiet(() => runMain(
+      await quiet(() => microbench(
           ['--baseline=$saved', '--threshold=10', '--out=$out'],
-          () => runComparison(columns: ['x'], groups: oneRow(20))));
+          () => compareTable(columns: ['x'], suites: oneRow(20))));
       expect(exitCode, 1);
       expect(File(out).readAsStringSync(), contains('regression'));
     });
@@ -623,10 +619,10 @@ Future<void> main(List<String> args) async {
     test('--save and --baseline of one file compare with what it held',
         () async {
       final file = pathIn(temp(), 'same.jsonl');
-      await quiet(() => runMain(['--save=$file'],
-          () => runComparison(columns: ['x'], groups: oneRow(10))));
-      await quiet(() => runMain(['--save=$file', '--baseline=$file'],
-          () => runComparison(columns: ['x'], groups: oneRow(20))));
+      await quiet(() => microbench(['--save=$file'],
+          () => compareTable(columns: ['x'], suites: oneRow(10))));
+      await quiet(() => microbench(['--save=$file', '--baseline=$file'],
+          () => compareTable(columns: ['x'], suites: oneRow(20))));
       expect(exitCode, 1);
       expect(savedCell(file).runtimeMicros, 20);
     });
@@ -636,13 +632,13 @@ Future<void> main(List<String> args) async {
     late String file;
     var micros = 10.0;
 
-    /// A header line, then table T: groups g and h of one row r, each
+    /// A header line, then table T: suites g and h of one row r, each
     /// measuring [micros] per run.
     Future<void> body() async {
-      BenchmarkSettings.current.out!.write('# Header\n\n');
-      await runComparison(title: 'T', columns: [
+      RunSettings.current.out!.write('# Header\n\n');
+      await compareTable(title: 'T', columns: [
         'x'
-      ], groups: {
+      ], suites: {
         for (final g in ['g', 'h'])
           g: (_) => [
                 FixedBenchmark('r', Measurement.fromSamples([micros]))
@@ -651,15 +647,16 @@ Future<void> main(List<String> args) async {
     }
 
     List<Measurement> savedCells() => [
-          for (final g
-              in parseComparisons(File(file).readAsStringSync()).single.groups)
+          for (final g in Comparison.parseAll(File(file).readAsStringSync())
+              .single
+              .suites)
             g.rows.single.cells.single!,
         ];
 
     setUp(() async {
       file = pathIn(temp(), 'all.jsonl');
       micros = 10;
-      await quiet(() => runMain(['--save=$file'], body));
+      await quiet(() => microbench(['--save=$file'], body));
       micros = 20;
       // The clock can stand still for a tick (15.6 ms on Windows): wait
       // until it moves, so a cell measured again is newer than the saved
@@ -674,7 +671,7 @@ Future<void> main(List<String> args) async {
         () async {
       final [g, _] = savedCells();
       final out = pathIn(temp(), 'report.md');
-      await quiet(() => runMain(
+      await quiet(() => microbench(
           ['--update=$file', '--filter=^T / h', '--save=$file', '--out=$out'],
           body));
       expect(exitCode, 0);
@@ -683,16 +680,16 @@ Future<void> main(List<String> args) async {
       expect(keptG.measuredAt, g.measuredAt);
       expect(newH.sampleMicros, [20]);
       expect(newH.measuredAt!.isAfter(g.measuredAt!), true);
-      final table = parseComparisons(File(file).readAsStringSync()).single;
+      final table = Comparison.parseAll(File(file).readAsStringSync()).single;
       expect(
           File(out).readAsStringSync(),
-          '# Header\n\n${const MarkdownTableRenderer().render(table)}'
+          '# Header\n\n${const MarkdownRenderer().render(table)}'
           '$measuredOn');
     });
 
     test('--baseline of the same file compares with what it held', () async {
       final out = pathIn(temp(), 'compared.txt');
-      await quiet(() => runMain([
+      await quiet(() => microbench([
             '--update=$file',
             '--filter=h',
             '--save=$file',
@@ -704,7 +701,7 @@ Future<void> main(List<String> args) async {
           contains('1 regression, 1 not measured again'));
     });
 
-    test('the other processes measure the same groups, and this one merges',
+    test('the other processes measure the same suites, and this one merges',
         () async {
       final calls = <List<String>>[];
       Future<String> other(
@@ -712,8 +709,8 @@ Future<void> main(List<String> args) async {
         calls.add(args);
         final table = Comparison(title: 'T', columns: [
           'x'
-        ], groups: [
-          ComparisonGroup('h', [
+        ], suites: [
+          ComparisonSuite('h', [
             ComparisonRow('r', [
               Measurement.fromSamples([100])
             ]),
@@ -723,7 +720,7 @@ Future<void> main(List<String> args) async {
       }
 
       await quiet(() => runZoned(
-            () => runMain([
+            () => microbench([
               '--processes=2',
               '--update=$file',
               '--filter=h',
@@ -752,8 +749,8 @@ Future<void> main(List<String> args) async {
         title: 'T',
         columns: ['x'],
         environment: {...currentEnvironment(), 'dart': '0.0.1', 'cpus': '1'},
-        groups: [
-          ComparisonGroup('g', [
+        suites: [
+          ComparisonSuite('g', [
             ComparisonRow('r', [
               Measurement.fromSamples([10])
             ]),
@@ -765,7 +762,7 @@ Future<void> main(List<String> args) async {
       writeIn(temp(), 'all.jsonl', '${jsonEncode(other.toJson())}\n');
       var runs = 0;
       final output = await quiet(() => standardOutputOf(
-          () => runMain(['--update=$file', '--save=$file'], () async {
+          () => microbench(['--update=$file', '--save=$file'], () async {
                 runs++;
                 await body();
               })));
@@ -780,7 +777,7 @@ Future<void> main(List<String> args) async {
 
       exitCode = 0;
       await quiet(() =>
-          runMain(['--update=$file', '--force', '--save=$file'], () async {
+          microbench(['--update=$file', '--force', '--save=$file'], () async {
             runs++;
             await body();
           }));
@@ -798,15 +795,15 @@ Future<void> main(List<String> args) async {
         () async {
       var runs = 0;
       final missing = pathIn(temp(), 'missing.jsonl');
-      final output = await quiet(() =>
-          standardOutputOf(() => runMain(['--update=$missing'], () => runs++)));
+      final output = await quiet(() => standardOutputOf(
+          () => microbench(['--update=$missing'], () => runs++)));
       expect(runs, 0);
       expect(exitCode, 1);
       expect(output, startsWith('Cannot read --update=$missing: '));
     });
   });
 
-  group('runMain rejection', () {
+  group('microbench rejection', () {
     for (final args in [
       ['--bogus'],
       ['--quick=1'],
@@ -826,7 +823,7 @@ Future<void> main(List<String> args) async {
       test('${args.single} sets exit code 64 and does not run the body',
           () async {
         var ran = false;
-        await quiet(() => runMain(args, () => ran = true));
+        await quiet(() => microbench(args, () => ran = true));
         expect(ran, isFalse);
         expect(exitCode, 64);
       });

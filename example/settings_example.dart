@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// `BenchmarkSettings`: configure every comparison in a block from code,
+// `RunSettings`: configure every comparison in a block from code,
 // without command-line options, and collect the tables as they finish.
 //
 //   dart run example/settings_example.dart
@@ -11,19 +11,19 @@ import 'package:microbench/microbench.dart';
 Future<void> main() async {
   final tables = <Comparison>[];
 
-  await BenchmarkSettings(
-    options: BenchmarkOptions.quick,
-    filter: RegExp(r'/ (join|\* operator)$'), // "title / group / row"
-    renderer: const MarkdownTableRenderer(),
+  await RunSettings(
+    options: MeasureOptions.quick,
+    filter: RegExp(r'/ (join|\* operator)$'), // "title / suite / row"
+    renderer: const MarkdownRenderer(),
     verify: true,
     onComparison: tables.add,
   ).apply(() async {
     final words = List.filled(100, 'word');
     // No options, renderer or out given: all come from the settings.
-    await runComparison(
+    await compareTable(
       columns: ['Rate'],
       metric: Metric.rate,
-      groups: {
+      suites: {
         'Join': (_) => [
               SyncBenchmark.from('StringBuffer',
                   () => (StringBuffer()..writeAll(words)).toString()),
@@ -46,7 +46,7 @@ Future<void> main() async {
   print('Collected ${tables.length} tables; '
       'rows kept: ${[
     for (final t in tables)
-      for (final g in t.groups)
+      for (final g in t.suites)
         for (final r in g.rows) r.name
   ]}');
 }

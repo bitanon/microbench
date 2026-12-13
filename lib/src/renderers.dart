@@ -8,24 +8,24 @@ import 'format.dart';
 import 'measurement.dart';
 
 /// Turns a [Comparison] into text, in three parts so a table can be written
-/// while it is still being measured: [header], one [group] per group, then
-/// [footer]. A report that `runMain` writes ends with [trailer].
-abstract class TableRenderer {
+/// while it is still being measured: [header], one [suite] per suite, then
+/// [footer]. A report that `microbench` writes ends with [trailer].
+abstract class Renderer {
   /// Creates a renderer.
-  const TableRenderer();
+  const Renderer();
 
-  /// The text before the first group: the title and column headers.
+  /// The text before the first suite: the title and column headers.
   String header(Comparison table);
 
-  /// The text for one measured [group] of [table].
-  String group(Comparison table, ComparisonGroup group);
+  /// The text for one measured [suite] of [table].
+  String suite(Comparison table, ComparisonSuite suite);
 
-  /// The text after the last group.
+  /// The text after the last suite.
   String footer(Comparison table);
 
-  /// The text after the last table of a report that `runMain` writes,
+  /// The text after the last table of a report that `microbench` writes,
   /// given [environment]: one line describing where the benchmarks ran,
-  /// such as the operating system (see `environmentSummary` in
+  /// such as the operating system (see `describeEnvironment` in
   /// `package:microbench/io.dart`). Not written on the web, where nothing
   /// describes the machine. Nothing by default.
   String trailer(String environment) => '';
@@ -33,8 +33,8 @@ abstract class TableRenderer {
   /// The whole [table] at once.
   String render(Comparison table) {
     final out = StringBuffer(header(table));
-    for (final g in table.groups) {
-      out.write(group(table, g));
+    for (final g in table.suites) {
+      out.write(suite(table, g));
     }
     out.write(footer(table));
     return out.toString();
@@ -106,7 +106,7 @@ final class CellStyle {
   /// The character for the empty part of a bar.
   final String barEmpty;
 
-  /// Marks the best cell of a column within its group, when the cell shows
+  /// Marks the best cell of a column within its suite, when the cell shows
   /// no ratio.
   final String bestMark;
 
@@ -151,12 +151,12 @@ final class CellStyle {
   }
 }
 
-/// Renders a GitHub-flavored Markdown table. The group name is shown on the
-/// first row of each group.
-class MarkdownTableRenderer extends TableRenderer {
+/// Renders a GitHub-flavored Markdown table. The suite name is shown on the
+/// first row of each suite.
+class MarkdownRenderer extends Renderer {
   /// Creates a renderer. A [headingLevel] above 0 writes the title as a
   /// heading of that level above the table.
-  const MarkdownTableRenderer({
+  const MarkdownRenderer({
     this.style = const CellStyle(),
     this.headingLevel = 3,
     this.showWarnings = true,
@@ -172,28 +172,28 @@ class MarkdownTableRenderer extends TableRenderer {
   /// Whether to list [Comparison.warnings] below the table.
   final bool showWarnings;
 
-  /// Whether a report that `runMain` writes ends with the machine the
+  /// Whether a report that `microbench` writes ends with the machine the
   /// benchmarks ran on (see [trailer]).
   final bool showEnvironment;
 
   @override
   String header(Comparison table) {
     final out = StringBuffer(_heading(table.title, headingLevel));
-    final names = [table.groupHeader, table.rowHeader, ...table.columns];
+    final names = [table.suiteHeader, table.rowHeader, ...table.columns];
     out.writeln('| ${names.map(_escapeMarkdown).join(' | ')} |');
     out.writeln('|${' --- |' * names.length}');
     return out.toString();
   }
 
   @override
-  String group(Comparison table, ComparisonGroup group) {
+  String suite(Comparison table, ComparisonSuite suite) {
     final out = StringBuffer();
-    for (var r = 0; r < group.rows.length; r++) {
+    for (var r = 0; r < suite.rows.length; r++) {
       final cells = [
-        r == 0 ? _escapeMarkdown(group.name) : '',
-        _escapeMarkdown(group.rows[r].name),
+        r == 0 ? _escapeMarkdown(suite.name) : '',
+        _escapeMarkdown(suite.rows[r].name),
         for (var c = 0; c < table.columns.length; c++)
-          _cell(table, table.cell(group, r, c)),
+          _cell(table, table.cell(suite, r, c)),
       ];
       out.writeln('| ${cells.join(' | ')} |');
     }
@@ -222,12 +222,12 @@ class MarkdownTableRenderer extends TableRenderer {
       _measuredOn(environment, showEnvironment);
 }
 
-/// Renders an HTML `<table>`, with each group name spanning its rows. HTML
+/// Renders an HTML `<table>`, with each suite name spanning its rows. HTML
 /// tables also render inside Markdown files such as a README.
-class HtmlTableRenderer extends TableRenderer {
+class HtmlRenderer extends Renderer {
   /// Creates a renderer. A [headingLevel] above 0 writes the title as a
   /// Markdown heading of that level above the table.
-  const HtmlTableRenderer({
+  const HtmlRenderer({
     this.style = CellStyle.html,
     this.headingLevel = 3,
     this.showWarnings = true,
@@ -243,7 +243,7 @@ class HtmlTableRenderer extends TableRenderer {
   /// Whether to list [Comparison.warnings] below the table.
   final bool showWarnings;
 
-  /// Whether a report that `runMain` writes ends with the machine the
+  /// Whether a report that `microbench` writes ends with the machine the
   /// benchmarks ran on (see [trailer]).
   final bool showEnvironment;
 
@@ -253,7 +253,7 @@ class HtmlTableRenderer extends TableRenderer {
     out.writeln('<table>');
     out.writeln('<thead>');
     out.writeln('  <tr>');
-    out.writeln('    <th>${_escapeHtml(table.groupHeader)}</th>');
+    out.writeln('    <th>${_escapeHtml(table.suiteHeader)}</th>');
     out.writeln('    <th>${_escapeHtml(table.rowHeader)}</th>');
     for (final column in table.columns) {
       out.writeln('    <th>${_escapeHtml(column)}</th>');
@@ -265,18 +265,18 @@ class HtmlTableRenderer extends TableRenderer {
   }
 
   @override
-  String group(Comparison table, ComparisonGroup group) {
+  String suite(Comparison table, ComparisonSuite suite) {
     final out = StringBuffer();
-    final rows = group.rows;
+    final rows = suite.rows;
     for (var r = 0; r < rows.length; r++) {
       out.writeln('  <tr>');
       if (r == 0) {
         final span = rows.length > 1 ? ' rowspan="${rows.length}"' : '';
-        out.writeln('    <td$span>${_escapeHtml(group.name)}</td>');
+        out.writeln('    <td$span>${_escapeHtml(suite.name)}</td>');
       }
       out.writeln('    <td>${_escapeHtml(rows[r].name)}</td>');
       for (var c = 0; c < table.columns.length; c++) {
-        out.writeln('    <td>${_cell(table, table.cell(group, r, c))}</td>');
+        out.writeln('    <td>${_cell(table, table.cell(suite, r, c))}</td>');
       }
       out.writeln('  </tr>');
     }
@@ -305,11 +305,11 @@ class HtmlTableRenderer extends TableRenderer {
       _measuredOn(environment, showEnvironment);
 }
 
-/// Renders aligned plain text for a terminal. Each group is a small table
-/// of its own, headed by the group name and the column headers.
-class TextTableRenderer extends TableRenderer {
+/// Renders aligned plain text for a terminal. Each suite is a small table
+/// of its own, headed by the suite name and the column headers.
+class TextRenderer extends Renderer {
   /// Creates a renderer.
-  const TextTableRenderer({
+  const TextRenderer({
     this.separator = '  ',
     this.showWarnings = true,
     this.margins = true,
@@ -333,14 +333,14 @@ class TextTableRenderer extends TableRenderer {
   }
 
   @override
-  String group(Comparison table, ComparisonGroup group) {
+  String suite(Comparison table, ComparisonSuite suite) {
     final lines = <List<String>>[
-      [group.name, ...table.columns],
-      for (var r = 0; r < group.rows.length; r++)
+      [suite.name, ...table.columns],
+      for (var r = 0; r < suite.rows.length; r++)
         [
-          '  ${group.rows[r].name}',
+          '  ${suite.rows[r].name}',
           for (var c = 0; c < table.columns.length; c++)
-            _cell(table, table.cell(group, r, c)),
+            _cell(table, table.cell(suite, r, c)),
         ],
     ];
     final widths = List<int>.filled(lines.first.length, 0);
@@ -367,7 +367,7 @@ class TextTableRenderer extends TableRenderer {
     if (margins) text += _margin(m);
     if (cell.isBest) text += ' [best]';
     final ratio = cell.ratio;
-    if (ratio != null) text += ratioText(ratio, 1, ' (', ')');
+    if (ratio != null) text += formatRatio(ratio, 1, ' (', ')');
     return text;
   }
 
@@ -377,17 +377,17 @@ class TextTableRenderer extends TableRenderer {
 }
 
 /// Renders each table as one line of JSON (see [Comparison.toJson]), so a
-/// run with several tables writes JSON Lines that [parseComparisons] reads
+/// run with several tables writes JSON Lines that [Comparison.parseAll] reads
 /// back. Nothing is written until the table is complete.
-class JsonTableRenderer extends TableRenderer {
+class JsonRenderer extends Renderer {
   /// Creates a renderer.
-  const JsonTableRenderer();
+  const JsonRenderer();
 
   @override
   String header(Comparison table) => '';
 
   @override
-  String group(Comparison table, ComparisonGroup group) => '';
+  String suite(Comparison table, ComparisonSuite suite) => '';
 
   @override
   String footer(Comparison table) => '${jsonEncode(table.toJson())}\n';

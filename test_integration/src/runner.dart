@@ -4,7 +4,7 @@ import 'package:microbench/io.dart';
 
 import 'common.dart';
 
-// What a user's benchmark script does on a native runtime: `runMain` reads
+// What a user's benchmark script does on a native runtime: `microbench` reads
 // the command line, `--out` and `--save` write files, `--baseline` compares
 // with them and sets the exit code, and `dart run microbench` compiles and
 // runs scripts. Every child process runs a small program written to a
@@ -29,19 +29,19 @@ Future<void> runner() async {
       'rows: 1,2,3!\n');
 
   // A script that declares two benchmarks and reads its arguments with
-  // runMain: the shape the guides recommend for `dart run <file>`.
+  // microbench: the shape the guides recommend for `dart run <file>`.
   final script = File(path('suite_benchmark.dart'))..writeAsStringSync('''
 import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runMain(args, () {
-  group('Strings', () {
+Future<void> main(List<String> args) => microbench(args, () {
+  suite('Strings', () {
     benchmark('repeat', () => 'x' * 100);
     benchmark('buffer', () => (StringBuffer()..writeAll(List.filled(100, 'x'))).toString());
   });
 });
 ''');
 
-  // dart run <script> --save=<file> --quick: the arguments reach runMain.
+  // dart run <script> --save=<file> --quick: the arguments reach microbench.
   final saved = path('saved.jsonl');
   final run = await Process.run(
     Platform.resolvedExecutable,
@@ -50,10 +50,10 @@ Future<void> main(List<String> args) => runMain(args, () {
   check('dart run <script> exits 0', run.exitCode, 0);
   final savedText =
       File(saved).existsSync() ? File(saved).readAsStringSync() : '';
-  final tables = parseComparisons(savedText);
+  final tables = Comparison.parseAll(savedText);
   check('--save wrote one table', tables.length, 1);
   check('--save table title',
-      tables.isEmpty ? null : tables.first.groups.single.name, 'Strings');
+      tables.isEmpty ? null : tables.first.suites.single.name, 'Strings');
 
   // --out=<file>.md writes the tables, then the machine they ran on.
   final markdown = path('report.md');
@@ -65,15 +65,15 @@ Future<void> main(List<String> args) => runMain(args, () {
   final reportText =
       File(markdown).existsSync() ? File(markdown).readAsStringSync() : '';
   check('--out ends with the machine', reportText.split('\n\n').last,
-      '> Measured on ${environmentSummary()}\n');
+      '> Measured on ${describeEnvironment()}\n');
 
   // The same script under the runner, which compiles it to an executable,
   // with the ordinary options and a custom argument after --.
   final custom = File(path('custom_benchmark.dart'))..writeAsStringSync('''
 import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runMain(args, () {
-  group('Args', () {
+Future<void> main(List<String> args) => microbench(args, () {
+  suite('Args', () {
     benchmark('received', () => args.join(','));
   });
 });
@@ -103,7 +103,7 @@ Future<void> main(List<String> args) => runMain(args, () {
   show('--baseline output', _lastLine(baseline.stdout));
   check('--baseline exit code', baseline.exitCode, 0);
 
-  // --update measures again only the groups --filter matches and those the
+  // --update measures again only the suites --filter matches and those the
   // file lacks, and keeps the other cells: here none, so every cell keeps
   // its saved measurement and time.
   final updated = path('updated.jsonl');
@@ -112,7 +112,7 @@ Future<void> main(List<String> args) => runMain(args, () {
     ['run', script.path, '--quick', '--update=$saved', '--save=$updated'],
   );
   check('--update exit code', update.exitCode, 0);
-  final updatedTables = parseComparisons(
+  final updatedTables = Comparison.parseAll(
       File(updated).existsSync() ? File(updated).readAsStringSync() : '');
   final kept = BenchmarkDiff(tables, updatedTables);
   check('--update kept every cell', [for (final c in kept.changes) c.isKept],
@@ -127,13 +127,13 @@ Future<void> main(List<String> args) => runMain(args, () {
   check('invalid argument prints usage',
       '${invalid.stdout}'.contains('Invalid argument'), true);
 
-  // A plain main() with no runMain reads MICROBENCH_ARGS, which the runner
+  // A plain main() with no microbench reads MICROBENCH_ARGS, which the runner
   // sets, so `dart run microbench --filter=... <file>` filters it.
   final plain = File(path('plain_benchmark.dart'))..writeAsStringSync('''
 import 'package:microbench/microbench.dart';
 
 void main() {
-  group('Plain', () {
+  suite('Plain', () {
     benchmark('kept', () => 1);
     benchmark('dropped', () => 2);
   });
@@ -170,14 +170,14 @@ void main() {
       (await _microbench([path('empty')])).exitCode, 1);
   check('microbench with a missing path',
       (await _microbench([path('missing')])).exitCode != 0, true);
-  show('environmentSummary', environmentSummary());
+  show('describeEnvironment', describeEnvironment());
 
-  // runMain exits 64 on an invalid option and writes the usage to stdout,
+  // microbench exits 64 on an invalid option and writes the usage to stdout,
   // which a zone cannot capture: run it as a child process.
   final mainScript = File(path('main_options.dart'))..writeAsStringSync('''
 import 'package:microbench/microbench.dart';
 
-Future<void> main(List<String> args) => runMain(args, () {
+Future<void> main(List<String> args) => microbench(args, () {
   throw StateError('an invalid option must not run the body');
 });
 ''');
@@ -220,8 +220,8 @@ bool _hasNode() {
 
 Future<String?> _savedTitle(String path) async {
   if (!File(path).existsSync()) return null;
-  final tables = parseComparisons(File(path).readAsStringSync());
-  return tables.isEmpty ? null : tables.first.groups.single.name;
+  final tables = Comparison.parseAll(File(path).readAsStringSync());
+  return tables.isEmpty ? null : tables.first.suites.single.name;
 }
 
 String _lastLine(Object? output) {

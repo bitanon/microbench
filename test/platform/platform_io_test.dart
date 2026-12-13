@@ -11,7 +11,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:microbench/io.dart' hide group;
+import 'package:microbench/io.dart';
 import 'package:microbench/src/environment.dart';
 import 'package:microbench/src/platform/platform_io.dart' as io;
 import 'package:microbench/src/progress.dart' show ProgressMode;
@@ -25,8 +25,8 @@ void main() {
       expect(detectRuntime(), 'jit');
     });
 
-    test('the machine is described by environmentSummary', () {
-      expect(io.describeEnvironment(), environmentSummary());
+    test('the machine is described by describeEnvironment', () {
+      expect(io.environmentLine(), describeEnvironment());
     });
 
     test('runtime, Dart version, OS, CPUs and time, in that order', () {

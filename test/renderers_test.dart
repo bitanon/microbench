@@ -3,7 +3,7 @@
 
 import 'dart:convert';
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -14,8 +14,8 @@ Comparison withMargin(double margin) => Comparison(
     columns: ['c'],
     title: 'T',
     baseline: null,
-    groups: [
-      ComparisonGroup('g', [
+    suites: [
+      ComparisonSuite('g', [
         ComparisonRow('r', [
           Measurement(
             runtimeMicros: 2,
@@ -37,8 +37,8 @@ Comparison similarRows() => Comparison(
       title: 'T',
       columns: ['x'],
       alpha: 0.05,
-      groups: [
-        ComparisonGroup('g', [
+      suites: [
+        ComparisonSuite('g', [
           ComparisonRow('A', [
             sampled([10, 11, 12, 13, 14])
           ]),
@@ -58,25 +58,25 @@ Comparison warned() => oneColumn(null, {'fast': fixed(0.0005)});
 void main() {
   late Comparison table;
   setUpAll(() async {
-    table = await runComparison(
+    table = await compareTable(
       title: 'Speed',
       columns: ['small', 'large'],
-      groupHeader: 'Algorithm',
+      suiteHeader: 'Algorithm',
       rowHeader: 'Library',
-      groups: sampleGroups(),
+      suites: sampleSuites(),
     );
   });
 
   Comparison untitled() => Comparison(
         columns: table.columns,
-        groups: table.groups,
-        groupHeader: table.groupHeader,
+        suites: table.suites,
+        suiteHeader: table.suiteHeader,
         rowHeader: table.rowHeader,
       );
 
-  group('HtmlTableRenderer', () {
+  group('HtmlRenderer', () {
     test('the full table: heading, rowspans, bars, marks and ratios', () {
-      expect(const HtmlTableRenderer().render(table), '''
+      expect(const HtmlRenderer().render(table), '''
 ### Speed
 
 <table>
@@ -118,7 +118,7 @@ void main() {
     });
 
     test('no bars and no heading, with a custom best mark', () {
-      const r = HtmlTableRenderer(
+      const r = HtmlRenderer(
         style: CellStyle(barWidth: 0, bestMark: '*'),
         headingLevel: 0,
       );
@@ -129,21 +129,20 @@ void main() {
     });
 
     test('no heading without a title', () {
-      expect(const HtmlTableRenderer().render(untitled()),
-          startsWith('<table>\n'));
+      expect(const HtmlRenderer().render(untitled()), startsWith('<table>\n'));
     });
 
     test('escapes labels', () {
       final t = Comparison(
         columns: ['<1KB>'],
-        groupHeader: 'A&B',
-        groups: [
-          ComparisonGroup('x<y', [
+        suiteHeader: 'A&B',
+        suites: [
+          ComparisonSuite('x<y', [
             ComparisonRow('a&b', [fixed(1)]),
           ]),
         ],
       );
-      final html = const HtmlTableRenderer().render(t);
+      final html = const HtmlRenderer().render(t);
       expect(html, contains('<th>A&amp;B</th>'));
       expect(html, contains('<th>&lt;1KB&gt;</th>'));
       expect(html, contains('<td>x&lt;y</td>'));
@@ -151,9 +150,9 @@ void main() {
     });
   });
 
-  group('MarkdownTableRenderer', () {
+  group('MarkdownRenderer', () {
     test('the full table: heading, bars, marks and ratios', () {
-      expect(const MarkdownTableRenderer().render(table), '''
+      expect(const MarkdownRenderer().render(table), '''
 ### Speed
 
 | Algorithm | Library | small | large |
@@ -167,7 +166,7 @@ void main() {
     });
 
     test('no bars, no ratios, heading level 2', () {
-      const r = MarkdownTableRenderer(
+      const r = MarkdownRenderer(
         style: CellStyle(barWidth: 0, ratios: false),
         headingLevel: 2,
       );
@@ -179,13 +178,13 @@ void main() {
     test('escapes pipes and newlines', () {
       final t = Comparison(
         columns: ['a|b'],
-        groups: [
-          ComparisonGroup('x\ny', [
+        suites: [
+          ComparisonSuite('x\ny', [
             ComparisonRow('p|q', [null]),
           ]),
         ],
       );
-      final md = const MarkdownTableRenderer().render(t);
+      final md = const MarkdownRenderer().render(t);
       expect(md, contains(r'| a\|b |'));
       expect(md, contains(r'| x y | p\|q |  |'));
     });
@@ -193,20 +192,20 @@ void main() {
     test('an infinite rate stays readable', () {
       final t = Comparison(columns: [
         'x'
-      ], groups: [
-        ComparisonGroup('g', [
+      ], suites: [
+        ComparisonSuite('g', [
           ComparisonRow('instant', [fixed(0, size: 8)]),
           ComparisonRow('slow', [fixed(1, size: 8)]),
         ]),
       ]);
-      expect(const MarkdownTableRenderer().render(t), contains('Infinity'));
+      expect(const MarkdownRenderer().render(t), contains('Infinity'));
     });
   });
 
-  group('TextTableRenderer', () {
-    test('the full table: one block per group, aligned', () {
+  group('TextRenderer', () {
+    test('the full table: one block per suite, aligned', () {
       expect(
-        const TextTableRenderer().render(table),
+        const TextRenderer().render(table),
         'Speed\n'
         '=====\n'
         '\n'
@@ -222,17 +221,17 @@ void main() {
     });
 
     test('a custom separator and no title', () {
-      final text = const TextTableRenderer(separator: ' | ').render(untitled());
+      final text = const TextRenderer(separator: ' | ').render(untitled());
       expect(text, startsWith('Hash | small'));
     });
   });
 
-  group('JsonTableRenderer', () {
-    test('writes the table as one line of JSON, nothing per group', () {
+  group('JsonRenderer', () {
+    test('writes the table as one line of JSON, nothing per suite', () {
       final t = similarRows();
-      const r = JsonTableRenderer();
+      const r = JsonRenderer();
       expect(r.header(t), '');
-      expect(r.group(t, t.groups.single), '');
+      expect(r.suite(t, t.suites.single), '');
       final text = r.render(t);
       expect(text, endsWith('}\n'));
       expect(text.trim(), isNot(contains('\n')));
@@ -287,11 +286,11 @@ void main() {
     test('show 1x in every format', () {
       final t = similarRows();
       // 10 us per run, from one process: no confidence margin.
-      expect(const MarkdownTableRenderer().render(t),
+      expect(const MarkdownRenderer().render(t),
           contains('| B | `██░░░░░░░░░░░░░░` <br> 800 Mbps 🔺1x |'));
-      expect(const HtmlTableRenderer().render(t),
+      expect(const HtmlRenderer().render(t),
           contains('<small>800 Mbps &#128314;1x</small>'));
-      final text = const TextTableRenderer().render(t);
+      final text = const TextRenderer().render(t);
       expect(text, contains('  B  800 Mbps (1x faster)\n'));
       expect(text, isNot(contains('≈')));
     });
@@ -300,30 +299,27 @@ void main() {
   group('confidence margins', () {
     test('follow the time in every format', () {
       final t = withMargin(0.03); // 1.5%
-      expect(const MarkdownTableRenderer().render(t),
+      expect(const MarkdownRenderer().render(t),
           contains('<br> **4 Gbps** ±1.5% 🌟 |'));
-      expect(const HtmlTableRenderer().render(t),
+      expect(const HtmlRenderer().render(t),
           contains('<small><b>4 Gbps</b> ±1.5% &#127775;</small>'));
-      expect(const TextTableRenderer().render(t),
-          contains('  r  4 Gbps ±1.5% [best]'));
+      expect(
+          const TextRenderer().render(t), contains('  r  4 Gbps ±1.5% [best]'));
     });
 
     test('a margin that rounds to 0 shows as 0%', () {
-      expect(const TextTableRenderer().render(withMargin(0.0005)),
+      expect(const TextRenderer().render(withMargin(0.0005)),
           contains('4 Gbps ±0% [best]'));
     });
 
     test('can be turned off in every format', () {
       final t = withMargin(0.03);
-      expect(
-          const MarkdownTableRenderer(style: CellStyle(margins: false))
-              .render(t),
+      expect(const MarkdownRenderer(style: CellStyle(margins: false)).render(t),
+          isNot(contains('±')));
+      expect(const HtmlRenderer(style: CellStyle(margins: false)).render(t),
           isNot(contains('±')));
       expect(
-          const HtmlTableRenderer(style: CellStyle(margins: false)).render(t),
-          isNot(contains('±')));
-      expect(const TextTableRenderer(margins: false).render(t),
-          isNot(contains('±')));
+          const TextRenderer(margins: false).render(t), isNot(contains('±')));
     });
   });
 
@@ -331,39 +327,37 @@ void main() {
     test('listed by every format', () {
       final t = warned();
       final w = t.warnings.single;
-      expect(const HtmlTableRenderer().footer(t),
+      expect(const HtmlRenderer().footer(t),
           '</tbody>\n</table>\n\n> **Warning:** $w\n\n');
-      expect(
-          const MarkdownTableRenderer().footer(t), '\n> **Warning:** $w\n\n');
-      expect(const TextTableRenderer().footer(t), 'Warning: $w\n\n');
+      expect(const MarkdownRenderer().footer(t), '\n> **Warning:** $w\n\n');
+      expect(const TextRenderer().footer(t), 'Warning: $w\n\n');
     });
 
     test('left out when told not to', () {
       final t = warned();
-      expect(const HtmlTableRenderer(showWarnings: false).footer(t),
+      expect(const HtmlRenderer(showWarnings: false).footer(t),
           '</tbody>\n</table>\n\n');
-      expect(const MarkdownTableRenderer(showWarnings: false).footer(t), '\n');
-      expect(const TextTableRenderer(showWarnings: false).footer(t), '');
+      expect(const MarkdownRenderer(showWarnings: false).footer(t), '\n');
+      expect(const TextRenderer(showWarnings: false).footer(t), '');
     });
   });
 
   group('trailer', () {
     test('Markdown and HTML quote where the benchmarks ran', () {
-      expect(const MarkdownTableRenderer().trailer('a CPU; Dart'),
+      expect(const MarkdownRenderer().trailer('a CPU; Dart'),
           '> Measured on a CPU; Dart\n');
-      expect(const HtmlTableRenderer().trailer('a CPU; Dart'),
+      expect(const HtmlRenderer().trailer('a CPU; Dart'),
           '> Measured on a CPU; Dart\n');
     });
 
     test('left out when told not to', () {
-      expect(
-          const MarkdownTableRenderer(showEnvironment: false).trailer('x'), '');
-      expect(const HtmlTableRenderer(showEnvironment: false).trailer('x'), '');
+      expect(const MarkdownRenderer(showEnvironment: false).trailer('x'), '');
+      expect(const HtmlRenderer(showEnvironment: false).trailer('x'), '');
     });
 
     test('text, JSON and a renderer of your own write nothing', () {
-      expect(const TextTableRenderer().trailer('x'), '');
-      expect(const JsonTableRenderer().trailer('x'), '');
+      expect(const TextRenderer().trailer('x'), '');
+      expect(const JsonRenderer().trailer('x'), '');
       expect(const CsvRenderer().trailer('x'), '');
     });
   });

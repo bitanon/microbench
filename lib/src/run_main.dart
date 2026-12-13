@@ -27,20 +27,20 @@ const programOptionsUsage = '''
                       (default), p10, median or mean
   --processes=N       measure in N processes, one after another, and pool
                       their samples (default: 3 with --full, else 1)
-  --filter=REGEX      only rows whose "title / group / row" matches,
+  --filter=REGEX      only rows whose "title / suite / row" matches,
                       ignoring case
   --format=FORMAT    text, markdown, html, json, or a name registered in
-                      BenchmarkSettings.formats (default: from --out, else text)
+                      RunSettings.formats (default: from --out, else text)
   --out=FILE          also write the tables to FILE
   --save=FILE         save every result as JSON lines, for --baseline or diff
   --baseline=FILE     compare with saved results; exit code 1 on a regression
   --threshold=PCT     smallest change --baseline reports (default: 5)
-  --update=FILE       measure again only the groups --filter matches and
+  --update=FILE       measure again only the suites --filter matches and
                       those FILE lacks, keep FILE's other cells, and report
                       them all; FILE must come from the same runtime, Dart
                       version, operating system and processor count
   --force             let --update use a FILE from another environment
-  --verify            fail if the rows of a group return different results
+  --verify            fail if the rows of a suite return different results
   --progress=MODE     how progress shows on standard error: auto (default),
                       rich, plain or off''';
 
@@ -119,17 +119,17 @@ List<String> _jsonList(String json) => switch (jsonDecode(json)) {
   return (values: values, help: false);
 }
 
-const _renderers = <String, TableRenderer>{
-  'text': TextTableRenderer(),
-  'markdown': MarkdownTableRenderer(),
-  'md': MarkdownTableRenderer(),
-  'html': HtmlTableRenderer(),
-  'json': JsonTableRenderer(),
+const _renderers = <String, Renderer>{
+  'text': TextRenderer(),
+  'markdown': MarkdownRenderer(),
+  'md': MarkdownRenderer(),
+  'html': HtmlRenderer(),
+  'json': JsonRenderer(),
 };
 
 /// The format name of [path]: its extension when [formats] names it, else a
 /// built-in one for the common extensions, else `text`.
-String _formatOfPath(String path, Map<String, TableRenderer> formats) {
+String _formatOfPath(String path, Map<String, Renderer> formats) {
   final dot = path.lastIndexOf('.');
   final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
   return switch (extension) {
@@ -150,10 +150,10 @@ String _formatOfPath(String path, Map<String, TableRenderer> formats) {
 /// Throws:
 /// - [FormatException] if `--format`, `--filter`, `--threshold` or
 ///   `--statistic` is invalid.
-BenchmarkSettings _settings(
+RunSettings _settings(
   Map<String, String?> values,
-  Map<String, TableRenderer> formats, {
-  BenchmarkOptions? base,
+  Map<String, Renderer> formats, {
+  MeasureOptions? base,
 }) {
   final out = values['--out'];
   final format =
@@ -167,19 +167,19 @@ BenchmarkSettings _settings(
     throw FormatException('invalid --threshold', values['--threshold']);
   }
   final preset = values.containsKey('--full')
-      ? BenchmarkOptions.full
+      ? MeasureOptions.full
       : values.containsKey('--quick')
-          ? BenchmarkOptions.quick
+          ? MeasureOptions.quick
           : null;
   final label = values['--statistic'];
   final statistic = label == null ? null : Statistic.byLabel(label);
   if (label != null && statistic == null) {
     throw FormatException('unknown --statistic', label);
   }
-  return BenchmarkSettings(
+  return RunSettings(
     options: statistic == null
         ? preset
-        : (preset ?? base ?? BenchmarkOptions.standard)
+        : (preset ?? base ?? MeasureOptions.standard)
             .copyWith(statistic: statistic),
     filter: switch (values['--filter']) {
       final f? => RegExp(f, caseSensitive: false),
@@ -224,7 +224,7 @@ int _processShare(Map<String, String?> values) {
 /// samples, rounds and time cap are split between them, so pooling them
 /// takes as many samples as one process would, in about the same time.
 /// Every process gets at least 2 rounds when [options] has 2 or more.
-BenchmarkOptions shareOptions(BenchmarkOptions options, int processes) {
+MeasureOptions shareOptions(MeasureOptions options, int processes) {
   if (processes <= 1) return options;
   final rounds = (options.rounds / processes).ceil();
   return options.copyWith(
@@ -296,10 +296,10 @@ typedef ProgressPlatform = ({
   bool child,
 });
 
-/// The cells in [tables]: rows times columns, per group.
+/// The cells in [tables]: rows times columns, per suite.
 int _cellCount(List<Comparison> tables) => [
       for (final t in tables)
-        for (final g in t.groups) g.rows.length * t.columns.length,
+        for (final g in t.suites) g.rows.length * t.columns.length,
     ].fold(0, (a, b) => a + b);
 
 /// The cells that [body] and the benchmarks it declares would measure with
@@ -313,7 +313,7 @@ Future<int?> _countCells(
   SavedRun? saved,
 ) async {
   var cells = 0;
-  final settings = BenchmarkSettings(filter: filter, out: StringBuffer());
+  final settings = RunSettings(filter: filter, out: StringBuffer());
   try {
     await runZoned(
       () => countingDeclared(() => settings.apply(() async {
@@ -321,7 +321,7 @@ Future<int?> _countCells(
             await runDeclared();
           })),
       zoneValues: {
-        runMainZoneKey: true,
+        microbenchZoneKey: true,
         cellCountZoneKey: (int n) => cells += n,
         if (saved != null) savedRunZoneKey: saved,
       },
@@ -341,7 +341,7 @@ Future<int?> _countCells(
 /// - [FormatException] if `--progress` is invalid.
 Future<Progress?> _progress(
   Map<String, String?> values,
-  BenchmarkOptions options,
+  MeasureOptions options,
   int processes,
 ) async {
   final flag = values['--progress'] ?? 'auto';
@@ -448,7 +448,7 @@ Future<PooledRuns?> _otherProcesses(
     for (var i = 1; i < processes; i++) {
       progress?.startProcess(i);
       final tables =
-          parseComparisons(await runAgain(other, progress?.childLine));
+          Comparison.parseAll(await runAgain(other, progress?.childLine));
       progress?.endProcess(_cellCount(tables));
       runs.add(tables);
     }
@@ -462,7 +462,7 @@ Future<PooledRuns?> _otherProcesses(
 /// with (see [effectiveArgs]); the defaults when there are none, or when
 /// they are malformed (the runner rejects malformed options itself, so the
 /// program was started some other way).
-BenchmarkSettings environmentSettings([List<String>? args]) {
+RunSettings environmentSettings([List<String>? args]) {
   if (_parse(args ?? effectiveArgs(const []))
       case (values: final values, help: false)) {
     try {
@@ -471,30 +471,30 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
       // Malformed: fall through to the defaults.
     }
   }
-  return const BenchmarkSettings();
+  return const RunSettings();
 }
 
 /// Runs a benchmark program's [body] with the options in [args], the
 /// command line given to `main`, and then the `benchmark`s it declared.
 ///
 /// ```dart
-/// void main(List<String> args) => runMain(args, () {
-///   group('sum', () {
+/// void main(List<String> args) => microbench(args, () {
+///   suite('sum', () {
 ///     benchmark('loop', () => sumLoop(data));
 ///     benchmark('fold', () => data.fold<int>(0, (a, b) => a + b));
 ///   });
 /// });
 /// ```
 ///
-/// Every `runComparison` and `benchmark` inside [body] picks up the options
+/// Every `compareTable` and `benchmark` inside [body] picks up the options
 /// unless its own arguments say otherwise: `--quick`, `--full`,
 /// `--statistic`, `--processes`, `--filter`, `--format`, `--out`, `--save`,
 /// `--baseline`, `--threshold`, `--update`, `--force` and `--verify`. Settings that [args] leave
-/// out come from an enclosing [BenchmarkSettings.apply].
+/// out come from an enclosing [RunSettings.apply].
 ///
-/// A plain `void main()` needs no `runMain` when started by
+/// A plain `void main()` needs no `microbench` when started by
 /// `dart run microbench`, which passes the options in the
-/// `MICROBENCH_ARGS` environment variable. `runMain` is what makes
+/// `MICROBENCH_ARGS` environment variable. `microbench` is what makes
 /// `dart run my_benchmark.dart --quick` work too, and what writes files.
 ///
 /// With `--processes=N` (by default 3 with `--full`), the program first
@@ -502,23 +502,24 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// samples of all N processes (see `Measurement.pooled`); only this process
 /// writes tables and files.
 ///
-/// With `--update=FILE`, only the groups that `--filter` matches and those
-/// FILE lacks are measured; every other group shows FILE's cells, so the
-/// program writes its whole report, its own text included. A group
+/// With `--update=FILE`, only the suites that `--filter` matches and those
+/// FILE lacks are measured; every other suite shows FILE's cells, so the
+/// program writes its whole report, its own text included. A suite
 /// measured again replaces FILE's cells. FILE must come from the same runtime, Dart version, operating
 /// system and processor count, unless `--force` is given; otherwise, as
 /// when FILE cannot be read, nothing is measured and the exit code is 1.
 ///
 /// When `--format` or `--out` picks the renderer, the report ends with its
-/// `TableRenderer.trailer`: in Markdown and HTML, a line naming the number
+/// `Renderer.trailer`: in Markdown and HTML, a line naming the number
 /// of logical processors, the operating system and the Dart version (see
-/// `environmentSummary`).
+/// `describeEnvironment`).
 ///
 /// Files (`--out`, `--save`, `--baseline`, `--update`) and `--processes`
 /// need `dart:io`; on the web, redirect the output instead. An invalid
 /// option prints the usage and sets exit code 64; a regression against
 /// `--baseline` sets exit code 1.
-Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
+Future<void> microbench(
+    List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
   final effective = effectiveArgs(args);
   final command = _parse(effective);
@@ -533,8 +534,8 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     return;
   }
   final values = command.values;
-  final outer = BenchmarkSettings.current;
-  BenchmarkSettings parsed;
+  final outer = RunSettings.current;
+  RunSettings parsed;
   int processes;
   int share;
   Progress? progress;
@@ -542,10 +543,8 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     parsed = _settings(values, outer.formats, base: outer.options);
     processes = _processes(values);
     share = _processShare(values);
-    progress = await _progress(
-        values,
-        parsed.options ?? outer.options ?? BenchmarkOptions.standard,
-        processes);
+    progress = await _progress(values,
+        parsed.options ?? outer.options ?? MeasureOptions.standard, processes);
   } on FormatException catch (e) {
     console.write('Invalid option: ${e.message}: ${e.source}\n\n$_usage');
     platform.setExitCode(64);
@@ -588,7 +587,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   if (pooled != null) share = processes;
   final options = parsed.options ?? outer.options;
   final shared = share > 1
-      ? shareOptions(options ?? BenchmarkOptions.standard, share)
+      ? shareOptions(options ?? MeasureOptions.standard, share)
       : options;
 
   final outPath = values['--out'];
@@ -609,7 +608,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
   }
   final tables = <Comparison>[];
   final saved = savedRun();
-  final settings = BenchmarkSettings(
+  final settings = RunSettings(
     options: shared,
     filter: parsed.filter ?? outer.filter,
     renderer: parsed.renderer ?? outer.renderer,
@@ -629,7 +628,7 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
         await runDeclared();
       }),
       zoneValues: {
-        runMainZoneKey: true,
+        microbenchZoneKey: true,
         if (pooled != null) pooledRunsZoneKey: pooled,
         if (saved != null) savedRunZoneKey: saved,
         if (progress != null) runObserverKey: progress,
@@ -640,14 +639,15 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     // another's `--processes` writes no tables.
     final renderer = settings.renderer;
     if (renderer != null && !child && tables.isNotEmpty) {
-      if (platform.describeEnvironment() case final environment?) {
+      if (platform.environmentLine() case final environment?) {
         out.write(renderer.trailer(environment));
       }
     }
     // Read before `--save` writes, which may be the same file.
     final baseline = values['--baseline'];
-    final before =
-        baseline == null ? null : parseComparisons(platform.readText(baseline));
+    final before = baseline == null
+        ? null
+        : Comparison.parseAll(platform.readText(baseline));
     final save = values['--save'];
     if (save != null) {
       platform.writeText(
@@ -687,7 +687,7 @@ List<Comparison>? _savedTables(Map<String, String?> values, bool child) {
   if (path == null) return null;
   final List<Comparison> tables;
   try {
-    tables = parseComparisons(platform.readText(path));
+    tables = Comparison.parseAll(platform.readText(path));
   } on Exception catch (e) {
     throw _UpdateRefused('Cannot read --update=$path: $e');
   }

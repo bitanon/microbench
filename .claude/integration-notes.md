@@ -12,18 +12,18 @@ else is checked exactly (`check` deep-compares lists and maps).
 
 ```
 main.dart             runs the sections, throws on failure
-src/common.dart       opts (short BenchmarkOptions), isVm, and the helpers:
+src/common.dart       opts (short MeasureOptions), isVm, and the helpers:
                       show, check, checkThat, section, finish
 src/api.dart          pure values: formats, metrics, measurements and
                       statistics, options, value helpers, CellStyle
 src/benchmarks.dart   the benchmark classes, verify, skipping
-src/comparison.dart   runComparison, the renderers, the JSON
+src/comparison.dart   compareTable, the renderers, the JSON
                       round trip, BenchmarkDiff
 src/settings.dart     settings and their command-line form
 src/suite.dart        declared suites
 src/web.dart          what runs the same on the web
-src/extending.dart    a user TableRenderer, and the renderers' parts
-src/runner.dart       VM only: runMain scripts, --out / --save / --baseline
+src/extending.dart    a user Renderer, and the renderers' parts
+src/runner.dart       VM only: microbench scripts, --out / --save / --baseline
                       files, ReportFile, `dart run microbench` processes
 ```
 

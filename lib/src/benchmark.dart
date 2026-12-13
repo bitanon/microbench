@@ -27,7 +27,7 @@ abstract class Benchmark {
 
   /// Measures this benchmark with [options].
   Future<Measurement> measure([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]);
 
   /// Measures this benchmark and prints one line with the result, like
@@ -38,8 +38,8 @@ abstract class Benchmark {
   /// - [metric]: what the line reports: throughput when [size] is set,
   ///   otherwise runs per second.
   /// - [log]: where the line goes, [print] by default.
-  Future<Measurement> measureRate({
-    BenchmarkOptions options = BenchmarkOptions.standard,
+  Future<Measurement> report({
+    MeasureOptions options = MeasureOptions.standard,
     Metric? metric,
     void Function(String line) log = print,
   }) async {
@@ -67,10 +67,10 @@ abstract class Benchmark {
   /// - [log]: where the lines go, [print] by default.
   ///
   /// Throws:
-  /// - [OutputMismatchError] if [verify] is set and results differ.
-  Future<List<Measurement>> measureDiff(
+  /// - [ResultMismatchError] if [verify] is set and results differ.
+  Future<List<Measurement>> compareWith(
     List<Benchmark> others, {
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
     Metric? metric,
     bool verify = false,
     @Deprecated('Unused; every ratio is shown') double alpha = 0.05,
@@ -91,7 +91,7 @@ abstract class Benchmark {
     for (var i = 0; i < all.length; i++) {
       var line = '${all[i].name}: ${m.format(results[i])}';
       if (scores[i] == best) line += ' [best]';
-      if (i > 0) line += ratioText(scores[i], scores.first, ' (', ')');
+      if (i > 0) line += formatRatio(scores[i], scores.first, ' (', ')');
       log(line);
     }
     return results;
@@ -124,14 +124,14 @@ abstract class SyncBenchmark extends Benchmark {
 
   @override
   Future<Measurement> measure([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]) {
     return Future.value(measureSync(options));
   }
 
   /// Measures this benchmark synchronously with [options].
   Measurement measureSync([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]) {
     return measureSyncBenchmark(this, options);
   }
@@ -189,7 +189,7 @@ abstract class AsyncBenchmark extends Benchmark {
 
   @override
   Future<Measurement> measure([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]) async {
     return (await measureAll([this], options: options)).first!;
   }
@@ -245,7 +245,7 @@ final class ClosureBenchmark extends Benchmark {
 
   @override
   Future<Measurement> measure([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]) async {
     return (await measureAll([this], options: options)).first!;
   }
@@ -267,7 +267,7 @@ final class SkippedBenchmark extends Benchmark {
   /// - [UnsupportedError] always.
   @override
   Future<Measurement> measure([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]) {
     throw UnsupportedError(
         '$name is skipped${reason == null ? '' : ': $reason'}');
@@ -276,10 +276,10 @@ final class SkippedBenchmark extends Benchmark {
 
 /// Thrown when benchmarks that should compute the same thing return
 /// different results, under `--verify` or a `verify` argument.
-final class OutputMismatchError extends Error {
+final class ResultMismatchError extends Error {
   /// Creates an error for [name] returning [actual] where [baselineName]
   /// returned [expected].
-  OutputMismatchError(
+  ResultMismatchError(
     this.baselineName,
     this.expected,
     this.name,
@@ -299,7 +299,7 @@ final class OutputMismatchError extends Error {
   final Object? actual;
 
   @override
-  String toString() => 'OutputMismatchError: "$name" returned '
+  String toString() => 'ResultMismatchError: "$name" returned '
       '${_preview(actual)}, but "$baselineName" returned '
       '${_preview(expected)}';
 }

@@ -2,15 +2,15 @@ import 'package:microbench/microbench.dart';
 
 import 'common.dart';
 
-// A user-defined renderer on the open TableRenderer class, and the built-in
-// renderers' parts: header, one group at a time, then footer, the way a
+// A user-defined renderer on the open Renderer class, and the built-in
+// renderers' parts: header, one suite at a time, then footer, the way a
 // renderer streams a table while it is measured.
 
 Future<void> extending() async {
   section('Extending: renderers');
-  final table = await runComparison(
+  final table = await compareTable(
     columns: ['Rate'],
-    groups: {
+    suites: {
       'sum': (_) => [
             SyncBenchmark.from('loop', () => _sum(100)),
             SyncBenchmark.from('formula', () => 99 * 100 ~/ 2),
@@ -22,44 +22,42 @@ Future<void> extending() async {
   );
 
   // Each renderer's parts, joined, are its whole render.
-  for (final renderer in <TableRenderer>[
-    const TextTableRenderer(separator: ' | '),
-    const MarkdownTableRenderer(),
-    const HtmlTableRenderer(),
-    const JsonTableRenderer(),
+  for (final renderer in <Renderer>[
+    const TextRenderer(separator: ' | '),
+    const MarkdownRenderer(),
+    const HtmlRenderer(),
+    const JsonRenderer(),
     const CsvRenderer(),
   ]) {
     final parts = StringBuffer(renderer.header(table));
-    for (final g in table.groups) {
-      parts.write(renderer.group(table, g));
+    for (final g in table.suites) {
+      parts.write(renderer.suite(table, g));
     }
     parts.write(renderer.footer(table));
-    check('${renderer.runtimeType}: header + groups + footer == render',
+    check('${renderer.runtimeType}: header + suites + footer == render',
         parts.toString(), renderer.render(table));
   }
-  check('TextTableRenderer.separator',
-      const TextTableRenderer(separator: ' | ').separator, ' | ');
+  check('TextRenderer.separator',
+      const TextRenderer(separator: ' | ').separator, ' | ');
 
-  // After the last table, runMain writes the renderer's trailer: where the
+  // After the last table, microbench writes the renderer's trailer: where the
   // benchmarks ran, in Markdown and HTML unless showEnvironment is false.
-  check('MarkdownTableRenderer.trailer',
-      const MarkdownTableRenderer().trailer('here'), '> Measured on here\n');
-  check('HtmlTableRenderer.trailer', const HtmlTableRenderer().trailer('here'),
+  check('MarkdownRenderer.trailer', const MarkdownRenderer().trailer('here'),
       '> Measured on here\n');
-  check(
-      'MarkdownTableRenderer.showEnvironment',
-      const MarkdownTableRenderer(showEnvironment: false).showEnvironment,
-      false);
-  check('HtmlTableRenderer.showEnvironment: false',
-      const HtmlTableRenderer(showEnvironment: false).trailer('here'), '');
+  check('HtmlRenderer.trailer', const HtmlRenderer().trailer('here'),
+      '> Measured on here\n');
+  check('MarkdownRenderer.showEnvironment',
+      const MarkdownRenderer(showEnvironment: false).showEnvironment, false);
+  check('HtmlRenderer.showEnvironment: false',
+      const HtmlRenderer(showEnvironment: false).trailer('here'), '');
   check('a user renderer writes no trailer',
       const CsvRenderer().trailer('here'), '');
 
   // A user renderer works wherever the built-in ones do.
   final out = StringBuffer();
-  await runComparison(
+  await compareTable(
     columns: ['Rate'],
-    groups: {
+    suites: {
       'csv': (_) => [SyncBenchmark.from('a', () => _sum(10))],
     },
     metric: Metric.rate,
@@ -68,21 +66,21 @@ Future<void> extending() async {
     renderer: const CsvRenderer(),
   );
   check('CsvRenderer output', out.toString().split('\n').first,
-      'group,variant,${table.columns.single}');
+      'suite,variant,${table.columns.single}');
 }
 
 /// Comma-separated values: one line per row, the score of each column.
-class CsvRenderer extends TableRenderer {
+class CsvRenderer extends Renderer {
   const CsvRenderer();
 
   @override
   String header(Comparison table) =>
-      'group,variant,${table.columns.join(',')}\n';
+      'suite,variant,${table.columns.join(',')}\n';
 
   @override
-  String group(Comparison table, ComparisonGroup group) => [
-        for (final row in group.rows)
-          '${group.name},${row.name},'
+  String suite(Comparison table, ComparisonSuite suite) => [
+        for (final row in suite.rows)
+          '${suite.name},${row.name},'
               '${row.cells.map((m) => m?.runtimeMicros ?? '').join(',')}\n',
       ].join();
 

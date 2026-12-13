@@ -10,7 +10,7 @@
 import 'package:microbench/microbench.dart';
 
 void main() {
-  group('Repeat one char, 1000 times', () {
+  suite('Repeat one char, 1000 times', () {
     benchmark('+ operator', () {
       var s = '';
       for (var i = 0; i < 1000; i++) {

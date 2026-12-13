@@ -13,37 +13,37 @@ import 'run_comparison.dart';
 import 'run_main.dart';
 import 'settings.dart';
 
-/// Set in the zone of a `runMain` body, which runs the declared benchmarks
+/// Set in the zone of a `microbench` body, which runs the declared benchmarks
 /// itself when the body ends.
-const runMainZoneKey = #microbench.runMain;
+const microbenchZoneKey = #microbench.microbench;
 
-typedef _Declared = ({String group, String? column, Benchmark benchmark});
+typedef _Declared = ({String suite, String? column, Benchmark benchmark});
 
 final _declared = <_Declared>[];
-final _groups = <String>[];
+final _suites = <String>[];
 var _scheduled = false;
 
-/// Groups the benchmarks declared in [body] under [name], like
-/// `package:test`'s `group`. Nested groups join their names with spaces.
-/// The benchmarks of a group are compared with the first one in it.
-void group(String name, void Function() body) {
-  _groups.add(name);
+/// Declares a suite: the benchmarks declared in [body], under [name], like
+/// `package:test`'s `group`. Nested suites join their names with spaces.
+/// The benchmarks of a suite are compared with the first one in it.
+void suite(String name, void Function() body) {
+  _suites.add(name);
   try {
     body();
   } finally {
-    _groups.removeLast();
+    _suites.removeLast();
   }
 }
 
 /// Declares a benchmark of [run], like `package:test`'s `test`.
 ///
 /// Declared benchmarks are measured together once `main` returns (or at the
-/// end of a `runMain` body), and printed as one table with a group per
-/// [group]:
+/// end of a `microbench` body), and printed as one table with a suite per
+/// [suite]:
 ///
 /// ```dart
 /// void main() {
-///   group('join 1000 words', () {
+///   suite('join 1000 words', () {
 ///     benchmark('join', () => words.join());
 ///     benchmark('StringBuffer', () => (StringBuffer()..writeAll(words)).toString());
 ///   });
@@ -51,7 +51,7 @@ void group(String name, void Function() body) {
 /// ```
 ///
 /// Give a [column] to measure one row over several inputs. Rows are matched
-/// by name within a group, and columns appear in the order first declared:
+/// by name within a suite, and columns appear in the order first declared:
 ///
 /// ```dart
 /// for (final n in [16, 1024]) {
@@ -77,16 +77,16 @@ void benchmark(
   FutureOr<void> Function()? teardown,
 }) {
   _declared.add((
-    group: _groups.join(' '),
+    suite: _suites.join(' '),
     column: column,
     benchmark: ClosureBenchmark(name, run,
         size: size, setup: setup, teardown: teardown),
   ));
-  if (_scheduled || Zone.current[runMainZoneKey] == true) return;
+  if (_scheduled || Zone.current[microbenchZoneKey] == true) return;
   _scheduled = true;
   Timer.run(() {
     _scheduled = false;
-    if (_declared.isNotEmpty) runMain(const [], () {});
+    if (_declared.isNotEmpty) microbench(const [], () {});
   });
 }
 
@@ -104,31 +104,31 @@ Future<void> countingDeclared(Future<void> Function() body) async {
 
 /// Measures every benchmark declared so far, and returns the tables.
 ///
-/// Groups that use the same metric and the same columns share a table; a
-/// metric is throughput when every benchmark of the group sets a `size`,
+/// Suites that use the same metric and the same columns share a table; a
+/// metric is throughput when every benchmark of the suite sets a `size`,
 /// otherwise runs per second.
 ///
 /// Throws:
-/// - [ArgumentError] if a group declares two runs with the same name and
+/// - [ArgumentError] if a suite declares two runs with the same name and
 ///   column.
 Future<List<Comparison>> runDeclared() async {
   final declared = List.of(_declared);
   // Counting cells first, they are measured after: keep them.
   if (Zone.current[cellCountZoneKey] == null) _declared.clear();
-  // Group name -> its declarations, in order.
-  final byGroup = <String, List<_Declared>>{};
+  // Suite name -> its declarations, in order.
+  final bySuite = <String, List<_Declared>>{};
   for (final d in declared) {
-    byGroup
-        .putIfAbsent(d.group.isEmpty ? 'Benchmarks' : d.group, () => [])
+    bySuite
+        .putIfAbsent(d.suite.isEmpty ? 'Benchmarks' : d.suite, () => [])
         .add(d);
   }
-  // Groups that share a metric and columns share a table.
+  // Suites that share a metric and columns share a table.
   final tables = <({
     Metric metric,
     List<String> columns,
-    Map<String, Map<String, List<Benchmark?>>> groups,
+    Map<String, Map<String, List<Benchmark?>>> suites,
   })>[];
-  for (final MapEntry(key: group, value: declarations) in byGroup.entries) {
+  for (final MapEntry(key: suite, value: declarations) in bySuite.entries) {
     final metric = declarations.every((d) => d.benchmark.size > 0)
         ? Metric.throughput
         : Metric.rate;
@@ -147,7 +147,7 @@ Future<List<Comparison>> runDeclared() async {
         cells.add(null);
       }
       if (cells[c] != null) {
-        throw ArgumentError.value('$group / ${d.benchmark.name} / $column',
+        throw ArgumentError.value('$suite / ${d.benchmark.name} / $column',
             'benchmark', 'is declared twice');
       }
       cells[c] = d.benchmark;
@@ -155,19 +155,19 @@ Future<List<Comparison>> runDeclared() async {
     final table = tables
         .where((t) => t.metric == metric && deepEquals(t.columns, columns));
     if (table.isEmpty) {
-      tables.add((metric: metric, columns: columns, groups: {group: rows}));
+      tables.add((metric: metric, columns: columns, suites: {suite: rows}));
     } else {
-      table.first.groups[group] = rows;
+      table.first.suites[suite] = rows;
     }
   }
-  final settings = BenchmarkSettings.current;
+  final settings = RunSettings.current;
   return [
-    for (final (:metric, :columns, :groups) in tables)
-      await runComparison(
+    for (final (:metric, :columns, :suites) in tables)
+      await compareTable(
         columns: columns,
-        groups: {
-          for (final MapEntry(key: group, value: rows) in groups.entries)
-            group: (c) => [
+        suites: {
+          for (final MapEntry(key: suite, value: rows) in suites.entries)
+            suite: (c) => [
                   for (final MapEntry(key: name, value: cells) in rows.entries)
                     (c < cells.length ? cells[c] : null) ??
                         SkippedBenchmark(name),
@@ -175,7 +175,7 @@ Future<List<Comparison>> runDeclared() async {
         },
         metric: metric,
         out: settings.sink,
-        renderer: settings.renderer ?? const TextTableRenderer(),
+        renderer: settings.renderer ?? const TextRenderer(),
       ),
   ];
 }

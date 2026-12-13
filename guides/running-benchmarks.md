@@ -32,13 +32,13 @@ results are within a few percent, run `--full` before deciding.
 ## Choosing rows
 
 ```sh
-dart run microbench --filter=join            # rows whose "title / group / row" matches
-dart run microbench --filter='^Encode / '    # a whole group
+dart run microbench --filter=join            # rows whose "title / suite / row" matches
+dart run microbench --filter='^Encode / '    # a whole suite
 ```
 
 The filter is a regular expression that ignores case, so `--filter=utf8`
-also matches `UTF8`. Filtering out a group's first row
-leaves that group without a baseline, so it shows no ratios.
+also matches `UTF8`. Filtering out a suite's first row
+leaves that suite without a baseline, so it shows no ratios.
 
 ## Choosing a runtime
 
@@ -97,7 +97,7 @@ Each benchmark shows its samples so far, its time per run, how much its
 samples vary (`±`: half their middle 50%, relative to their median;
 yellow above 2%) and how it compares with the cell's first benchmark so
 far. That `±` tells a noisy run early; it is not the table's margin,
-which needs every process. Before measuring, `runMain` runs the program
+which needs every process. Before measuring, `microbench` runs the program
 once without measuring, to count its cells, so the cell count and the bar
 show from the start; code outside the benchmarks runs twice, and its
 prints are dropped the first time. A program that throws then, or that
@@ -122,11 +122,11 @@ progress shows:
 
 `dart run benchmark/join_benchmark.dart` works too, on the JIT, with the
 default timing. Dart only gives command-line arguments to `main`, so to
-pass options that way, hand them to `runMain`:
+pass options that way, hand them to `microbench`:
 
 ```dart
-void main(List<String> args) => runMain(args, () {
-      group('Join', () {
+void main(List<String> args) => microbench(args, () {
+      suite('Join', () {
         // ...
       });
     });
@@ -149,11 +149,11 @@ dart run microbench benchmark/io_benchmark.dart --quick -- --input=big.bin
 ```
 
 The program receives them after a `--` as well (`--quick -- --input=big.bin`
-here). `runMain` reads options up to the `--`; read your own from what
+here). `microbench` reads options up to the `--`; read your own from what
 follows it:
 
 ```dart
-void main(List<String> args) => runMain(args, () {
+void main(List<String> args) => microbench(args, () {
       final input = args.skip(args.indexOf('--') + 1).first;
       // ...
     });
@@ -166,15 +166,15 @@ void main(List<String> args) => runMain(args, () {
 | `--quick` / `--full`     | shorter or longer runs (see above)                                                                                                                                                            |
 | `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean))                                             |
 | `--processes=N`          | measure in N processes and pool their samples (default 3 with `--full`, else 1)                                                                                                               |
-| `--filter=REGEX`         | only rows whose `title / group / row` matches, ignoring case                                                                                                                                  |
+| `--filter=REGEX`         | only rows whose `title / suite / row` matches, ignoring case                                                                                                                                  |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
 | `--out=FILE`             | also write the tables to FILE; Markdown and HTML end with the machine they ran on                                                                                                             |
-| `--verify`               | stop if the rows of a group return different results                                                                                                                                          |
+| `--verify`               | stop if the rows of a suite return different results                                                                                                                                          |
 | `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `plain` or `off` ([more](#progress))                                                                                          |
 | `--save=FILE`            | save every result as JSON lines                                                                                                                                                               |
 | `--baseline=FILE`        | compare with saved results; exit code 1 on a regression                                                                                                                                       |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                              |
-| `--update=FILE`          | measure again only the groups `--filter` matches and those FILE lacks, keep FILE's other cells, and report them all ([more](#updating-part-of-a-report))                                      |
+| `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, and report them all ([more](#updating-part-of-a-report))                                      |
 | `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                       |
 | `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)                                                                                                                                       |
 | `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                             |
@@ -194,23 +194,23 @@ dart run microbench --full --save=all.jsonl --out=BENCHMARK.md benchmark/string_
 dart run microbench --full --filter=join --update=all.jsonl --save=all.jsonl --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-With `--update=FILE`, the program runs as usual, but only some groups are
+With `--update=FILE`, the program runs as usual, but only some suites are
 measured:
 
-- **Whole groups.** A group is measured again, every row in every column,
+- **Whole suites.** A suite is measured again, every row in every column,
   when `--filter` matches one of its rows. Its rows alternate in rounds and
   its ratios compare them, so a row measured alone would not compare
   fairly with the others.
-- **What FILE lacks.** A group with a row or column FILE does not have,
+- **What FILE lacks.** A suite with a row or column FILE does not have,
   such as a benchmark you just added, is measured too, so `--update` without
   `--filter` fills in only what is new. A cell FILE saved as skipped counts
-  as saved: to measure it now, filter its group.
-- **The rest is kept.** Every other group shows FILE's cells. Groups the
+  as saved: to measure it now, filter its suite.
+- **The rest is kept.** Every other suite shows FILE's cells. Suites the
   program no longer has are left out.
 
 The program writes its whole report, its own headings included, so
 `--out` gets a complete file; `--save` writes the merged results, here back
-to the same file. A group measured again replaces FILE's cells.
+to the same file. A suite measured again replaces FILE's cells.
 
 Every cell records when it was measured, so `diff` and `--baseline` list
 only the cells measured again and count the others as "not measured

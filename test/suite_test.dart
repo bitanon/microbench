@@ -1,8 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart' hide group;
-import 'package:microbench/microbench.dart' as mb show group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/suite.dart' show runDeclared;
 import 'package:test/test.dart';
 
@@ -10,24 +9,23 @@ import 'utils.dart';
 
 /// Runs [declare] with [single] options and returns the declared tables.
 Future<List<Comparison>> declared(void Function() declare, {StringSink? out}) {
-  return BenchmarkSettings(options: single, out: out ?? StringBuffer())
-      .apply(() {
+  return RunSettings(options: single, out: out ?? StringBuffer()).apply(() {
     declare();
     return runDeclared();
   });
 }
 
 void main() {
-  group('benchmark and group', () {
+  group('benchmark and suite', () {
     test('nothing declared: no tables', () async {
       expect(await runDeclared(), isEmpty);
     });
 
-    test('nested groups join their names; a size means throughput', () async {
+    test('nested suites join their names; a size means throughput', () async {
       final out = StringBuffer();
       final tables = await declared(() {
-        mb.group('outer', () {
-          mb.group('inner', () {
+        suite('outer', () {
+          suite('inner', () {
             benchmark('a', () => 1, size: 4);
           });
           benchmark('b', () async => 2, size: 4);
@@ -35,11 +33,12 @@ void main() {
       }, out: out);
       final table = tables.single;
       expect(table.metric, same(Metric.throughput));
-      expect([for (final g in table.groups) g.name], ['outer inner', 'outer']);
+      expect([for (final g in table.suites) g.name], ['outer inner', 'outer']);
       expect(out.toString(), contains('outer inner  Throughput'));
     });
 
-    test('ungrouped benchmarks: a rate, with setup and teardown', () async {
+    test('benchmarks outside any suite: a rate, with setup and teardown',
+        () async {
       final calls = <String>[];
       final tables = await declared(() {
         benchmark('x', () => 1,
@@ -47,13 +46,13 @@ void main() {
             teardown: () => calls.add('teardown'));
       });
       expect(tables.single.metric, same(Metric.rate));
-      expect(tables.single.groups.single.name, 'Benchmarks');
+      expect(tables.single.suites.single.name, 'Benchmarks');
       expect(calls, ['setup', 'teardown']);
     });
 
     test('columns: rows by name, columns in the order declared', () async {
       final tables = await declared(() {
-        mb.group('g', () {
+        suite('g', () {
           for (final n in [1024, 32]) {
             benchmark('a', () => 'x' * n, size: n, column: '${n}B');
             benchmark('b', () async => List.filled(n, 0),
@@ -66,24 +65,24 @@ void main() {
       final table = tables.single;
       expect(table.columns, ['1024B', '32B']);
       expect(table.metric, same(Metric.throughput));
-      final rows = table.groups.single.rows;
+      final rows = table.suites.single.rows;
       expect([for (final r in rows) r.name], ['a', 'b', 'c']);
       expect(rows[2].cells[0], isNull);
       expect(rows[2].cells[1], isNotNull);
     });
 
-    test('groups of a different shape get tables of their own', () async {
+    test('suites of a different shape get tables of their own', () async {
       final tables = await declared(() {
-        mb.group('sized', () => benchmark('a', () => 1, size: 4));
-        mb.group('per input', () {
+        suite('sized', () => benchmark('a', () => 1, size: 4));
+        suite('per input', () {
           benchmark('a', () => 1, column: 'x');
           benchmark('a', () => 1, column: 'y');
         });
-        mb.group('sized too', () => benchmark('b', () => 1, size: 8));
+        suite('sized too', () => benchmark('b', () => 1, size: 8));
       });
       expect(tables, hasLength(2));
       expect(
-          [for (final g in tables[0].groups) g.name], ['sized', 'sized too']);
+          [for (final g in tables[0].suites) g.name], ['sized', 'sized too']);
       expect(tables[0].columns, ['Throughput']);
       expect(tables[1].columns, ['x', 'y']);
       expect(tables[1].metric, same(Metric.rate));
@@ -95,7 +94,7 @@ void main() {
       final out = StringBuffer();
       // The run is scheduled in this zone, so quiet reaches it too.
       await quiet(() async {
-        BenchmarkSettings(out: out, options: single).apply(() {
+        RunSettings(out: out, options: single).apply(() {
           benchmark('auto', () => 1);
         });
         for (var i = 0; i < 200 && out.isEmpty; i++) {
@@ -105,21 +104,21 @@ void main() {
       expect(out.toString(), contains('auto'));
     });
 
-    test('inside runMain, after the body, even across awaits', () async {
+    test('inside microbench, after the body, even across awaits', () async {
       final tables = <Comparison>[];
-      await quiet(() => BenchmarkSettings(
+      await quiet(() => RunSettings(
             out: StringBuffer(),
             options: single,
             onComparison: tables.add,
-          ).apply(() => runMain([], () async {
+          ).apply(() => microbench([], () async {
                 benchmark('declared', () => 1);
                 // The after-main timer would fire here if it were scheduled.
                 await Future<void>.delayed(const Duration(milliseconds: 20));
                 await closures('compared', {'x': () => 1});
               })));
       // The comparison first, then the declared benchmarks, both inside
-      // runMain: none was measured outside it.
-      expect([for (final t in tables) t.groups.single.name],
+      // microbench: none was measured outside it.
+      expect([for (final t in tables) t.suites.single.name],
           ['compared', 'Benchmarks']);
     });
   });

@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -14,8 +14,8 @@ Measurement around(double micros) => Measurement.fromSamples(
 Comparison on(Map<String, String> environment) => Comparison(
       columns: ['x'],
       environment: environment,
-      groups: [
-        ComparisonGroup('g', [
+      suites: [
+        ComparisonSuite('g', [
           ComparisonRow('r', [fixed(1)])
         ]),
       ],
@@ -97,11 +97,11 @@ void main() {
     test('matches whole path components, not their joined text', () {
       Comparison ambiguous(double time) => Comparison(columns: [
             'x'
-          ], groups: [
-            ComparisonGroup('A / B', [
+          ], suites: [
+            ComparisonSuite('A / B', [
               ComparisonRow('C', [fixed(time)])
             ]),
-            ComparisonGroup('A', [
+            ComparisonSuite('A', [
               ComparisonRow('B / C', [fixed(1)])
             ]),
           ]);

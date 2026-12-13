@@ -265,12 +265,12 @@ final class Measurement {
   /// when this measurement pools several processes; empty for one.
   final List<int> processRounds;
 
-  /// When this was measured, in UTC: `runComparison` records it as each
-  /// column of a group finishes, and a pooled measurement takes the latest
+  /// When this was measured, in UTC: `compareTable` records it as each
+  /// column of a suite finishes, and a pooled measurement takes the latest
   /// of its parts. `null` when unknown, such as for a measurement made
   /// some other way or saved by an earlier version.
   ///
-  /// A cell that `runMain --update` kept from the saved run keeps its time,
+  /// A cell that `microbench --update` kept from the saved run keeps its time,
   /// so `microbench diff` can tell it from the cells measured again (see
   /// `BenchmarkChange.isKept`).
   final DateTime? measuredAt;
@@ -285,10 +285,10 @@ final class Measurement {
   double get runtimeSeconds => runtimeMicros / 1e6;
 
   /// Runs per second, from [runtimeMicros].
-  double get rate => 1e6 / runtimeMicros;
+  double get runsPerSecond => 1e6 / runtimeMicros;
 
-  /// Units per second: [size] times [rate].
-  double get speed => size * rate;
+  /// Units per second: [size] times [runsPerSecond].
+  double get throughput => size * runsPerSecond;
 
   /// [deviationMicros] as a fraction of [runtimeMicros]: 0.02 means a
   /// typical batch strayed about 2% from the median. For the precision of

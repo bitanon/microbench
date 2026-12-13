@@ -3,7 +3,7 @@
 
 import 'dart:math' as math;
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -90,25 +90,25 @@ void main() {
     });
   });
 
-  group('ratioText', () {
+  group('formatRatio', () {
     test('says faster or slower by the ratio of the scores', () {
-      expect(ratioText(3, 1), '3x faster');
-      expect(ratioText(1, 4), '4x slower');
+      expect(formatRatio(3, 1), '3x faster');
+      expect(formatRatio(1, 4), '4x slower');
     });
 
     test('wraps the text in the given brackets', () {
-      expect(ratioText(3, 2, '(', ')'), '(1.5x faster)');
+      expect(formatRatio(3, 2, '(', ')'), '(1.5x faster)');
     });
 
     test('shows 1x when equal to two decimals', () {
-      expect(ratioText(1, 1), '1x faster');
-      expect(ratioText(1.001, 1), '1x faster');
-      expect(ratioText(1, 1.001), '1x slower');
+      expect(formatRatio(1, 1), '1x faster');
+      expect(formatRatio(1.001, 1), '1x faster');
+      expect(formatRatio(1, 1.001), '1x slower');
     });
 
     test('is empty when a score is not positive', () {
-      expect(ratioText(0, 1), '');
-      expect(ratioText(1, 0), '');
+      expect(formatRatio(0, 1), '');
+      expect(formatRatio(1, 0), '');
     });
   });
 }

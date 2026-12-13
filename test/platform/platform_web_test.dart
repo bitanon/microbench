@@ -9,7 +9,7 @@ library;
 
 import 'dart:async';
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/environment.dart';
 import 'package:test/test.dart';
 
@@ -38,10 +38,9 @@ void main() {
   group('trailer', () {
     test('nothing names the machine on the web', () async {
       final out = StringBuffer();
-      await BenchmarkSettings(out: out).apply(() => runMain(
+      await RunSettings(out: out).apply(() => microbench(
             ['--format=md'],
-            () =>
-                closures('t', {'a': () => 1}, options: BenchmarkOptions.quick),
+            () => closures('t', {'a': () => 1}, options: MeasureOptions.quick),
           ));
       expect(out.toString(), contains('| t | a |'));
       expect(out.toString(), isNot(contains('Measured on')));
@@ -52,7 +51,7 @@ void main() {
     test('measures in one process, and says so', () async {
       var ran = 0;
       final lines =
-          await printed(() => runMain(['--processes=2'], () => ran++));
+          await printed(() => microbench(['--processes=2'], () => ran++));
       expect(ran, 1);
       expect(
           lines,
@@ -62,7 +61,7 @@ void main() {
 
     test('the --full default of 3 processes is silent', () async {
       var ran = 0;
-      final lines = await printed(() => runMain(['--full'], () => ran++));
+      final lines = await printed(() => microbench(['--full'], () => ran++));
       expect(ran, 1);
       expect(lines, isEmpty);
     });

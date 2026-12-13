@@ -12,14 +12,14 @@ import 'run_main.dart';
 
 const _key = #microbench.settings;
 
-/// Defaults for every comparison started inside [apply]: `runMain` applies
+/// Defaults for every comparison started inside [apply]: `microbench` applies
 /// the ones it reads from the command line.
 ///
-/// `runComparison` and declared `benchmark`s use a setting whenever the
+/// `compareTable` and declared `benchmark`s use a setting whenever the
 /// matching argument is not given.
-final class BenchmarkSettings {
+final class RunSettings {
   /// Creates settings.
-  const BenchmarkSettings({
+  const RunSettings({
     this.options,
     this.filter,
     this.renderer,
@@ -36,39 +36,39 @@ final class BenchmarkSettings {
   /// The second case is what lets a plain `void main()` honor the runner's
   /// options, such as `dart run microbench --quick my_benchmark.dart` or
   /// `MICROBENCH_ARGS=--quick dart run my_benchmark.dart`.
-  static BenchmarkSettings get current =>
-      Zone.current[_key] as BenchmarkSettings? ?? environmentSettings();
+  static RunSettings get current =>
+      Zone.current[_key] as RunSettings? ?? environmentSettings();
 
   /// Timing parameters.
-  final BenchmarkOptions? options;
+  final MeasureOptions? options;
 
-  /// Only rows whose `title / group / row` path matches are measured.
+  /// Only rows whose `title / suite / row` path matches are measured.
   final RegExp? filter;
 
   /// The output format.
-  final TableRenderer? renderer;
+  final Renderer? renderer;
 
   /// Extra names for `--format`, mapped to a renderer of your own. A name
   /// given to `--format`, or found as the extension of `--out`, picks the
-  /// matching renderer, so `formats: {'csv': CsvTableRenderer()}` enables
+  /// matching renderer, so `formats: {'csv': CsvRenderer()}` enables
   /// `--format=csv` and `--out=results.csv`. A name may replace a built-in.
-  final Map<String, TableRenderer> formats;
+  final Map<String, Renderer> formats;
 
   /// Where tables are written.
   final StringSink? out;
 
-  /// Whether to check that the rows of a group return equal results.
+  /// Whether to check that the rows of a suite return equal results.
   final bool verify;
 
   /// Called with every finished comparison, for example to save results.
   final void Function(Comparison table)? onComparison;
 
-  /// Whether the row [row] of [group] in a table titled [title] passes the
+  /// Whether the row [row] of [suite] in a table titled [title] passes the
   /// [filter].
-  bool includes(String? title, String group, String row) {
+  bool includes(String? title, String suite, String row) {
     final f = filter;
     if (f == null) return true;
-    return f.hasMatch([if (title != null) title, group, row].join(' / '));
+    return f.hasMatch([if (title != null) title, suite, row].join(' / '));
   }
 
   /// Runs [body] with these settings in effect, and returns its result.
@@ -76,7 +76,7 @@ final class BenchmarkSettings {
 }
 
 /// What a comparison falls back to when its caller does not say.
-extension SettingsDefaults on BenchmarkSettings {
+extension SettingsDefaults on RunSettings {
   /// Where tables go when no caller gives a sink: [out], else the console.
   StringSink get sink => out ?? platform.standardOutput();
 }

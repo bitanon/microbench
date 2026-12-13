@@ -76,7 +76,7 @@ String formatDuration(num micros) {
 /// `2.5x faster` or `2.5x slower` for [score] against [baseline], wrapped in
 /// [prefix] and [suffix], even `1x` when they are equal to two decimals;
 /// empty only when either is not positive.
-String ratioText(
+String formatRatio(
   double score,
   double baseline, [
   String prefix = '',

@@ -12,7 +12,7 @@ Join 1000 words  Rate
   + operator     3.62K ops/s (13.63x slower)
 ```
 
-- **Top-left** is the group name: the name you gave `group`.
+- **Top-left** is the suite name: the name you gave `suite`.
 - **The column header** is the metric (here `Rate`), or the input of that
   column when you gave `benchmark` a `column`.
 - **The first row is the default baseline.** Other rows show how much faster or
@@ -90,7 +90,7 @@ optimized away. Return the result from run().
 
 ## The one-line summary
 
-`measureRate` on a benchmark class prints a single line:
+`report` on a benchmark class prints a single line:
 
 ```text
 + operator: 8.51K ops/s | 117.55 us/run ±0.4% (3440 runs, 40 samples)
@@ -136,11 +136,11 @@ Join 1000 words / + operator / Rate    278.56 us  275.28 us  -1.2%   unchanged
 ## When the run stops with an error
 
 ```text
-OutputMismatchError: "join with spaces" returned word0 word1 word2 ...,
+ResultMismatchError: "join with spaces" returned word0 word1 word2 ...,
 but "join" returned word0word1word2 ...
 ```
 
-You ran with `--verify` and two benchmarks in a group returned different
+You ran with `--verify` and two benchmarks in a suite returned different
 results. Fix the one that is wrong, or leave out `--verify` if the results are
 meant to differ.
 

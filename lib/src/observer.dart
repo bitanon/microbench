@@ -3,12 +3,12 @@
 
 import 'dart:async';
 
-/// The zone key of the [RunObserver] that `runMain` installs for progress
+/// The zone key of the [RunObserver] that `microbench` installs for progress
 /// reporting.
 const runObserverKey = #microbench.runObserver;
 
-/// The zone key of a function that `runMain` sets to count cells before
-/// measuring them: inside it, `runComparison` measures and writes nothing,
+/// The zone key of a function that `microbench` sets to count cells before
+/// measuring them: inside it, `compareTable` measures and writes nothing,
 /// and passes it the number of cells it would measure, and `measureAll`
 /// throws [CountingStopped].
 const cellCountZoneKey = #microbench.countCells;
@@ -27,11 +27,11 @@ RunObserver? currentRunObserver() =>
 /// Receives what the measuring is doing, for progress reporting. The engine
 /// calls it between timed batches, never inside one.
 abstract class RunObserver {
-  /// A comparison starts measuring the rows [names] in [column] of [group],
+  /// A comparison starts measuring the rows [names] in [column] of [suite],
   /// in the table titled [title].
   void cellsStarting(
     String? title,
-    String group,
+    String suite,
     String column,
     List<String> names,
   );

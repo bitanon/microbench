@@ -6,7 +6,7 @@
 
 import 'dart:async';
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/engine.dart' show engineClockKey, measureAll;
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/observer.dart';
@@ -173,8 +173,8 @@ void main() {
           options: twoRounds,
           verify: true,
         ),
-        throwsWith<OutputMismatchError>(
-            'OutputMismatchError: "B" returned 2, but "A" returned 1'),
+        throwsWith<ResultMismatchError>(
+            'ResultMismatchError: "B" returned 2, but "A" returned 1'),
       );
       expect(log, [
         'A.setup', 'A', 'B.setup', 'B', //
@@ -202,7 +202,7 @@ void main() {
   group('sampling', () {
     test('exactly the requested samples, one run each', () {
       final m = SyncBenchmark.from('one', () => 1).measureSync(
-          const BenchmarkOptions(
+          const MeasureOptions(
               warmup: Duration.zero,
               batchTarget: Duration.zero,
               samples: 7,
@@ -216,7 +216,7 @@ void main() {
 
     test('a batch a coarse clock times as zero grows instead', () async {
       final m = await runZoned(
-        () => SyncBenchmark.from('one', () => 1).measure(const BenchmarkOptions(
+        () => SyncBenchmark.from('one', () => 1).measure(const MeasureOptions(
             warmup: Duration.zero,
             batchTarget: Duration.zero,
             samples: 3,
@@ -231,7 +231,7 @@ void main() {
 
     test('rounds and samples below 1 count as 1', () {
       final m = SyncBenchmark.from('one', () => 1).measureSync(
-          const BenchmarkOptions(
+          const MeasureOptions(
               warmup: Duration.zero,
               batchTarget: Duration.zero,
               samples: 0,
@@ -248,7 +248,7 @@ void main() {
 
     test('a run slower than the duration gets one sample per round', () {
       final m = SyncBenchmark.from('slow', () => spin(3000)).measureSync(
-          const BenchmarkOptions(
+          const MeasureOptions(
               warmup: Duration.zero,
               batchTarget: Duration(milliseconds: 1),
               samples: 40,
@@ -264,7 +264,7 @@ void main() {
         SyncBenchmark.from('a', () => spin(2000)),
         SyncBenchmark.from('b', () => spin(2000)),
       ],
-          options: const BenchmarkOptions(
+          options: const MeasureOptions(
               warmup: Duration.zero,
               batchTarget: Duration(milliseconds: 1),
               samples: 1000,
@@ -277,7 +277,7 @@ void main() {
 
   group('warmup', () {
     test('a trivial run ends promptly', () async {
-      const warm = BenchmarkOptions(
+      const warm = MeasureOptions(
           warmup: Duration(milliseconds: 50), samples: 1, rounds: 1);
       final watch = Stopwatch()..start();
       await measureAll([SyncBenchmark.from('one', () => 1)], options: warm);
@@ -293,7 +293,7 @@ void main() {
       SyncBenchmark.from('speeds up', () {
         if (++calls <= 4) spin(2000);
         return 1;
-      }).measureSync(const BenchmarkOptions(
+      }).measureSync(const MeasureOptions(
           warmup: Duration(microseconds: 1),
           batchTarget: Duration(milliseconds: 1),
           samples: 1,
@@ -306,7 +306,7 @@ void main() {
       SyncBenchmark.from('slow', () {
         calls++;
         return spin(5000);
-      }).measureSync(const BenchmarkOptions(
+      }).measureSync(const MeasureOptions(
           warmup: Duration(milliseconds: 1),
           batchTarget: Duration(milliseconds: 1),
           samples: 1,
@@ -324,7 +324,7 @@ void main() {
       var calls = 0;
       int count() => ++calls;
       const options =
-          BenchmarkOptions(warmup: Duration.zero, samples: 3, rounds: 3);
+          MeasureOptions(warmup: Duration.zero, samples: 3, rounds: 3);
       final m = await runZoned(
         () => measureAll([
           SyncBenchmark.from('sync', count),
@@ -361,7 +361,7 @@ void main() {
       var calls = 0;
       await runZoned(
         () => measureAll([SyncBenchmark.from('sync', () => ++calls)],
-            options: const BenchmarkOptions(
+            options: const MeasureOptions(
                 warmup: Duration.zero, samples: 1, rounds: 1)),
         zoneValues: {engineClockKey: () => _SecondsClock(1)},
       );
@@ -377,7 +377,7 @@ void main() {
       SyncBenchmark.from('ever faster', () {
         if (cost > 200) cost -= 30;
         return spin(cost);
-      }).measureSync(const BenchmarkOptions(
+      }).measureSync(const MeasureOptions(
           warmup: Duration.zero,
           batchTarget: Duration(microseconds: 100),
           samples: 1,

@@ -11,26 +11,26 @@ import 'dart:convert';
 
 import 'package:microbench/microbench.dart';
 
-Future<Comparison> run(String Function(List<String>) join) => runComparison(
+Future<Comparison> run(String Function(List<String>) join) => compareTable(
       columns: ['Rate'],
-      groups: {
+      suites: {
         'Join 1000 words': (_) => [
               SyncBenchmark.from('join', () => join(List.filled(1000, 'word'))),
             ],
       },
       metric: Metric.rate,
-      options: BenchmarkOptions.quick,
+      options: MeasureOptions.quick,
     );
 
 Future<void> main() async {
   // "Before": save the results. A file works the same way: one JSON line
-  // per table, read back with parseComparisons.
+  // per table, read back with Comparison.parseAll.
   final saved = '${jsonEncode((await run((w) => w.join())).toJson())}\n';
 
   // "After": the same benchmark, now doing twice the work.
   final after = await run((w) => w.join() + w.join());
 
-  final diff = BenchmarkDiff(parseComparisons(saved), [after]);
+  final diff = BenchmarkDiff(Comparison.parseAll(saved), [after]);
   print(diff.render());
   print('');
 

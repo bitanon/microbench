@@ -77,9 +77,9 @@ class _Capture implements Stdout {
 
 /// The only cell of the only table saved at [path].
 Measurement savedCell(String path) =>
-    parseComparisons(File(path).readAsStringSync())
+    Comparison.parseAll(File(path).readAsStringSync())
         .single
-        .groups
+        .suites
         .single
         .rows
         .single

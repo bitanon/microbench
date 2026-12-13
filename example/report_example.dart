@@ -13,9 +13,9 @@ Future<void> main() async {
   // Everything written also goes to the console; folders are created.
   final report = ReportFile('build/report/BENCHMARK.md');
   report.writeln('## Benchmarks\n');
-  await runComparison(
+  await compareTable(
     columns: ['Rate'],
-    groups: {
+    suites: {
       'Repeat one char, 100 times': (_) => [
             SyncBenchmark.from(
                 'StringBuffer',
@@ -25,10 +25,10 @@ Future<void> main() async {
           ],
     },
     metric: Metric.rate,
-    options: BenchmarkOptions.quick,
+    options: MeasureOptions.quick,
     out: report,
-    renderer: const HtmlTableRenderer(),
+    renderer: const HtmlRenderer(),
   );
-  report.writeln('> ${environmentSummary()}');
+  report.writeln('> ${describeEnvironment()}');
   report.close();
 }

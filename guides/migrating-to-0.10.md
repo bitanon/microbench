@@ -1,0 +1,79 @@
+# Migrating to microbench 0.10
+
+microbench 0.10.0 renames most of its API and removes the parts few
+programs used. Most programs need only the search-and-replace table below.
+Runs saved by 0.9 still load, so your baselines keep working.
+
+## Renamed
+
+Replace each name on the left with the one on the right. The new names
+also end a clash: `suite` no longer hides `package:test`'s `group`, so a
+file can import both without a prefix or `hide`.
+
+| 0.9                                           | 0.10                                          |
+| --------------------------------------------- | --------------------------------------------- |
+| `runMain(args, body)`                         | `microbench(args, body)`                      |
+| `group(name, body)`                           | `suite(name, body)`                           |
+| `runComparison(groups: ...)`                  | `compareTable(suites: ...)`                   |
+| `BenchmarkOptions`                            | `MeasureOptions`                              |
+| `BenchmarkSettings`                           | `RunSettings`                                 |
+| `Benchmark.measureRate()`                     | `Benchmark.report()`                          |
+| `Benchmark.measureDiff(others)`               | `Benchmark.compareWith(others)`               |
+| `OutputMismatchError`                         | `ResultMismatchError`                         |
+| `Measurement.rate`                            | `Measurement.runsPerSecond`                   |
+| `Measurement.speed`                           | `Measurement.throughput`                      |
+| `parseComparisons(text)`                      | `Comparison.parseAll(text)`                   |
+| `ComparisonGroup`                             | `ComparisonSuite`                             |
+| `Comparison.groups`, `Comparison.groupHeader` | `Comparison.suites`, `Comparison.suiteHeader` |
+| `TableRenderer`                               | `Renderer`                                    |
+| `TableRenderer.group(table, group)`           | `Renderer.suite(table, suite)`                |
+| `TextTableRenderer`                           | `TextRenderer`                                |
+| `MarkdownTableRenderer`                       | `MarkdownRenderer`                            |
+| `HtmlTableRenderer`                           | `HtmlRenderer`                                |
+| `JsonTableRenderer`                           | `JsonRenderer`                                |
+| `ratioText`                                   | `formatRatio`                                 |
+| `environmentSummary()` (`io.dart`)            | `describeEnvironment()`                       |
+
+Messages say "suite" where they said "group", for example
+`Suite "Encode" has 2 benchmarks in column 1 but 1 in column 0`.
+
+## Removed
+
+| 0.9                                                           | 0.10                                                                                                      |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `compare(title, {name: f})`                                   | `suite(title, () { benchmark(name, f); })`, or `compareTable` for the table in code                       |
+| `matrix(name, cases: ..., variants: ...)`                     | a `suite` that declares `benchmark(variant, () => f(input), column: '$input')` for each variant and input |
+| `microbench pool a.jsonl b.jsonl`                             | `--processes=N`, which pools the samples of N processes in one run                                        |
+| `--merge=pool`                                                | none: `--update` replaces the cells of the suites it measures again                                       |
+| `--statistic=iq-mean`, `hodges-lehmann` or `fenced-mean`      | `trimmed-mean` (the default), `median`, `p10` or `mean`                                                   |
+| `--batch=MS`                                                  | `MeasureOptions(batchTarget: ...)` in code                                                                |
+| `--progress=line`                                             | `--progress=rich` (one line when the panel does not fit) or `--progress=plain`                            |
+| `measureAll`, `deepEquals`, `mannWhitneyP`, `poolComparisons` | none: the tables measure, verify and test the samples themselves                                          |
+| `currentEnvironment()`, `detectRuntime()`                     | `table.environment`, whose `runtime` key names the runtime                                                |
+
+`compare` returned the measured table. To keep using it in code, call
+`compareTable`:
+
+```dart
+// 0.9
+final table = await compare('Join', {'join': join});
+
+// 0.10
+final table = await compareTable(
+  columns: ['Rate'],
+  metric: Metric.rate,
+  suites: {'Join': (_) => [SyncBenchmark.from('join', join)]},
+);
+```
+
+## Saved runs
+
+- **0.9 files load.** 0.10 writes the keys `suites` and `suiteHeader`, and
+  still reads 0.9's `groups` and `groupHeader`. `--baseline`, `--update`
+  and `microbench diff` accept files saved by 0.9.
+- **Your own tools** that read the JSON must read `suites` and
+  `suiteHeader` in files saved by 0.10.
+- **Removed statistics.** A file saved with `iq-mean`, `hodges-lehmann` or
+  `fenced-mean` loads summarized again from its samples by the trimmed
+  mean, so its numbers can move slightly. A file saved without samples
+  cannot be summarized again, and loading it fails.

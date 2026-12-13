@@ -10,8 +10,8 @@
 ///    then repeated until the per-run time stops improving. The benchmarks
 ///    of one comparison take turns, one batch each. The fastest per-run
 ///    time seen sizes the measured batches.
-/// 3. **Rounds**: [BenchmarkOptions.samples] timed batches, split into
-///    [BenchmarkOptions.rounds] rounds that visit the benchmarks of one
+/// 3. **Rounds**: [MeasureOptions.samples] timed batches, split into
+///    [MeasureOptions.rounds] rounds that visit the benchmarks of one
 ///    comparison in A B, B A order.
 ///
 /// Every benchmark is timed by the same two loops, [_timeSync] and
@@ -49,7 +49,7 @@ const _noise = 0.002;
 /// run until it speeds up, so even a window of one call needs this many.
 const _quietWindows = 4;
 
-/// The longest warmup may run past [BenchmarkOptions.warmup] while a run
+/// The longest warmup may run past [MeasureOptions.warmup] while a run
 /// keeps speeding up, in microseconds.
 const _maxExtraWarmup = 2000000;
 
@@ -174,7 +174,7 @@ class _Session {
   _Session(this.benchmark, this.options, this.index, this.observer);
 
   final Benchmark benchmark;
-  final BenchmarkOptions options;
+  final MeasureOptions options;
 
   /// This benchmark's position, for [observer].
   final int index;
@@ -440,11 +440,11 @@ class _Session {
       );
 }
 
-/// How [BenchmarkOptions.samples] and [BenchmarkOptions.duration] split
+/// How [MeasureOptions.samples] and [MeasureOptions.duration] split
 /// into rounds: the samples each benchmark records per round, and the
 /// microseconds it may spend on them.
 ({int rounds, int perRound, double budget}) _schedule(
-  BenchmarkOptions options,
+  MeasureOptions options,
 ) {
   final rounds = options.rounds < 1 ? 1 : options.rounds;
   final samples = options.samples < 1 ? 1 : options.samples;
@@ -472,10 +472,10 @@ class _Session {
 /// - [equals]: the equality for [verify]; [deepEquals] by default.
 ///
 /// Throws:
-/// - [OutputMismatchError] if [verify] is set and results differ.
+/// - [ResultMismatchError] if [verify] is set and results differ.
 Future<List<Measurement?>> measureAll(
   List<Benchmark> benchmarks, {
-  BenchmarkOptions options = BenchmarkOptions.standard,
+  MeasureOptions options = MeasureOptions.standard,
   bool verify = false,
   bool Function(Object? a, Object? b) equals = deepEquals,
 }) async {
@@ -556,7 +556,7 @@ void _verify(List<_Session> open, bool Function(Object?, Object?) equals) {
   final first = open.first;
   for (final s in open.skip(1)) {
     if (!equals(first.result, s.result)) {
-      throw OutputMismatchError(
+      throw ResultMismatchError(
         first.benchmark.name,
         first.result,
         s.benchmark.name,
@@ -569,7 +569,7 @@ void _verify(List<_Session> open, bool Function(Object?, Object?) equals) {
 /// Measures [benchmark] synchronously: [measureAll] for one sync benchmark.
 Measurement measureSyncBenchmark(
   SyncBenchmark benchmark,
-  BenchmarkOptions options,
+  MeasureOptions options,
 ) {
   final observer = currentRunObserver();
   observer?.measuring([benchmark.name]);

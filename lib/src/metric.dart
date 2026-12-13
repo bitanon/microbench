@@ -25,7 +25,7 @@ final class Metric {
     return Metric(
       name: '$unit/s',
       score: _speed,
-      format: (m) => '${formatCount(m.speed)} $unit/s',
+      format: (m) => '${formatCount(m.throughput)} $unit/s',
     );
   }
 
@@ -72,9 +72,10 @@ final class Metric {
   /// The text shown for a measurement.
   final String Function(Measurement m) format;
 
-  static double _speed(Measurement m) => m.speed;
-  static double _rate(Measurement m) => m.rate;
-  static String _bitRate(Measurement m) => formatBitRate(m.speed);
-  static String _opsRate(Measurement m) => '${formatCount(m.rate)} ops/s';
+  static double _speed(Measurement m) => m.throughput;
+  static double _rate(Measurement m) => m.runsPerSecond;
+  static String _bitRate(Measurement m) => formatBitRate(m.throughput);
+  static String _opsRate(Measurement m) =>
+      '${formatCount(m.runsPerSecond)} ops/s';
   static String _runtime(Measurement m) => formatDuration(m.runtimeMicros);
 }

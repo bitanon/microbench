@@ -57,7 +57,7 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   is added to that list on purpose; everything else in `lib/src/` is
   internal.
 - `lib/io.dart`: the core plus native helpers (`ReportFile`,
-  `environmentSummary`).
+  `describeEnvironment`).
 - `lib/src/`, one file per concern:
   - values: `format.dart`, `metric.dart`, `options.dart`, `statistic.dart`,
     `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,
@@ -68,8 +68,8 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
     `run_comparison.dart`, `renderers.dart`, `diff.dart`, `pool.dart`
     (pooling the cells of the processes of `--processes`, and the saved
     run `--update` brings up to date);
-  - entry points: `suite.dart` (`benchmark`/`group`), `settings.dart` (zone-scoped
-    `BenchmarkSettings`), `run_main.dart` (options parsing, `runMain`);
+  - entry points: `suite.dart` (`benchmark`/`suite`), `settings.dart` (zone-scoped
+    `RunSettings`), `run_main.dart` (options parsing, `microbench`);
   - `platform/`: `dart:io` access for the core, through `platform_io.dart`
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
@@ -91,7 +91,7 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   user cannot change. Defaults are fine; lock-in is not.
 - **Zero runtime dependencies.** No `dependencies:` in `pubspec.yaml`.
 - **Nothing in a benchmark program may slow what it measures.** Code that
-  `runMain` can reach is compiled into the user's program, and the AOT
+  `microbench` can reach is compiled into the user's program, and the AOT
   compiler's whole-program type analysis then shapes the user's code too.
   Never `Process.runSync` in `lib/`: the SDK decodes its output with an
   untyped `decode` call, after which every `decode` method of the program

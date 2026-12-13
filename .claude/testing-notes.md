@@ -13,7 +13,7 @@ The skill's layout, with these folders:
 test/
   <feature>_test.dart   one per public feature, named after its lib/src file
                         (benchmark, comparison, measurement, suite, ...)
-  run_main_test.dart    runMain's web-safe options; run_main_io_test.dart
+  run_main_test.dart    microbench's web-safe options; run_main_io_test.dart
                         the native ones (--processes, --progress, --out)
   command_test.dart     the executable: run, diff, help (VM)
   runner_test.dart      planRun, findBenchmarks, runBenchmarks (VM)
@@ -21,13 +21,13 @@ test/
   platform/             lib/src/platform twins: platform_io_test.dart (VM),
                         platform_web_test.dart (node and wasm)
   utils.dart            web-safe helpers: options, fixed(), FixedBenchmark,
-                        sampleGroups(), oneColumn(), closures(),
+                        sampleSuites(), oneColumn(), closures(),
                         CsvRenderer, spin()
   io_utils.dart         VM-only helpers: temp and build folders, savedCell()
 ```
 
 - **Groups** are named after the class or function (`'Measurement.pooled'`,
-  `'parseComparisons rejection'`).
+  `'Comparison.parseAll rejection'`).
 
 ## Specifics
 

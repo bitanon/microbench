@@ -8,7 +8,7 @@
 /// import 'package:microbench/microbench.dart';
 ///
 /// void main() {
-///   group('sum', () {
+///   suite('sum', () {
 ///     benchmark('loop', () => sumLoop(data));
 ///     benchmark('fold', () => data.fold<int>(0, (a, b) => a + b));
 ///   });
@@ -18,25 +18,17 @@
 /// Run it with `dart run microbench --quick`. This library runs on every
 /// platform, including the web. For report files, also import
 /// `package:microbench/io.dart`.
-///
-/// Its `group` clashes with `package:test`'s; in a file that needs both,
-/// import one of them with a prefix.
 library;
 
 export 'src/benchmark.dart'
     show
         AsyncBenchmark,
         Benchmark,
-        OutputMismatchError,
+        ResultMismatchError,
         SkippedBenchmark,
         SyncBenchmark;
 export 'src/comparison.dart'
-    show
-        Comparison,
-        ComparisonCell,
-        ComparisonGroup,
-        ComparisonRow,
-        parseComparisons;
+    show Comparison, ComparisonCell, ComparisonRow, ComparisonSuite;
 export 'src/diff.dart' show BenchmarkChange, BenchmarkDiff, ChangeKind;
 export 'src/format.dart'
     show
@@ -44,21 +36,21 @@ export 'src/format.dart'
         formatCount,
         formatDecimal,
         formatDuration,
-        formatSize,
-        ratioText;
+        formatRatio,
+        formatSize;
 export 'src/measurement.dart' show Measurement;
 export 'src/metric.dart' show Metric;
-export 'src/options.dart' show BenchmarkOptions;
+export 'src/options.dart' show MeasureOptions;
 export 'src/renderers.dart'
     show
         CellStyle,
-        HtmlTableRenderer,
-        JsonTableRenderer,
-        MarkdownTableRenderer,
-        TableRenderer,
-        TextTableRenderer;
-export 'src/run_comparison.dart' show runComparison;
-export 'src/run_main.dart' show runMain;
-export 'src/settings.dart' show BenchmarkSettings;
+        HtmlRenderer,
+        JsonRenderer,
+        MarkdownRenderer,
+        Renderer,
+        TextRenderer;
+export 'src/run_comparison.dart' show compareTable;
+export 'src/run_main.dart' show microbench;
+export 'src/settings.dart' show RunSettings;
 export 'src/statistic.dart' show Statistic;
-export 'src/suite.dart' show benchmark, group;
+export 'src/suite.dart' show benchmark, suite;

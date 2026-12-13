@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/engine.dart' show measureAll;
 import 'package:test/test.dart';
@@ -94,7 +94,7 @@ void main() {
       // The first run, a warmup batch, then a settling batch and a sample
       // in round 1 and a sample in round 2.
       expect([syncRuns, asyncRuns], [5, 5]);
-      for (final row in table.groups.single.rows) {
+      for (final row in table.suites.single.rows) {
         expect(row.cells.single!.samples, 2);
       }
     });
@@ -142,11 +142,11 @@ void main() {
     });
   });
 
-  group('Benchmark.measureRate', () {
+  group('Benchmark.report', () {
     test('logs one line with the metric, the time, runs and samples', () async {
       final lines = <String>[];
       final b = FixedBenchmark('lib', fixed(2));
-      final m = await b.measureRate(options: single, log: lines.add);
+      final m = await b.report(options: single, log: lines.add);
       expect(m, same(b.result));
       expect(b.lastOptions, same(single));
       expect(lines, ['lib: 4 Gbps | 2 us/run (1 runs, 1 samples)']);
@@ -154,29 +154,28 @@ void main() {
 
     test('shows runs per second without a size', () async {
       final lines = <String>[];
-      await FixedBenchmark('lib', fixed(2, size: 0))
-          .measureRate(log: lines.add);
+      await FixedBenchmark('lib', fixed(2, size: 0)).report(log: lines.add);
       expect(lines.single, startsWith('lib: 500K ops/s |'));
     });
 
     test('with another metric', () async {
       final lines = <String>[];
       await FixedBenchmark('lib', fixed(2))
-          .measureRate(metric: Metric.runtime, log: lines.add);
+          .report(metric: Metric.runtime, log: lines.add);
       expect(lines.single, startsWith('lib: 2 us |'));
     });
 
     test('a size known only after setup still shows throughput', () async {
       final lines = <String>[];
-      await _SizedInSetup().measureRate(options: single, log: lines.add);
+      await _SizedInSetup().report(options: single, log: lines.add);
       expect(lines.single, contains('bps |'));
     });
   });
 
-  group('Benchmark.measureDiff', () {
+  group('Benchmark.compareWith', () {
     test('compares each with the first benchmark and marks the best', () async {
       final lines = <String>[];
-      final results = await FixedBenchmark('mine', fixed(2)).measureDiff(
+      final results = await FixedBenchmark('mine', fixed(2)).compareWith(
         [
           FixedBenchmark('fast', fixed(1)),
           FixedBenchmark('slow', fixed(8)),
@@ -196,7 +195,7 @@ void main() {
     test('alone, it marks itself best', () async {
       final lines = <String>[];
       await FixedBenchmark('mine', fixed(2))
-          .measureDiff([], metric: Metric.rate, log: lines.add);
+          .compareWith([], metric: Metric.rate, log: lines.add);
       expect(lines, ['mine: 500K ops/s [best]']);
     });
 
@@ -206,35 +205,35 @@ void main() {
       final same = Measurement.fromSamples([1, 2, 3, 4, 5], size: 1000);
       final lines = <String>[];
       await FixedBenchmark('mine', same)
-          .measureDiff([FixedBenchmark('other', same)], log: lines.add);
+          .compareWith([FixedBenchmark('other', same)], log: lines.add);
       expect(lines.last, 'other: 2.67 Gbps [best] (1x faster)');
     });
 
     test('a size known only after setup still shows throughput', () async {
       final lines = <String>[];
       await _SizedInSetup()
-          .measureDiff([_SizedInSetup()], options: single, log: lines.add);
+          .compareWith([_SizedInSetup()], options: single, log: lines.add);
       expect(lines, everyElement(contains('bps')));
     });
 
     test('verify makes results that disagree an error', () async {
       await expectLater(
-        SyncBenchmark.from('A', () => 1).measureDiff(
+        SyncBenchmark.from('A', () => 1).compareWith(
           [SyncBenchmark.from('B', () => 2)],
           options: single,
           verify: true,
           log: (_) {},
         ),
-        throwsWith<OutputMismatchError>(
-            'OutputMismatchError: "B" returned 2, but "A" returned 1'),
+        throwsWith<ResultMismatchError>(
+            'ResultMismatchError: "B" returned 2, but "A" returned 1'),
       );
     });
   });
 
-  group('OutputMismatchError', () {
+  group('ResultMismatchError', () {
     test('names both benchmarks and shortens long results', () {
-      final e = OutputMismatchError('a', 'x' * 100, 'b', 'y');
-      expect('$e', startsWith('OutputMismatchError: "b" returned y, but "a"'));
+      final e = ResultMismatchError('a', 'x' * 100, 'b', 'y');
+      expect('$e', startsWith('ResultMismatchError: "b" returned y, but "a"'));
       expect('$e', contains('${'x' * 77}...'));
     });
   });

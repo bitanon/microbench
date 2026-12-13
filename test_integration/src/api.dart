@@ -31,8 +31,8 @@ void metrics() {
   section('Metrics');
   final m = Measurement.fromSamples(const [1000, 1000, 1000], size: 1000);
   // 1000 us per run: 1000 runs/s, 1000 units * 1000 = 1,000,000 units/s.
-  check('rate', m.rate, 1000);
-  check('speed', m.speed, 1000000);
+  check('rate', m.runsPerSecond, 1000);
+  check('speed', m.throughput, 1000000);
   check('runtimeMillis', m.runtimeMillis, 1);
   check('runtimeSeconds', m.runtimeSeconds, 0.001);
   check('toString', m.toString(), '1 ms/run (3 runs, 3 samples)');
@@ -125,8 +125,8 @@ void measurementsAndStats() {
   final byHand = Comparison(
     columns: ['c'],
     title: 'T',
-    groups: [
-      ComparisonGroup('g', [
+    suites: [
+      ComparisonSuite('g', [
         ComparisonRow('r', [
           Measurement.fromSamples(const [1.0, 2])
         ]),
@@ -134,16 +134,16 @@ void measurementsAndStats() {
     ],
   );
   check('a table built by hand',
-      byHand.groups.single.rows.single.cells.single!.sampleMicros, [1.0, 2.0]);
+      byHand.suites.single.rows.single.cells.single!.sampleMicros, [1.0, 2.0]);
   check(
-      'BenchmarkOptions.copyWith(batchTarget:)',
-      BenchmarkOptions.standard
+      'MeasureOptions.copyWith(batchTarget:)',
+      MeasureOptions.standard
           .copyWith(batchTarget: const Duration(milliseconds: 200))
           .batchTarget,
       const Duration(milliseconds: 200));
   check(
-      'BenchmarkOptions.copyWith(statistic:)',
-      BenchmarkOptions.standard.copyWith(statistic: Statistic.median).statistic,
+      'MeasureOptions.copyWith(statistic:)',
+      MeasureOptions.standard.copyWith(statistic: Statistic.median).statistic,
       Statistic.median);
 
   final summarized = const Measurement(
@@ -162,15 +162,15 @@ void measurementsAndStats() {
   final restored = Measurement.fromJson(summarized.toJson());
   check('measurement JSON', restored.toJson(), summarized.toJson());
 
-  // ratioText is the one-line helper the CLI prints.
-  check('ratioText faster', ratioText(2, 1), '2x faster');
-  check('ratioText slower', ratioText(1, 2, ' (', ')'), ' (2x slower)');
-  check('ratioText same', ratioText(1, 1), '1x faster');
+  // formatRatio is the one-line helper the CLI prints.
+  check('formatRatio faster', formatRatio(2, 1), '2x faster');
+  check('formatRatio slower', formatRatio(1, 2, ' (', ')'), ' (2x slower)');
+  check('formatRatio same', formatRatio(1, 1), '1x faster');
 }
 
 void options() {
   section('Options');
-  const o = BenchmarkOptions.standard;
+  const o = MeasureOptions.standard;
   final copy = o.copyWith(warmup: const Duration(seconds: 3), rounds: 7);
   check('copyWith', [
     copy.warmup,
@@ -185,8 +185,8 @@ void options() {
   check('copyWith samples and batch',
       o.copyWith(samples: 9, batchTarget: Duration.zero).samples, 9);
   check('presets grow', [
-    BenchmarkOptions.quick.samples < o.samples,
-    o.samples < BenchmarkOptions.full.samples,
+    MeasureOptions.quick.samples < o.samples,
+    o.samples < MeasureOptions.full.samples,
   ], [
     true,
     true

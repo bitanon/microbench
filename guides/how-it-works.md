@@ -10,7 +10,7 @@ number, and how far.
 
 ## The life of a comparison
 
-Every comparison, whether from `group`, `runComparison` or `measureDiff`,
+Every comparison, whether from `suite`, `compareTable` or `compareWith`,
 measures its benchmarks together, in these steps:
 
 1. **Open.** Each benchmark's `setup` runs, then one call of `run`. That
@@ -59,7 +59,7 @@ on a codec library's UTF-8 rows, the trimmed mean sat 0.49% from the mean
 in a typical cell with 10 ms batches, 0.27% with 50 ms and 0.08% with
 200 ms. 50 ms batches also drifted least between runs (0.96% typical, 3.3%
 for 90% of cells, against 1.39% and 7.4% with 10 ms), so they are the
-default. `BenchmarkOptions.batchTarget` sets another length.
+default. `MeasureOptions.batchTarget` sets another length.
 
 ## Warming up until the code stops getting faster
 
@@ -160,7 +160,7 @@ slows fewer than one batch in ten is dropped with the interference.
 
 ### Choosing another statistic
 
-`--statistic=` (or `BenchmarkOptions.statistic`) picks another summary.
+`--statistic=` (or `MeasureOptions.statistic`) picks another summary.
 The table compares them over 213 cells of a codec library's suite, run
 three times (AOT, x64):
 

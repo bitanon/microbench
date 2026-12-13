@@ -13,9 +13,9 @@ rest of the suite.
 | `X() : super('name')`                | `X() : super('name')`, or `super('name', bytesPerRun)` for throughput |
 | `void run()`                         | `Object? run()`: **return the result**                                |
 | `void setup()` / `void teardown()`   | the same, still untimed                                               |
-| `X().report()`                       | `await X().measureRate()`, or a `group` of several with `measureDiff` |
+| `X().report()`                       | `await X().report()`, or a `suite` of several with `compareWith`      |
 | `X().measure()` (microseconds)       | `(await X().measure()).runtimeMicros`                                 |
-| `ScoreEmitter`                       | a `TableRenderer`, or `log:` on `measureRate`                         |
+| `ScoreEmitter`                       | a `Renderer`, or `log:` on `report`                                   |
 
 Before:
 
@@ -54,7 +54,7 @@ class SortBenchmark extends SyncBenchmark {
   Object? run() => List.of(data)..sort();
 }
 
-Future<void> main() => SortBenchmark().measureRate(metric: Metric.runtime);
+Future<void> main() => SortBenchmark().report(metric: Metric.runtime);
 ```
 
 Returning the result matters: microbench keeps it alive, so the compiler
@@ -70,7 +70,7 @@ import 'package:microbench/microbench.dart';
 void main() {
   final data = List.generate(1000, (i) => (i * 7919) % 1000);
 
-  group('sort 1000 ints', () {
+  suite('sort 1000 ints', () {
     benchmark('List.sort', () => List.of(data)..sort());
     benchmark('sorted copy', () => ([...data]..sort()));
   });

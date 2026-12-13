@@ -27,7 +27,7 @@ import 'package:microbench/microbench.dart';
 void main() {
   final words = List.generate(1000, (i) => 'word$i');
 
-  group('Join 1000 words', () {
+  suite('Join 1000 words', () {
     benchmark('StringBuffer', () {
       final sb = StringBuffer();
       for (final w in words) {
@@ -51,8 +51,8 @@ What each part does:
 
 - `benchmark(name, function)` declares one thing to measure, like `test`
   declares one test. microbench calls the function many times.
-- `group(name, ...)` collects benchmarks that compete with each other. They
-  are printed together and compared with the **first** one in the group.
+- `suite(name, ...)` collects benchmarks that compete with each other. They
+  are printed together and compared with the **first** one in the suite.
 - Nothing is measured while `main` declares things. Once `main` returns,
   microbench measures every benchmark and prints a table.
 - `words` is built **once, outside the benchmarks**, so building it is not
@@ -108,8 +108,8 @@ answer is no win:
 dart run microbench benchmark/join_benchmark.dart --quick --verify
 ```
 
-If a benchmark in a group returns something different from the first one,
-the run stops with an `OutputMismatchError` that shows both results, before
+If a benchmark in a suite returns something different from the first one,
+the run stops with an `ResultMismatchError` that shows both results, before
 anything is timed.
 
 ## 6. Run all your benchmarks

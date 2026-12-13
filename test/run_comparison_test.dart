@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/observer.dart' show cellCountZoneKey;
 import 'package:microbench/src/pool.dart'
     show PooledRuns, SavedRun, pooledRunsZoneKey, savedRunZoneKey;
@@ -12,13 +12,13 @@ import 'package:test/test.dart';
 import 'utils.dart';
 
 void main() {
-  group('runComparison', () {
-    test('builds and measures every group lazily, column by column', () async {
+  group('compareTable', () {
+    test('builds and measures every suite lazily, column by column', () async {
       final calls = <String>[];
       final measured = <String>[];
-      final table = await runComparison(
+      final table = await compareTable(
         columns: ['small', 'large'],
-        groups: sampleGroups(calls),
+        suites: sampleSuites(calls),
         options: single,
         onMeasure: (g, b, c, m) =>
             measured.add('$g/${b.name}/$c/${m == null ? '-' : 'ok'}'),
@@ -34,8 +34,8 @@ void main() {
         'Solo/X/0/ok',
         'Solo/X/1/-',
       ]);
-      expect([for (final g in table.groups) g.name], ['Hash', 'Solo']);
-      final hash = table.groups.first;
+      expect([for (final g in table.suites) g.name], ['Hash', 'Solo']);
+      final hash = table.suites.first;
       expect([for (final r in hash.rows) r.name], ['A', 'B', 'C']);
       expect(hash.rows[2].cells.first, isNull);
       expect(hash.rows[2].cells.last!.runtimeMicros, 2);
@@ -43,9 +43,9 @@ void main() {
 
     test('passes the options to every benchmark', () async {
       final b = FixedBenchmark('A', fixed(1));
-      await runComparison(
+      await compareTable(
         columns: ['x'],
-        groups: {
+        suites: {
           'g': (c) => [b]
         },
         options: tiny,
@@ -55,51 +55,51 @@ void main() {
 
     test('streams the same text that render produces', () async {
       final out = StringBuffer();
-      final table = await runComparison(
+      final table = await compareTable(
         title: 'Speed',
         columns: ['small', 'large'],
-        groups: sampleGroups(),
+        suites: sampleSuites(),
         out: out,
-        renderer: const HtmlTableRenderer(),
+        renderer: const HtmlRenderer(),
       );
-      expect(out.toString(), const HtmlTableRenderer().render(table));
+      expect(out.toString(), const HtmlRenderer().render(table));
     });
 
     test('keeps the given title, headers, metric and baseline', () async {
-      final table = await runComparison(
+      final table = await compareTable(
         title: 't',
         columns: ['x'],
-        groups: {},
-        groupHeader: 'G',
+        suites: {},
+        suiteHeader: 'G',
         rowHeader: 'R',
         metric: Metric.rate,
         baseline: null,
       );
       expect(table.title, 't');
-      expect(table.groupHeader, 'G');
+      expect(table.suiteHeader, 'G');
       expect(table.rowHeader, 'R');
       expect(table.metric, same(Metric.rate));
       expect(table.baseline, isNull);
-      expect(table.groups, isEmpty);
+      expect(table.suites, isEmpty);
     });
 
     test('records the runtime and the time', () async {
-      final t = await runComparison(columns: ['x'], groups: sampleGroups());
+      final t = await compareTable(columns: ['x'], suites: sampleSuites());
       expect(t.environment['runtime'], isIn(['jit', 'aot', 'js', 'wasm']));
       expect(t.environment['time'], isNotNull);
     });
 
-    test('no columns: groups without rows', () async {
-      final table = await runComparison(columns: [], groups: sampleGroups());
-      expect(table.groups.first.rows, isEmpty);
+    test('no columns: suites without rows', () async {
+      final table = await compareTable(columns: [], suites: sampleSuites());
+      expect(table.suites.first.rows, isEmpty);
     });
 
     test('pools each cell with the runs in its zone', () async {
       final other = Comparison(
           columns: ['c'],
           title: 'T',
-          groups: [
-            ComparisonGroup('g', [
+          suites: [
+            ComparisonSuite('g', [
               ComparisonRow('r', [
                 Measurement.fromSamples([100, 200])
               ]),
@@ -107,10 +107,10 @@ void main() {
           ]);
       final seen = <Measurement?>[];
       final table = await runZoned(
-        () => runComparison(
+        () => compareTable(
           title: 'T',
           columns: ['c'],
-          groups: {
+          suites: {
             'g': (_) => [
                   FixedBenchmark('r', Measurement.fromSamples([1, 2]))
                 ],
@@ -126,15 +126,15 @@ void main() {
           ]),
         },
       );
-      final g = table.groups[0].rows.single.cells.single!;
+      final g = table.suites[0].rows.single.cells.single!;
       expect(g.sampleMicros, [1, 2, 100, 200]);
       expect(seen.first, same(g));
       // Nothing to pool with: measured alone.
-      expect(table.groups[1].rows.single.cells.single!.sampleMicros, [3]);
+      expect(table.suites[1].rows.single.cells.single!.sampleMicros, [3]);
     });
   });
 
-  group('runComparison under --update', () {
+  group('compareTable under --update', () {
     final old = DateTime.utc(2026);
     Measurement saved(double micros) =>
         Measurement.fromSamples([micros], measuredAt: old);
@@ -143,21 +143,21 @@ void main() {
     final savedTable = Comparison(title: 'T', columns: [
       'x',
       'y'
-    ], groups: [
-      ComparisonGroup('Hash', [
+    ], suites: [
+      ComparisonSuite('Hash', [
         ComparisonRow('A', [saved(10), saved(11)]),
         ComparisonRow('B', [saved(20), saved(21)]),
         ComparisonRow('C', [null, saved(31)]),
       ]),
-      ComparisonGroup('Solo', [
+      ComparisonSuite('Solo', [
         ComparisonRow('X', [saved(40), null]),
       ]),
-      ComparisonGroup('Old', [
+      ComparisonSuite('Old', [
         ComparisonRow('O', [saved(50), saved(51)]),
       ]),
     ]);
 
-    /// The program: Hash as saved, Solo with rows [solo], then the groups
+    /// The program: Hash as saved, Solo with rows [solo], then the suites
     /// of [extra]. Every cell measures 1 us, but C in column x and X in
     /// column y are skipped. Each call of a builder goes to [calls].
     Map<String, List<Benchmark> Function(int)> program({
@@ -165,9 +165,9 @@ void main() {
       List<String> solo = const ['X'],
       Map<String, List<String>> extra = const {},
     }) {
-      List<Benchmark> Function(int) rows(String group, List<String> names) =>
+      List<Benchmark> Function(int) rows(String suite, List<String> names) =>
           (c) {
-            calls?.add('$group $c');
+            calls?.add('$suite $c');
             return [
               for (final n in names)
                 (n, c) == ('C', 0) || (n, c) == ('X', 1)
@@ -182,29 +182,29 @@ void main() {
       };
     }
 
-    /// Table T of [groups], measured with [run] as the saved run.
+    /// Table T of [suites], measured with [run] as the saved run.
     Future<Comparison> update(
       SavedRun run,
-      Map<String, List<Benchmark> Function(int)> groups, {
+      Map<String, List<Benchmark> Function(int)> suites, {
       String? filter,
       StringSink? out,
-      BenchmarkOptions options = single,
+      MeasureOptions options = single,
     }) =>
-        BenchmarkSettings(filter: filter == null ? null : RegExp(filter))
+        RunSettings(filter: filter == null ? null : RegExp(filter))
             .apply(() => runZoned(
-                  () => runComparison(
+                  () => compareTable(
                       title: 'T',
                       columns: ['x', 'y'],
-                      groups: groups,
+                      suites: suites,
                       options: options,
                       out: out),
                   zoneValues: {savedRunZoneKey: run},
                 ));
 
-    List<double>? samples(Comparison t, int group, int row, int column) =>
-        t.groups[group].rows[row].cells[column]?.sampleMicros;
+    List<double>? samples(Comparison t, int suite, int row, int column) =>
+        t.suites[suite].rows[row].cells[column]?.sampleMicros;
 
-    test('the filter measures whole groups; the others keep their cells',
+    test('the filter measures whole suites; the others keep their cells',
         () async {
       final calls = <String>[];
       final run = SavedRun([savedTable]);
@@ -215,8 +215,8 @@ void main() {
       expect(calls, ['Hash 0', 'Hash 1', 'Solo 0']);
       expect(run.measuredCells, 6);
       // Old is gone: the program no longer has it.
-      expect(t.groups.map((g) => g.name), ['Hash', 'Solo']);
-      final hash = t.groups[0];
+      expect(t.suites.map((g) => g.name), ['Hash', 'Solo']);
+      final hash = t.suites[0];
       expect(hash.rows.map((r) => r.name), ['A', 'B', 'C']);
       expect(hash.baseline, isNull);
       expect([
@@ -238,14 +238,14 @@ void main() {
       final measured = hash.rows[0].cells[0]!.measuredAt!;
       expect(measured.isUtc, true);
       expect(measured.isAfter(old), true);
-      final solo = t.groups[1].rows.single.cells;
+      final solo = t.suites[1].rows.single.cells;
       expect(solo[0]!.sampleMicros, [40]);
       expect(solo[0]!.measuredAt, old);
       expect(solo[1], isNull);
-      expect(out.toString(), const MarkdownTableRenderer().render(t));
+      expect(out.toString(), const MarkdownRenderer().render(t));
     });
 
-    test('without a filter, measures the groups that lack a cell', () async {
+    test('without a filter, measures the suites that lack a cell', () async {
       final calls = <String>[];
       final run = SavedRun([savedTable]);
       final t = await update(
@@ -260,29 +260,29 @@ void main() {
       // Hash's skipped cell counts as saved; Solo lacks Y; New is new.
       expect(calls, ['Hash 0', 'Solo 0', 'Solo 1', 'New 0', 'New 1']);
       expect(run.measuredCells, 6);
-      expect(t.groups.map((g) => g.name), ['Hash', 'Solo', 'New']);
+      expect(t.suites.map((g) => g.name), ['Hash', 'Solo', 'New']);
       expect(samples(t, 0, 0, 0), [10]);
       expect(samples(t, 0, 2, 0), isNull);
       // Summarized by this run's statistic.
-      expect(t.groups[0].rows[0].cells[0]!.statistic, Statistic.p10);
+      expect(t.suites[0].rows[0].cells[0]!.statistic, Statistic.p10);
       expect(samples(t, 1, 0, 0), [1]);
       expect(samples(t, 1, 1, 1), [1]);
       expect(samples(t, 2, 0, 0), [1]);
     });
 
-    test('for another process: only the groups measured', () async {
+    test('for another process: only the suites measured', () async {
       final t = await update(
           SavedRun([savedTable], keepSaved: false), program(),
           filter: 'Solo');
-      expect(t.groups.map((g) => g.name), ['Solo']);
+      expect(t.suites.map((g) => g.name), ['Solo']);
       expect(samples(t, 0, 0, 0), [1]);
     });
 
-    test('counts only the cells of the groups measured again', () async {
+    test('counts only the cells of the suites measured again', () async {
       var cells = 0;
       await runZoned(
-        () => runComparison(
-            title: 'T', columns: ['x', 'y'], groups: program(solo: ['X', 'Y'])),
+        () => compareTable(
+            title: 'T', columns: ['x', 'y'], suites: program(solo: ['X', 'Y'])),
         zoneValues: {
           cellCountZoneKey: (int n) => cells += n,
           savedRunZoneKey: SavedRun([savedTable]),
@@ -292,19 +292,19 @@ void main() {
     });
   });
 
-  group('runComparison rejection', () {
+  group('compareTable rejection', () {
     test('columns with different row counts', () async {
       await expectLater(
-        runComparison(
+        compareTable(
           columns: ['a', 'b'],
-          groups: {
+          suites: {
             'g': (c) => [
                   for (var i = 0; i <= c; i++) FixedBenchmark('$i', fixed(1)),
                 ],
           },
         ),
-        throwsWith<ArgumentError>('Invalid argument(s) (groups): '
-            'Group "g" has 2 benchmarks in column 1 but 1 in column 0'),
+        throwsWith<ArgumentError>('Invalid argument(s) (suites): '
+            'Suite "g" has 2 benchmarks in column 1 but 1 in column 0'),
       );
     });
   });

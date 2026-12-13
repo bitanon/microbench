@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-/// Progress reporting for `runMain`: what is being measured, and how long is
+/// Progress reporting for `microbench`: what is being measured, and how long is
 /// left, on standard error.
 library;
 
@@ -168,8 +168,8 @@ final class ProgressState {
   /// The process measuring now, from 1.
   int process = 1;
 
-  /// The table, group and column of the cell being measured.
-  String? title, group, column;
+  /// The table, suite and column of the cell being measured.
+  String? title, suite, column;
 
   /// The benchmarks of the cell being measured.
   List<BenchProgress> benches = const [];
@@ -215,10 +215,10 @@ final class ProgressState {
   /// Cells of the benchmarks being measured that are not done yet.
   int get pending => math.max(0, benches.length - benchesDone);
 
-  /// The cell being measured: `title / group / column`.
+  /// The cell being measured: `title / suite / column`.
   String get where => [
         if (title != null) title!,
-        if (group != null) group!,
+        if (suite != null) suite!,
         if (column != null) column!,
       ].join(' / ');
 
@@ -230,7 +230,7 @@ final class ProgressState {
         if (planEnd case final end?) 'L': end - now,
         'm': benchesDone,
         if (title != null) 't': title,
-        if (group != null) 'g': group,
+        if (suite != null) 'g': suite,
         if (column != null) 'c': column,
         'b': [for (final b in benches) b.toJson(statistic)],
         'r': round,
@@ -248,7 +248,7 @@ final class ProgressState {
     planEnd = left == null ? null : now + left;
     benchesDone = (json['m'] as num?)?.toInt() ?? 0;
     title = json['t'] as String?;
-    group = json['g'] as String?;
+    suite = json['g'] as String?;
     column = json['c'] as String?;
     benches = [
       for (final b in json['b']! as List<Object?>)
@@ -342,7 +342,7 @@ String formatRemaining(double micros) {
 /// The prefix of a state line from a child process.
 const childLinePrefix = '\u0001microbench-progress ';
 
-/// What `runMain` tells a progress display: a [ProgressReporter] drawing
+/// What `microbench` tells a progress display: a [ProgressReporter] drawing
 /// in this isolate, or [ProgressMessages] for one drawing in another.
 abstract interface class Progress implements RunObserver {
   /// Whether the display draws over what it drew before.
@@ -462,7 +462,7 @@ final class ProgressReporter implements Progress {
   @override
   bool get drawsElsewhere => false;
 
-  // ---- What `runMain` tells it.
+  // ---- What `microbench` tells it.
 
   @override
   void plannedCells(int cells) {
@@ -477,7 +477,7 @@ final class ProgressReporter implements Progress {
       ..cells = 0
       ..benches = const []
       ..title = null
-      ..group = null
+      ..suite = null
       ..column = null
       ..rounds = 0;
     _printedCells = 0;
@@ -542,13 +542,13 @@ final class ProgressReporter implements Progress {
   @override
   void cellsStarting(
     String? title,
-    String group,
+    String suite,
     String column,
     List<String> names,
   ) {
     state
       ..title = title
-      ..group = group
+      ..suite = suite
       ..column = column;
   }
 
@@ -986,11 +986,11 @@ final class ProgressMessages implements Progress {
   @override
   void cellsStarting(
     String? title,
-    String group,
+    String suite,
     String column,
     List<String> names,
   ) =>
-      _send(['cellsStarting', title, group, column, names]);
+      _send(['cellsStarting', title, suite, column, names]);
 
   @override
   void measuring(List<String> names) => _send(['measuring', names]);
@@ -1046,11 +1046,11 @@ void applyProgressMessage(ProgressReporter reporter, List<Object?> message) {
     case [
         'cellsStarting',
         final String? title,
-        final String group,
+        final String suite,
         final String column,
         final List<Object?> names
       ]:
-      reporter.cellsStarting(title, group, column, names.cast<String>());
+      reporter.cellsStarting(title, suite, column, names.cast<String>());
     case ['measuring', final List<Object?> names]:
       reporter.measuring(names.cast<String>());
     case ['opening', final int index]:

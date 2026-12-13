@@ -21,9 +21,9 @@ import 'statistic.dart';
 /// [duration] caps the measuring time of a slow benchmark, whose batches are
 /// a single run: it then records fewer than [samples], but never fewer than
 /// one per round.
-final class BenchmarkOptions {
+final class MeasureOptions {
   /// Creates options.
-  const BenchmarkOptions({
+  const MeasureOptions({
     this.warmup = const Duration(milliseconds: 100),
     this.batchTarget = const Duration(milliseconds: 50),
     this.samples = 40,
@@ -34,11 +34,11 @@ final class BenchmarkOptions {
 
   /// The default: 40 samples of 50 ms batches in 4 rounds, about 2 seconds
   /// per benchmark after a warmup of at least 100 ms.
-  static const standard = BenchmarkOptions();
+  static const standard = MeasureOptions();
 
   /// For a quick look while writing a benchmark: 12 samples of 5 ms batches
   /// in 2 rounds, after at least 20 ms of warmup.
-  static const quick = BenchmarkOptions(
+  static const quick = MeasureOptions(
     warmup: Duration(milliseconds: 20),
     batchTarget: Duration(milliseconds: 5),
     samples: 12,
@@ -47,10 +47,10 @@ final class BenchmarkOptions {
   );
 
   /// For close calls and published numbers: 120 samples of 50 ms batches in
-  /// 8 rounds, after at least 500 ms of warmup. `runMain` measures it in 3
+  /// 8 rounds, after at least 500 ms of warmup. `microbench` measures it in 3
   /// processes by default (`--processes`), each taking a third of the
   /// samples, rounds and time cap: about 40 samples in 3 rounds each.
-  static const full = BenchmarkOptions(
+  static const full = MeasureOptions(
     warmup: Duration(milliseconds: 500),
     batchTarget: Duration(milliseconds: 50),
     samples: 120,
@@ -82,7 +82,7 @@ final class BenchmarkOptions {
   final Statistic statistic;
 
   /// A copy of these options with the given fields replaced.
-  BenchmarkOptions copyWith({
+  MeasureOptions copyWith({
     Duration? warmup,
     Duration? batchTarget,
     int? samples,
@@ -90,7 +90,7 @@ final class BenchmarkOptions {
     Duration? duration,
     Statistic? statistic,
   }) {
-    return BenchmarkOptions(
+    return MeasureOptions(
       warmup: warmup ?? this.warmup,
       batchTarget: batchTarget ?? this.batchTarget,
       samples: samples ?? this.samples,

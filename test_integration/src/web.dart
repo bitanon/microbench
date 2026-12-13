@@ -10,9 +10,9 @@ import 'common.dart';
 /// and this checks the runtime name.
 Future<void> web() async {
   section('Web');
-  final table = await runComparison(
+  final table = await compareTable(
     columns: ['c'],
-    groups: {
+    suites: {
       'g': (_) => [SyncBenchmark.from('r', () => 1)]
     },
     metric: Metric.rate,
@@ -25,12 +25,12 @@ Future<void> web() async {
       true);
   if (isVm) return;
 
-  // A declaration outside runMain is measured by a timer once main
+  // A declaration outside microbench is measured by a timer once main
   // returns. The settings zone reaches that timer, so the table goes to a
   // sink, and the benchmark's run() counts how often it ran.
   var ran = 0;
-  await BenchmarkSettings(out: StringBuffer()).apply(() {
-    group('Timer', () {
+  await RunSettings(out: StringBuffer()).apply(() {
+    suite('Timer', () {
       benchmark('t', () => ++ran);
     });
   });

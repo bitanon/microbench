@@ -18,18 +18,18 @@ import 'quiet_web.dart' if (dart.library.io) 'quiet_io.dart';
 Matcher throwsWith<T>(Object message) =>
     throwsA(isA<T>().having((e) => '$e', 'toString()', message));
 
-/// A one-group table, [name], of a row per closure in [rows], measured with
+/// A one-suite table, [name], of a row per closure in [rows], measured with
 /// [options] and written to [out] (by default the settings' sink).
 Future<Comparison> closures(
   String name,
   Map<String, FutureOr<Object?> Function()> rows, {
-  BenchmarkOptions? options,
+  MeasureOptions? options,
   StringSink? out,
 }) =>
-    runComparison(
+    compareTable(
       columns: ['Rate'],
       metric: Metric.rate,
-      groups: {
+      suites: {
         name: (_) => [
               for (final MapEntry(:key, :value) in rows.entries)
                 ClosureBenchmark(key, value),
@@ -56,8 +56,8 @@ ProgressPlatform plainProgress(StringSink sink) => (
       child: false,
     );
 
-/// Runs [body] with `runMain`'s progress lines, standard output and
-/// anything printed thrown away, so a test that calls `runMain` writes
+/// Runs [body] with `microbench`'s progress lines, standard output and
+/// anything printed thrown away, so a test that calls `microbench` writes
 /// nothing to the terminal. A zone value, print handler or output set
 /// inside [body] still wins.
 Future<T> quiet<T>(FutureOr<T> Function() body) => withoutStdio(() => runZoned(
@@ -68,7 +68,7 @@ Future<T> quiet<T>(FutureOr<T> Function() body) => withoutStdio(() => runZoned(
 
 /// Short timing, so measuring tests finish quickly: 6 samples of 1 ms
 /// batches in 2 rounds.
-const tiny = BenchmarkOptions(
+const tiny = MeasureOptions(
   warmup: Duration(milliseconds: 2),
   batchTarget: Duration(milliseconds: 1),
   samples: 6,
@@ -79,7 +79,7 @@ const tiny = BenchmarkOptions(
 /// No warmup and batches of one run: one sample of one run. A benchmark
 /// runs 4 times in all: the first run, one warmup batch to calibrate, the
 /// discarded settling batch, and the sample.
-const single = BenchmarkOptions(
+const single = MeasureOptions(
   warmup: Duration.zero,
   batchTarget: Duration.zero,
   samples: 1,
@@ -91,7 +91,7 @@ const single = BenchmarkOptions(
 const singleRuns = 4;
 
 /// One-run batches, no warmup, one sample in each of two rounds.
-const twoRounds = BenchmarkOptions(
+const twoRounds = MeasureOptions(
   warmup: Duration.zero,
   batchTarget: Duration.zero,
   samples: 2,
@@ -116,13 +116,13 @@ Measurement fixed(double runtimeMicros, {int size = 1000}) => Measurement(
 Measurement sampled(List<double> micros, {int size = 1000}) =>
     Measurement.fromSamples(micros, size: size, statistic: Statistic.p10);
 
-/// A one-column table: group `g` with one row per entry of [rows].
+/// A one-column table: suite `g` with one row per entry of [rows].
 Comparison oneColumn(String? title, Map<String, Measurement?> rows) =>
     Comparison(
       title: title,
       columns: ['x'],
-      groups: [
-        ComparisonGroup('g', [
+      suites: [
+        ComparisonSuite('g', [
           for (final e in rows.entries) ComparisonRow(e.key, [e.value]),
         ]),
       ],
@@ -136,11 +136,11 @@ class FixedBenchmark extends Benchmark {
   final Measurement result;
 
   /// Options passed to the last [measure] call.
-  BenchmarkOptions? lastOptions;
+  MeasureOptions? lastOptions;
 
   @override
   Future<Measurement> measure([
-    BenchmarkOptions options = BenchmarkOptions.standard,
+    MeasureOptions options = MeasureOptions.standard,
   ]) async {
     lastOptions = options;
     return result;
@@ -148,9 +148,9 @@ class FixedBenchmark extends Benchmark {
 }
 
 /// Hash: A [1us, 4us], B [2us, 1us], C [skipped, 2us]; Solo: X [1us, skipped].
-/// With 1000 bytes per run, 1us is 8 Gbps. Each call of a group's factory is
-/// added to [calls] as `'<group> <column>'`.
-Map<String, List<Benchmark> Function(int)> sampleGroups([
+/// With 1000 bytes per run, 1us is 8 Gbps. Each call of a suite's factory is
+/// added to [calls] as `'<suite> <column>'`.
+Map<String, List<Benchmark> Function(int)> sampleSuites([
   List<String>? calls,
 ]) {
   return {
@@ -171,21 +171,21 @@ Map<String, List<Benchmark> Function(int)> sampleGroups([
   };
 }
 
-/// One group `g` with one row `r` of [micros] per run, for [runComparison].
+/// One suite `g` with one row `r` of [micros] per run, for [compareTable].
 Map<String, List<Benchmark> Function(int)> oneRow(double micros) => {
       'g': (_) => [FixedBenchmark('r', fixed(micros))],
     };
 
 /// A renderer of one's own, to check that `--format` and `--out` can name
 /// it: a CSV header and nothing else.
-class CsvRenderer extends TableRenderer {
+class CsvRenderer extends Renderer {
   const CsvRenderer();
 
   @override
-  String header(Comparison table) => 'group,row,column\n';
+  String header(Comparison table) => 'suite,row,column\n';
 
   @override
-  String group(Comparison table, ComparisonGroup group) => '';
+  String suite(Comparison table, ComparisonSuite suite) => '';
 
   @override
   String footer(Comparison table) => '';

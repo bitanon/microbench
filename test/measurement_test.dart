@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -88,8 +88,8 @@ void main() {
           size: 1000, statistic: Statistic.p10);
       expect(m.runtimeMillis, 0.001);
       expect(m.runtimeSeconds, 0.000001);
-      expect(m.rate, 1000000);
-      expect(m.speed, 1e9);
+      expect(m.runsPerSecond, 1000000);
+      expect(m.throughput, 1e9);
       expect(m.relativeDeviation, 1);
     });
 

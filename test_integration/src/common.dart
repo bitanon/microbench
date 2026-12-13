@@ -9,7 +9,7 @@ const isVm = bool.fromEnvironment('dart.library.io');
 
 /// Hundreds of microseconds: one batch of most runs, several of the fast
 /// ones. Short enough that the whole test takes a few seconds.
-const opts = BenchmarkOptions(
+const opts = MeasureOptions(
   warmup: Duration(milliseconds: 10),
   duration: Duration(milliseconds: 200),
   batchTarget: Duration(milliseconds: 5),

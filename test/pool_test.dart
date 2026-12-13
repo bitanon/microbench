@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/microbench.dart';
 import 'package:microbench/src/pool.dart' show PooledRuns, SavedRun;
 import 'package:test/test.dart';
 
@@ -9,14 +9,14 @@ import 'utils.dart';
 
 Measurement _m(List<double> samples) => Measurement.fromSamples(samples);
 
-/// A table titled [title] with group `g` and rows `a` (in both columns) and
+/// A table titled [title] with suite `g` and rows `a` (in both columns) and
 /// `b` (skipped in the second), all samples offset by [base].
 Comparison _table(String? title, double base) => Comparison(
       title: title,
       columns: ['x', 'y'],
       baseline: 1,
-      groups: [
-        ComparisonGroup(
+      suites: [
+        ComparisonSuite(
             'g',
             [
               ComparisonRow('a', [
@@ -78,7 +78,7 @@ void main() {
     final saved = SavedRun([_table('T', 1), _table('T', 100)]);
     const xy = ['x', 'y'];
 
-    test('lacks a cell only when no table, group, row or column has it', () {
+    test('lacks a cell only when no table, suite, row or column has it', () {
       expect(saved.lacks('T', 0, 'g', ['a', 'b'], xy), false);
       expect(saved.lacks('T', 1, 'g', ['b', 'a'], ['y']), false);
       expect(saved.lacks('T', 0, 'g', ['a', 'new'], xy), true);
@@ -93,8 +93,8 @@ void main() {
       expect([run.table('T'), run.table(null), run.table('T')], [0, 0, 1]);
     });
 
-    test('group: the rows asked for in their order, skipped cells kept', () {
-      final g = saved.group('T', 1, 'g', ['b', 'a'], xy, Statistic.trimmedMean);
+    test('suite: the rows asked for in their order, skipped cells kept', () {
+      final g = saved.suite('T', 1, 'g', ['b', 'a'], xy, Statistic.trimmedMean);
       expect(g.name, 'g');
       expect(g.baseline, isNull);
       expect(g.rows.map((r) => r.name), ['b', 'a']);
@@ -103,7 +103,7 @@ void main() {
       expect(g.rows[1].cells[0]!.sampleMicros, [100, 101]);
     });
 
-    test('group: summarized again by the statistic asked for', () {
+    test('suite: summarized again by the statistic asked for', () {
       final at = DateTime.utc(2026);
       final run = SavedRun([
         oneColumn('T', {
@@ -114,7 +114,7 @@ void main() {
       ]);
       final cells = [
         for (final r
-            in run.group('T', 0, 'g', ['r', 'bare'], ['x'], Statistic.p10).rows)
+            in run.suite('T', 0, 'g', ['r', 'bare'], ['x'], Statistic.p10).rows)
           r.cells.single!,
       ];
       expect(cells[0].statistic, Statistic.p10);
