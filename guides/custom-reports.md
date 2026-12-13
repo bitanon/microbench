@@ -82,9 +82,9 @@ from a release build, such as running on the JIT.
 ## Choose the output
 
 The built-in renderers are `TextRenderer` (the default),
-`MarkdownRenderer`, `HtmlRenderer` and `JsonRenderer`. Pass
-one as `renderer:`, or choose it on the command line with `--format` or the
-`--out` file's extension.
+`MarkdownRenderer`, `HtmlRenderer`, `JsonRenderer`, and for other tools
+`CsvRenderer` and `GoBenchRenderer`. Pass one as `renderer:`, or choose it
+on the command line with `--format` or the `--out` file's extension.
 
 Markdown and HTML cells show a bar and marks. `CellStyle` changes them:
 
@@ -100,6 +100,53 @@ const MarkdownRenderer(
 HTML tables render inside Markdown files too, and handle long suite names
 better on GitHub.
 
+## Formats for other tools
+
+`--format=csv`, or an `--out` file ending in `.csv`, writes one line per
+measured cell for a spreadsheet or a script:
+
+```text
+title,suite,row,column,ns_per_run,margin_pct,size,ratio,samples,runs,outliers
+Hex,encode,convertlib,1 KiB,1465.2,0.4,1024,,120,81840,3
+Hex,encode,dart:convert,1 KiB,2930.4,0.6,1024,0.5,120,40920,1
+```
+
+Values are in base units whatever `--units` says: nanoseconds per run, the
+margin as a percentage of the time, and `ratio` as the score divided by
+the baseline row's. Fields with a comma, a quote or a line break are
+quoted. A program with several tables writes the header line before each.
+
+`--format=gobench` writes the format of Go's `testing` package, which
+[benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) and
+services that track benchmarks read:
+
+```text
+os: windows
+microbench: 0.10.0
+Unit MB/s better=higher
+
+statistic: trimmed-mean
+BenchmarkHex/encode/convertlib/1_KiB 682 1465.2 ns/op 698.9 MB/s
+```
+
+- There is one line per sample: the runs in the sample, the time of one
+  run, and `MB/s` (10⁶ bytes per second) for a throughput table.
+- The name joins the title, suite, row and column. Spaces and `/` inside a
+  part become `_`. A column labelled `key=value`, such as `size=64`, stays
+  a part that benchstat can group by.
+- The saved environment and the statistic are written as `key: value`
+  lines.
+
+```sh
+dart run microbench report --format=gobench before.jsonl > before.txt
+dart run microbench report --format=gobench after.jsonl > after.txt
+benchstat before.txt after.txt
+```
+
+benchstat takes every sample as independent, so its interval is narrower
+than the margin microbench reports for a run of several processes. For a
+verdict that knows about processes, use `microbench diff`.
+
 ## Write your own renderer
 
 A `Renderer` returns text in three parts, so a long run can be written
@@ -109,18 +156,18 @@ all its tables once each (`Note: ...` in text, `> **Note:** ...` in
 Markdown and HTML, nothing by default), then its `trailer`, given one line
 describing the machine (`describeEnvironment`): nothing by default, and
 `> Measured on ...` in Markdown and HTML. The
-[CSV renderer example](../example/custom_renderer_example.dart) is a
+[TSV renderer example](../example/custom_renderer_example.dart) is a
 complete one.
 
 To reach it from the command line, register it under a name:
 
 ```dart
 Future<void> main(List<String> args) =>
-    RunSettings(formats: {'csv': CsvRenderer()})
+    RunSettings(formats: {'tsv': TsvRenderer()})
         .apply(() => microbench(args, body));
 ```
 
-Now `--format=csv` picks it, and so does `--out=results.csv`. A registered
+Now `--format=tsv` picks it, and so does `--out=results.tsv`. A registered
 name may replace a built-in one.
 
 ## Settings for a block of code

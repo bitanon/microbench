@@ -10,6 +10,7 @@ import 'comparison.dart';
 import 'diff.dart';
 import 'environment.dart';
 import 'format.dart';
+import 'formats.dart';
 import 'observer.dart';
 import 'options.dart';
 import 'platform/platform_stub.dart'
@@ -110,8 +111,8 @@ const programOptions = <OptionSpec>[
   OptionSpec('format',
       valueName: 'FORMAT',
       section: _output,
-      help: 'text, markdown, html, json, or a name registered in '
-          'RunSettings.formats (default: from the first --out, else text)'),
+      help: 'text, markdown, html, json, csv, gobench, or a name registered '
+          'in RunSettings.formats (default: from the first --out, else text)'),
   OptionSpec('units',
       valueName: 'UNITS',
       allowed: ['si', 'iec', 'bits'],
@@ -185,6 +186,8 @@ const _renderers = <String, Renderer>{
   'md': MarkdownRenderer(),
   'html': HtmlRenderer(),
   'json': JsonRenderer(),
+  'gobench': GoBenchRenderer(),
+  'csv': CsvRenderer(),
 };
 
 /// The format name of [path]: its extension when [formats] names it, else a
@@ -198,6 +201,7 @@ String formatOfPath(String path, Map<String, Renderer> formats) {
     'md' => 'markdown',
     'html' || 'htm' => 'html',
     'json' || 'jsonl' => 'json',
+    'csv' => 'csv',
     _ => 'text',
   };
 }

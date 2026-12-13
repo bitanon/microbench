@@ -716,21 +716,21 @@ Future<void> main(List<String> args) async {
 
     test('--out and --format reach a renderer of RunSettings.formats',
         () async {
-      const csv = CsvRenderer();
-      final file = pathIn(temp(), 'custom/report.csv');
+      const tsv = TsvRenderer();
+      final file = pathIn(temp(), 'custom/report.tsv');
       await quiet(
-          () => const RunSettings(formats: {'csv': csv}).apply(() => microbench(
+          () => const RunSettings(formats: {'tsv': tsv}).apply(() => microbench(
                 ['--out=$file'],
                 () => compareTable(columns: ['x'], suites: oneRow(1)),
               )));
-      expect(File(file).readAsStringSync(), startsWith('suite,row,column\n'));
+      expect(File(file).readAsStringSync(), startsWith('suite\trow\tcolumn\n'));
       final out = StringBuffer();
       await quiet(() =>
-          RunSettings(formats: {'csv': csv}, out: out).apply(() => microbench(
-                ['--format=csv'],
+          RunSettings(formats: {'tsv': tsv}, out: out).apply(() => microbench(
+                ['--format=tsv'],
                 () => compareTable(columns: ['x'], suites: oneRow(1)),
               )));
-      expect(out.toString(), startsWith('suite,row,column\n'));
+      expect(out.toString(), startsWith('suite\trow\tcolumn\n'));
     });
 
     group('--fail-on-warning', () {

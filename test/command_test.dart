@@ -311,6 +311,19 @@ void main(List<String> args) {
       expect((await command(['report', '--format=pdf', saved])).code, 64);
     });
 
+    test('in the formats for other tools', () async {
+      final saved = writeIn(temp(), 'run.jsonl', savedRun(2));
+      final csv = pathIn(temp(), 'run.csv');
+      final (:code, :output) =
+          await command(['report', '--format=gobench', saved]);
+      expect(code, 0);
+      // 1000 bytes in 2 µs.
+      expect(output, endsWith('BenchmarkG/r/x 1000 2000 ns/op 500 MB/s'));
+      await command(['report', '-o', csv, saved]);
+      expect(File(csv).readAsStringSync().split('\n')[1],
+          ',g,r,x,2000,,1000,,1,1000,0');
+    });
+
     test('the notes of the saved run, then its machine', () async {
       final jit = writeIn(
           temp(),

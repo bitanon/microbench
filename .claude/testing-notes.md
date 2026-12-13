@@ -22,7 +22,7 @@ test/
                         platform_web_test.dart (node and wasm)
   utils.dart            web-safe helpers: options, fixed(), FixedBenchmark,
                         sampleSuites(), oneColumn(), closures(),
-                        CsvRenderer, spin()
+                        TsvRenderer, spin()
   io_utils.dart         VM-only helpers: temp and build folders, savedCell()
 ```
 

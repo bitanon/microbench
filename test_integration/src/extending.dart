@@ -28,6 +28,8 @@ Future<void> extending() async {
     const HtmlRenderer(),
     const JsonRenderer(),
     const CsvRenderer(),
+    const GoBenchRenderer(),
+    const TsvRenderer(),
   ]) {
     final parts = StringBuffer(renderer.header(table));
     for (final g in table.suites) {
@@ -51,14 +53,14 @@ Future<void> extending() async {
   check('HtmlRenderer.showEnvironment: false',
       const HtmlRenderer(showEnvironment: false).trailer('here'), '');
   check('a user renderer writes no trailer',
-      const CsvRenderer().trailer('here'), '');
+      const TsvRenderer().trailer('here'), '');
   // Before the trailer, the notes of the run's tables, each once.
   check('MarkdownRenderer.notes', const MarkdownRenderer().notes(['n']),
       '> **Note:** n\n\n');
   check('HtmlRenderer.notes', const HtmlRenderer().notes(['n']),
       '> **Note:** n\n\n');
   check('TextRenderer.notes', const TextRenderer().notes(['n']), 'Note: n\n\n');
-  final Renderer plain = const CsvRenderer();
+  final Renderer plain = const TsvRenderer();
   check('Renderer.notes: a user renderer writes none', plain.notes(['n']), '');
 
   // A user renderer works wherever the built-in ones do.
@@ -66,30 +68,70 @@ Future<void> extending() async {
   await compareTable(
     columns: ['Rate'],
     suites: {
-      'csv': (_) => [SyncBenchmark.from('a', () => _sum(10))],
+      'tsv': (_) => [SyncBenchmark.from('a', () => _sum(10))],
     },
     metric: Metric.rate,
     options: opts,
     out: out,
-    renderer: const CsvRenderer(),
+    renderer: const TsvRenderer(),
   );
-  check('CsvRenderer output', out.toString().split('\n').first,
-      'suite,variant,${table.columns.single}');
+  check('TsvRenderer output', out.toString().split('\n').first,
+      'suite\tvariant\t${table.columns.single}');
+
+  // The built-in formats for other tools, of a table with known times:
+  // 2 and 4 µs for 64 bytes are 32 and 16 MB/s, and a 1.5 µs row scores
+  // twice the 3 µs baseline.
+  final known = Comparison(
+    title: 'T',
+    columns: ['size=64'],
+    environment: const {'os': 'linux', 'peakRss': '1'},
+    suites: [
+      ComparisonSuite('hex codec', [
+        ComparisonRow('encode', [
+          Measurement.fromSamples([2, 4], size: 64, statistic: Statistic.mean)
+        ]),
+        ComparisonRow('decode, fast', [
+          Measurement.fromSamples([1, 2], size: 64, statistic: Statistic.mean)
+        ]),
+      ]),
+    ],
+  );
+  check('CsvRenderer: one line per cell, in base units',
+      const CsvRenderer().render(known).split('\n'), [
+    'title,suite,row,column,ns_per_run,margin_pct,size,ratio,samples,runs,'
+        'outliers',
+    'T,hex codec,encode,size=64,3000,,64,,2,2,0',
+    'T,hex codec,"decode, fast",size=64,1500,,64,2,2,2,0',
+    '',
+  ]);
+  check('GoBenchRenderer: one line per sample, for benchstat',
+      const GoBenchRenderer().render(known).split('\n'), [
+    'os: linux',
+    'peak-rss: 1',
+    'Unit MB/s better=higher',
+    '',
+    'statistic: mean',
+    'BenchmarkT/hex_codec/encode/size=64 1 2000 ns/op 32 MB/s',
+    'BenchmarkT/hex_codec/encode/size=64 1 4000 ns/op 16 MB/s',
+    'BenchmarkT/hex_codec/decode,_fast/size=64 1 1000 ns/op 64 MB/s',
+    'BenchmarkT/hex_codec/decode,_fast/size=64 1 2000 ns/op 32 MB/s',
+    '',
+  ]);
 }
 
-/// Comma-separated values: one line per row, the score of each column.
-class CsvRenderer extends Renderer {
-  const CsvRenderer();
+/// Tab-separated values: one line per row, the score of each column.
+class TsvRenderer extends Renderer {
+  const TsvRenderer();
 
   @override
   String header(Comparison table) =>
-      'suite,variant,${table.columns.join(',')}\n';
+      'suite\tvariant\t${table.columns.join('\t')}\n';
 
   @override
   String suite(Comparison table, ComparisonSuite suite) => [
         for (final row in suite.rows)
-          '${suite.name},${row.name},'
-              '${row.cells.map((m) => m?.runtimeMicros ?? '').join(',')}\n',
+          '${suite.name}\t${row.name}\t'
+              '${row.cells.map((m) => m?.runtimeMicros ?? '').join('\t')}\n',
       ].join();
 
   @override

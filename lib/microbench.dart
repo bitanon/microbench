@@ -41,6 +41,7 @@ export 'src/format.dart'
         formatDuration,
         formatRatio,
         formatSize;
+export 'src/formats.dart' show CsvRenderer, GoBenchRenderer;
 export 'src/measurement.dart' show Measurement;
 export 'src/metric.dart' show Metric;
 export 'src/options.dart' show MeasureOptions;

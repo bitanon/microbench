@@ -432,7 +432,7 @@ void main() {
 
     test('JSON and a renderer of your own write nothing', () {
       expect(const JsonRenderer().notes(notes), '');
-      expect(const CsvRenderer().notes(notes), '');
+      expect(const TsvRenderer().notes(notes), '');
     });
 
     test('notesOf gives the notes of all tables, each once, in order', () {
@@ -468,7 +468,7 @@ void main() {
     test('text, JSON and a renderer of your own write nothing', () {
       expect(const TextRenderer().trailer('x'), '');
       expect(const JsonRenderer().trailer('x'), '');
-      expect(const CsvRenderer().trailer('x'), '');
+      expect(const TsvRenderer().trailer('x'), '');
     });
   });
 }

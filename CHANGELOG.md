@@ -130,6 +130,12 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     a program and for `microbench report`.
   - `Measurement.outliers` counts the samples outside Tukey's fences, and
     the one-line summary shows them (`40 samples, 2 outliers`).
+  - `--format=gobench` (`GoBenchRenderer`) writes the format of Go's
+    `testing` package, one line per sample, for `benchstat` and services
+    that read it. `--format=csv` (`CsvRenderer`), or an `--out` file
+    ending in `.csv`, writes one line per cell in base units.
+    `microbench report` takes both, so a saved run converts without
+    measuring again.
   - Runs on the VM save the program's peak memory (`peakRss`, the largest
     of all `--processes`) and show it after the `Measured on` line.
 - 🔧 **Improvements**

@@ -53,8 +53,8 @@ final class RunSettings {
 
   /// Extra names for `--format`, mapped to a renderer of your own. A name
   /// given to `--format`, or found as the extension of `--out`, picks the
-  /// matching renderer, so `formats: {'csv': CsvRenderer()}` enables
-  /// `--format=csv` and `--out=results.csv`. A name may replace a built-in.
+  /// matching renderer, so `formats: {'tsv': TsvRenderer()}` enables
+  /// `--format=tsv` and `--out=results.tsv`. A name may replace a built-in.
   final Map<String, Renderer> formats;
 
   /// Where tables are written.

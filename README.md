@@ -139,30 +139,30 @@ in matching suites and writes a Markdown report from one benchmark file.
 dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-| Option                         | Effect                                                                       |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `-q, --quick` / `--full`       | short trial runs / long runs for close calls                                 |
-| `-p, --processes=N`            | pool N processes (default 3 with `--full`, else 1)                           |
-| `--samples=N`                  | timed batches per benchmark, over all processes                              |
-| `--warmup=MS`                  | the least warmup per benchmark, in milliseconds                              |
-| `--statistic=NAME`             | `trimmed-mean` (default) or another summary, see the guide                   |
-| `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                 |
-| `-l, --list`                   | print the `title / suite / row` of each row `--filter` matches; measure none |
-| `--verify`                     | fail if the rows of a suite return different results                         |
-| `-b, --baseline=FILE`          | compare with saved results; exit code 1 on a regression                      |
-| `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                             |
-| `--fail-on-warning`            | exit code 1 when a table has a warning, such as a busy machine               |
-| `-s, --save=FILE`              | save every result as JSON lines                                              |
-| `--update=FILE`                | measure again only some suites of a saved run; report and save them all      |
-| `--force`                      | let `--update` use a file saved in another environment                       |
-| `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable |
-| `--format=FORMAT`              | `text` (default), `md`, `html`, `json`, or a name you registered             |
-| `--units=UNITS`                | byte rates in `si` (`MB/s`, default), `iec` (`MiB/s`) or `bits` (`Mbit/s`)   |
-| `--time-unit=UNIT`             | times in `auto` (default), `ns`, `us`, `ms` or `s`                           |
-| `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                   |
-| `-t, --target=LIST`            | runner only: `jit`, `aot`, `js`, `wasm` or `all` (default `aot`)             |
-| `--out-dir=DIR`                | runner only: where compiled files go (default `build/microbench`)            |
-| `-h, --help` / `-V, --version` | the help / the version                                                       |
+| Option                         | Effect                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `-q, --quick` / `--full`       | short trial runs / long runs for close calls                                       |
+| `-p, --processes=N`            | pool N processes (default 3 with `--full`, else 1)                                 |
+| `--samples=N`                  | timed batches per benchmark, over all processes                                    |
+| `--warmup=MS`                  | the least warmup per benchmark, in milliseconds                                    |
+| `--statistic=NAME`             | `trimmed-mean` (default) or another summary, see the guide                         |
+| `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                       |
+| `-l, --list`                   | print the `title / suite / row` of each row `--filter` matches; measure none       |
+| `--verify`                     | fail if the rows of a suite return different results                               |
+| `-b, --baseline=FILE`          | compare with saved results; exit code 1 on a regression                            |
+| `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                                   |
+| `--fail-on-warning`            | exit code 1 when a table has a warning, such as a busy machine                     |
+| `-s, --save=FILE`              | save every result as JSON lines                                                    |
+| `--update=FILE`                | measure again only some suites of a saved run; report and save them all            |
+| `--force`                      | let `--update` use a file saved in another environment                             |
+| `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable       |
+| `--format=FORMAT`              | `text` (default), `md`, `html`, `json`, `csv`, `gobench`, or a name you registered |
+| `--units=UNITS`                | byte rates in `si` (`MB/s`, default), `iec` (`MiB/s`) or `bits` (`Mbit/s`)         |
+| `--time-unit=UNIT`             | times in `auto` (default), `ns`, `us`, `ms` or `s`                                 |
+| `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                         |
+| `-t, --target=LIST`            | runner only: `jit`, `aot`, `js`, `wasm` or `all` (default `aot`)                   |
+| `--out-dir=DIR`                | runner only: where compiled files go (default `build/microbench`)                  |
+| `-h, --help` / `-V, --version` | the help / the version                                                             |
 
 A value follows `=` or a space, so `-p3`, `-p 3`, `--processes 3` and
 `--processes=3` are the same, and short flags combine, as in `-qp3`.
@@ -272,6 +272,11 @@ dart run microbench report --units=iec -o BENCHMARK.md all.jsonl
 
 The report still names the machine the run was measured on.
 
+For other tools, `--format=csv` writes one line per cell, and
+`--format=gobench` the format of Go's `testing` package, which
+[benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) reads.
+[Formats for other tools](guides/custom-reports.md#formats-for-other-tools)
+
 To refresh part of a saved report, measure only the suites that changed:
 
 ```sh
@@ -294,7 +299,7 @@ other examples by task.
 | [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`suite()` in a plain `main`: nested suites, hooks, `consume`, throughput, columns |
 | [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `compareWith`           |
 | [table_example.dart](example/table_example.dart)                     | `compareTable` with suites and columns, skipped cells, a custom `Metric`, every renderer        |
-| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `Renderer` of your own (CSV)                                                                  |
+| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `Renderer` of your own (TSV)                                                                  |
 | [settings_example.dart](example/settings_example.dart)               | `RunSettings` to configure a block from code and collect its tables                             |
 | [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                         |
 | [report_example.dart](example/report_example.dart)                   | `ReportFile` and `describeEnvironment` (VM only)                                                |

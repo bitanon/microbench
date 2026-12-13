@@ -117,19 +117,29 @@ void main() {
       expect(s.timeUnit, TimeUnit.auto);
     });
 
+    test('--format=gobench and csv, and an --out file ending in .csv',
+        () async {
+      var s = await settingsFor(['--format=gobench']);
+      expect(s.renderer, isA<GoBenchRenderer>());
+      s = await settingsFor(['--format=csv']);
+      expect(s.renderer, isA<CsvRenderer>());
+      s = await settingsFor(['--out=results.CSV']);
+      expect(s.renderer, isA<CsvRenderer>());
+    });
+
     test('a registered format name picks its renderer', () async {
-      const csv = CsvRenderer();
+      const tsv = TsvRenderer();
       final s = await settingsFor(
-          ['--format=csv'], const RunSettings(formats: {'csv': csv}));
-      expect(s.renderer, same(csv));
-      expect(s.formats, const {'csv': csv});
+          ['--format=tsv'], const RunSettings(formats: {'tsv': tsv}));
+      expect(s.renderer, same(tsv));
+      expect(s.formats, const {'tsv': tsv});
     });
 
     test('a registered name replaces a built-in of the same name', () async {
-      const csv = CsvRenderer();
+      const tsv = TsvRenderer();
       final s = await settingsFor(
-          ['--format=text'], const RunSettings(formats: {'text': csv}));
-      expect(s.renderer, same(csv));
+          ['--format=text'], const RunSettings(formats: {'text': tsv}));
+      expect(s.renderer, same(tsv));
     });
   });
 

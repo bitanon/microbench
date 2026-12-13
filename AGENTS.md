@@ -71,8 +71,9 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
     the loop's blackhole);
   - tables: `comparison.dart` (models, ranking, notes, warnings, JSON
     parsing and its `schema`), `run_comparison.dart`, `renderers.dart`,
-    `diff.dart`, `pool.dart` (pooling the cells of the processes of
-    `--processes`, and the saved run `--update` brings up to date);
+    `formats.dart` (the Go benchmark format and CSV), `diff.dart`,
+    `pool.dart` (pooling the cells of the processes of `--processes`, and
+    the saved run `--update` brings up to date);
   - entry points: `suite.dart` (`benchmark`/`suite` and the suite hooks
     `setup`/`teardown`/`setupAll`/`teardownAll`), `settings.dart`
     (zone-scoped `RunSettings`), `args.dart` (the option parser and help

@@ -1,20 +1,22 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// A renderer of your own: CSV, one line per cell, ready for a spreadsheet.
-// Registering it in `RunSettings.formats` lets `--format=csv` pick it,
-// and `--out=results.csv` picks it from the extension.
+// A renderer of your own: tab-separated values, one line per cell, which
+// paste straight into a spreadsheet. Registering it in `RunSettings.formats`
+// lets `--format=tsv` pick it, and `--out=results.tsv` picks it from the
+// extension. (For comma-separated values there is the built-in
+// `--format=csv`.)
 //
-//   dart run example/custom_renderer_example.dart --out=results.csv
+//   dart run example/custom_renderer_example.dart --out=results.tsv
 
 import 'package:microbench/microbench.dart';
 
-class CsvRenderer extends Renderer {
-  const CsvRenderer();
+class TsvRenderer extends Renderer {
+  const TsvRenderer();
 
   @override
   String header(Comparison table) =>
-      'suite,row,column,runtime_us,ops_per_s,best,ratio\n';
+      'suite\trow\tcolumn\truntime_us\tops_per_s\tbest\tratio\n';
 
   @override
   String suite(Comparison table, ComparisonSuite suite) {
@@ -32,7 +34,7 @@ class CsvRenderer extends Renderer {
           m.runsPerSecond.toStringAsFixed(0),
           cell.isBest,
           cell.ratio?.toStringAsFixed(3) ?? '',
-        ].join(','));
+        ].join('\t'));
       }
     }
     return out.toString();
@@ -43,7 +45,7 @@ class CsvRenderer extends Renderer {
 }
 
 Future<void> main(List<String> args) {
-  const settings = RunSettings(formats: {'csv': CsvRenderer()});
+  const settings = RunSettings(formats: {'tsv': TsvRenderer()});
   return settings.apply(() => microbench(
         args.isEmpty ? ['--quick'] : args,
         // One row per variant, one column per length.

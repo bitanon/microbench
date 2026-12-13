@@ -178,12 +178,12 @@ Map<String, List<Benchmark> Function(int)> oneRow(double micros) => {
     };
 
 /// A renderer of one's own, to check that `--format` and `--out` can name
-/// it: a CSV header and nothing else.
-class CsvRenderer extends Renderer {
-  const CsvRenderer();
+/// it: a TSV header and nothing else.
+class TsvRenderer extends Renderer {
+  const TsvRenderer();
 
   @override
-  String header(Comparison table) => 'suite,row,column\n';
+  String header(Comparison table) => 'suite\trow\tcolumn\n';
 
   @override
   String suite(Comparison table, ComparisonSuite suite) => '';
