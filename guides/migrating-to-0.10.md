@@ -66,6 +66,12 @@ final table = await compareTable(
 );
 ```
 
+## Changed behavior
+
+| 0.9                                       | 0.10                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| `compareTable` writes Markdown by default | it writes text; pass `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md` |
+
 ## Saved runs
 
 - **0.9 files load.** 0.10 writes the keys `suites` and `suiteHeader`, and

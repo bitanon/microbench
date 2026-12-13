@@ -567,7 +567,8 @@ Future<void> main(List<String> args) async {
             [],
             () => compareTable(columns: ['x'], suites: oneRow(1)),
           )));
-      expect(out.toString(), contains('| g | r |'));
+      // Text by default, which names no machine.
+      expect(out.toString(), startsWith('g '));
       expect(out.toString(), isNot(contains('Measured on')));
       out.clear();
       await quiet(() => RunSettings(out: out).apply(() => microbench(

@@ -45,6 +45,9 @@ change.
     `currentEnvironment` and `detectRuntime` are no longer exported: the
     tables measure, verify and test the samples themselves, and a table's
     `environment` holds the runtime.
+  - `compareTable` writes text by default, like declared suites and as the
+    `--format` help said. For Markdown, pass
+    `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`.
 - 🐛 **Fixes**
   - When the progress panel did not fit the terminal and showed one line
     instead, erasing that line moved the cursor up as many lines as the

@@ -242,7 +242,7 @@ void main() {
       expect(solo[0]!.sampleMicros, [40]);
       expect(solo[0]!.measuredAt, old);
       expect(solo[1], isNull);
-      expect(out.toString(), const MarkdownRenderer().render(t));
+      expect(out.toString(), const TextRenderer().render(t));
     });
 
     test('without a filter, measures the suites that lack a cell', () async {

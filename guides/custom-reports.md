@@ -79,7 +79,7 @@ cell.isSimilar;  // the difference from the baseline is not significant
 
 ## Choose the output
 
-The built-in renderers are `TextRenderer` (the console default),
+The built-in renderers are `TextRenderer` (the default),
 `MarkdownRenderer`, `HtmlRenderer` and `JsonRenderer`. Pass
 one as `renderer:`, or choose it on the command line with `--format` or the
 `--out` file's extension.

@@ -51,7 +51,7 @@ import 'settings.dart';
 /// - [verify]: check that the rows of each suite and column return equal
 ///   results before measuring them.
 /// - [out]: where to stream the rendered table.
-/// - [renderer]: the output format for [out]; Markdown by default.
+/// - [renderer]: the output format for [out]; text by default.
 /// - [onMeasure]: called after each cell, for progress reporting.
 ///
 /// Throws:
@@ -77,7 +77,7 @@ Future<Comparison> compareTable({
   final opts = options ?? settings.options ?? MeasureOptions.standard;
   final check = verify ?? settings.verify;
   final sink = out ?? settings.out;
-  final format = renderer ?? settings.renderer ?? const MarkdownRenderer();
+  final format = renderer ?? settings.renderer ?? const TextRenderer();
   final table = Comparison(
     columns: columns,
     title: title,
