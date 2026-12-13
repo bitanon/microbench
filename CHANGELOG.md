@@ -1,3 +1,34 @@
+# _next_
+
+A leaner API: `compare`, `matrix`, the `pool` command and rarely used
+options and statistics are gone.
+
+- 💥 **Breaking Changes**
+  - `compare` and `matrix` are removed. Declare rows with `group` and
+    `benchmark` (with `column:` for one column per input), or call
+    `runComparison` when the program needs the table:
+    `compare('Join', {'join': f})` ->
+    `runComparison(columns: ['Rate'], metric: Metric.rate, groups: {'Join': (_) => [SyncBenchmark.from('join', f)]})`.
+  - The `microbench pool` command is removed: `--processes=N` pools the
+    processes of one run. `--merge=pool` is removed too, so `--update`
+    always replaces the groups it measures again.
+  - The `iq-mean`, `hodges-lehmann` and `fenced-mean` statistics are
+    removed; use `trimmed-mean` (the default), `median`, `p10` or `mean`.
+    A run saved with one of them loads summarized again from its samples
+    by the trimmed mean.
+  - `--batch` is removed; set `BenchmarkOptions.batchTarget` in code.
+  - `--progress=line` is removed. `auto` now shows `plain` on a terminal
+    without ANSI escapes or with `TERM=dumb`, and `rich` shows one line
+    when the terminal is too short for its panel.
+  - `measureAll`, `deepEquals`, `mannWhitneyP`, `poolComparisons`,
+    `currentEnvironment` and `detectRuntime` are no longer exported: the
+    tables measure, verify and test the samples themselves, and a table's
+    `environment` holds the runtime.
+- 🐛 **Fixes**
+  - When the progress panel did not fit the terminal and showed one line
+    instead, erasing that line moved the cursor up as many lines as the
+    line had characters, over earlier output. It now erases only the line.
+
 # 0.9.2
 
 Decoders measured with `runMain` no longer run up to 3x slower in native

@@ -8,9 +8,15 @@ import 'common.dart';
 
 Future<void> extending() async {
   section('Extending: renderers');
-  final table = await compare(
-    'sum',
-    {'loop': () => _sum(100), 'formula': () => 99 * 100 ~/ 2},
+  final table = await runComparison(
+    columns: ['Rate'],
+    groups: {
+      'sum': (_) => [
+            SyncBenchmark.from('loop', () => _sum(100)),
+            SyncBenchmark.from('formula', () => 99 * 100 ~/ 2),
+          ],
+    },
+    metric: Metric.rate,
     options: opts,
     out: StringBuffer(),
   );
@@ -51,8 +57,16 @@ Future<void> extending() async {
 
   // A user renderer works wherever the built-in ones do.
   final out = StringBuffer();
-  await compare('csv', {'a': () => _sum(10)},
-      options: opts, out: out, renderer: const CsvRenderer());
+  await runComparison(
+    columns: ['Rate'],
+    groups: {
+      'csv': (_) => [SyncBenchmark.from('a', () => _sum(10))],
+    },
+    metric: Metric.rate,
+    options: opts,
+    out: out,
+    renderer: const CsvRenderer(),
+  );
   check('CsvRenderer output', out.toString().split('\n').first,
       'group,variant,${table.columns.single}');
 }

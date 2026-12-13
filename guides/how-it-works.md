@@ -10,9 +10,8 @@ number, and how far.
 
 ## The life of a comparison
 
-Every comparison, whether from `group`, `compare`, `matrix`,
-`runComparison` or `measureDiff`, measures its benchmarks together, in
-these steps:
+Every comparison, whether from `group`, `runComparison` or `measureDiff`,
+measures its benchmarks together, in these steps:
 
 1. **Open.** Each benchmark's `setup` runs, then one call of `run`. That
    first result is kept for `--verify`, and tells a closure that returns a
@@ -60,7 +59,7 @@ on a codec library's UTF-8 rows, the trimmed mean sat 0.49% from the mean
 in a typical cell with 10 ms batches, 0.27% with 50 ms and 0.08% with
 200 ms. 50 ms batches also drifted least between runs (0.96% typical, 3.3%
 for 90% of cells, against 1.39% and 7.4% with 10 ms), so they are the
-default. `--batch=MS` sets another length.
+default. `BenchmarkOptions.batchTarget` sets another length.
 
 ## Warming up until the code stops getting faster
 
@@ -178,9 +177,6 @@ MAD is the median absolute deviation from the median.
 | `trimmed-mean` (default) | mean of all but the slowest 10%     |                  0.84% / 4.4% / 14.4% |                               53% / 36% |
 | `p10`                    | the 10th percentile                 |                   0.61% / 2.6% / 8.3% |                                 0% / 0% |
 | `median`                 | the middle sample                   |                  0.67% / 4.0% / 12.2% |                               42% / 24% |
-| `fenced-mean`            | mean within 5 MADs above the median |                  0.68% / 4.1% / 10.5% |                               47% / 21% |
-| `iq-mean`                | mean of the middle half             |                  0.75% / 4.1% / 12.1% |                               50% / 27% |
-| `hodges-lehmann`         | median of all pairwise averages     |                  0.79% / 4.5% / 11.8% |                               60% / 32% |
 | `mean`                   | mean of every sample                |                  1.23% / 7.8% / 31.5% |                             100% / 100% |
 
 What the numbers say:
@@ -190,13 +186,9 @@ What the numbers say:
   into those with and without a collection, it was even the least steady:
   over five runs of UTF-8 decoding, 12% drift for 90% of the cells, against
   6-7% for every other statistic.
-- **`median`, `fenced-mean` and `iq-mean`** land about halfway. The fenced
-  mean drops more than its name suggests: when most batches agree closely,
-  its fence is narrow and leaves out a whole group of batches that each hit
-  a collection.
+- **`median`** lands about halfway.
 - **`trimmed-mean`** keeps the most of the slow end in the cells where the
   others keep least (36% in the lowest quarter), for a little more drift.
-  `hodges-lehmann` keeps more in a typical cell but less in those.
 - **`mean`** keeps everything but drifts too much to compare runs.
 
 No statistic can separate a collection from interference that looks the
@@ -252,10 +244,7 @@ in about the same time. Most of the difference between runs comes from the
 process itself, not from too few samples in one: on a codec library's
 UTF-8 rows, 3 processes of 40 samples drifted between runs as little as 3
 of 120. A pooled cell reports a confidence margin, which widens when the
-processes disagree. Runs saved separately, perhaps on
-different days, pool the same way with
-`dart run microbench pool run1.jsonl run2.jsonl --out=BENCHMARK.md`.
-`--processes` needs a native runtime: a program on the web measures in one
+processes disagree. `--processes` needs a native runtime: a program on the web measures in one
 process.
 
 The processes run one after another, never at once, and none is pinned to

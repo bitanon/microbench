@@ -115,7 +115,7 @@ void main() {
                 benchmark('declared', () => 1);
                 // The after-main timer would fire here if it were scheduled.
                 await Future<void>.delayed(const Duration(milliseconds: 20));
-                await compare('compared', {'x': () => 1});
+                await closures('compared', {'x': () => 1});
               })));
       // The comparison first, then the declared benchmarks, both inside
       // runMain: none was measured outside it.

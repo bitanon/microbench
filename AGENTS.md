@@ -66,15 +66,14 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
     loop, warmup and rounds: **the product**);
   - tables: `comparison.dart` (models, ranking, warnings, JSON parsing),
     `run_comparison.dart`, `renderers.dart`, `diff.dart`, `pool.dart`
-    (pooling the cells of several processes or saved runs, and the saved
+    (pooling the cells of the processes of `--processes`, and the saved
     run `--update` brings up to date);
-  - entry points: `compare.dart` (`compare`/`matrix`), `suite.dart`
-    (`benchmark`/`group`), `settings.dart` (zone-scoped
+  - entry points: `suite.dart` (`benchmark`/`group`), `settings.dart` (zone-scoped
     `BenchmarkSettings`), `run_main.dart` (options parsing, `runMain`);
   - `platform/`: `dart:io` access for the core, through `platform_io.dart`
     chosen by a conditional import over `platform_stub.dart` (the web).
     Keep both in step;
-  - `cli/`: native only. `command.dart` (`run`, `diff`, `pool`, `help`),
+  - `cli/`: native only. `command.dart` (`run`, `diff`, `help`),
     `runner.dart` (discover, compile, run targets), `report_file.dart`.
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.

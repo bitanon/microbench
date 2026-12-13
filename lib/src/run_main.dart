@@ -24,9 +24,7 @@ const programOptionsUsage = '''
   --quick             short runs, for trying things out
   --full              long runs, for close calls and published numbers
   --statistic=NAME    how samples become the reported time: trimmed-mean
-                      (default), p10, median, fenced-mean, iq-mean,
-                      hodges-lehmann or mean
-  --batch=MS          the time one timed batch should take, in milliseconds
+                      (default), p10, median or mean
   --processes=N       measure in N processes, one after another, and pool
                       their samples (default: 3 with --full, else 1)
   --filter=REGEX      only rows whose "title / group / row" matches,
@@ -41,12 +39,10 @@ const programOptionsUsage = '''
                       those FILE lacks, keep FILE's other cells, and report
                       them all; FILE must come from the same runtime, Dart
                       version, operating system and processor count
-  --merge=MODE        how --update merges a group measured again: replace
-                      (default), or pool its samples with the saved ones
   --force             let --update use a FILE from another environment
   --verify            fail if the rows of a group return different results
   --progress=MODE     how progress shows on standard error: auto (default),
-                      rich, line, plain or off''';
+                      rich, plain or off''';
 
 const _usage = '''
 Options:
@@ -66,9 +62,7 @@ const _valued = [
   '--baseline',
   '--threshold',
   '--update',
-  '--merge',
   '--statistic',
-  '--batch',
   '--processes',
   '--progress',
   '--process-share',
@@ -148,25 +142,14 @@ String _formatOfPath(String path, Map<String, TableRenderer> formats) {
   };
 }
 
-/// The renderer a report written by a command (not a program) uses: the
-/// one `--format` [format] names, else the one the extension of [out]
-/// names, else text. Only the built-in formats are known.
-///
-/// Throws:
-/// - [FormatException] if [format] is unknown.
-TableRenderer commandRenderer(String? format, String? out) {
-  final name = format ?? (out == null ? 'text' : _formatOfPath(out, const {}));
-  return _renderers[name] ?? (throw FormatException('unknown --format', name));
-}
-
 /// The settings that [values] ask for. The renderer is the one `--format`
 /// names, or, with `--out` only, the one the file's extension names.
-/// `--statistic` and `--batch` apply to the preset that `--quick` or
-/// `--full` names, else to [base], else to the standard options.
+/// `--statistic` applies to the preset that `--quick` or `--full` names,
+/// else to [base], else to the standard options.
 ///
 /// Throws:
-/// - [FormatException] if `--format`, `--filter`, `--threshold`,
-///   `--statistic`, `--batch` or `--merge` is invalid.
+/// - [FormatException] if `--format`, `--filter`, `--threshold` or
+///   `--statistic` is invalid.
 BenchmarkSettings _settings(
   Map<String, String?> values,
   Map<String, TableRenderer> formats, {
@@ -183,10 +166,6 @@ BenchmarkSettings _settings(
   if (double.tryParse(values['--threshold'] ?? '5') == null) {
     throw FormatException('invalid --threshold', values['--threshold']);
   }
-  if (values['--merge'] case final merge?
-      when merge != 'replace' && merge != 'pool') {
-    throw FormatException('unknown --merge', merge);
-  }
   final preset = values.containsKey('--full')
       ? BenchmarkOptions.full
       : values.containsKey('--quick')
@@ -197,18 +176,11 @@ BenchmarkSettings _settings(
   if (label != null && statistic == null) {
     throw FormatException('unknown --statistic', label);
   }
-  final batchText = values['--batch'];
-  final batchMs = batchText == null ? null : double.tryParse(batchText);
-  if (batchText != null && (batchMs == null || !(batchMs > 0))) {
-    throw FormatException('invalid --batch', batchText);
-  }
-  final batch =
-      batchMs == null ? null : Duration(microseconds: (batchMs * 1000).round());
   return BenchmarkSettings(
-    options: statistic == null && batch == null
+    options: statistic == null
         ? preset
         : (preset ?? base ?? BenchmarkOptions.standard)
-            .copyWith(statistic: statistic, batchTarget: batch),
+            .copyWith(statistic: statistic),
     filter: switch (values['--filter']) {
       final f? => RegExp(f, caseSensitive: false),
       _ => null
@@ -269,7 +241,6 @@ const _reportOnly = [
   '--save',
   '--baseline',
   '--threshold',
-  '--merge',
   '--force',
   '--format',
   '--processes',
@@ -405,7 +376,7 @@ Future<Progress?> _progress(
     if (processes > 1) '$processes processes',
     options.statistic.label.replaceAll('-', ' '),
   ].join(mode == ProgressMode.rich ? ' · ' : ', ');
-  final drawn = mode == ProgressMode.rich || mode == ProgressMode.line;
+  final drawn = mode == ProgressMode.rich;
   if (drawn && test == null) {
     // coverage:ignore-start
     // Only on a real terminal; platform_io's tests spawn the isolate.
@@ -515,11 +486,10 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// });
 /// ```
 ///
-/// Every `compare`, `matrix`, `runComparison` and `benchmark` inside [body]
-/// picks up the options unless its own arguments say otherwise:
-/// `--quick`, `--full`, `--statistic`, `--batch`, `--processes`,
-/// `--filter`, `--format`, `--out`, `--save`, `--baseline`, `--threshold`,
-/// `--update`, `--merge`, `--force` and `--verify`. Settings that [args] leave
+/// Every `runComparison` and `benchmark` inside [body] picks up the options
+/// unless its own arguments say otherwise: `--quick`, `--full`,
+/// `--statistic`, `--processes`, `--filter`, `--format`, `--out`, `--save`,
+/// `--baseline`, `--threshold`, `--update`, `--force` and `--verify`. Settings that [args] leave
 /// out come from an enclosing [BenchmarkSettings.apply].
 ///
 /// A plain `void main()` needs no `runMain` when started by
@@ -535,8 +505,7 @@ BenchmarkSettings environmentSettings([List<String>? args]) {
 /// With `--update=FILE`, only the groups that `--filter` matches and those
 /// FILE lacks are measured; every other group shows FILE's cells, so the
 /// program writes its whole report, its own text included. A group
-/// measured again replaces FILE's cells, or with `--merge=pool` pools with
-/// them. FILE must come from the same runtime, Dart version, operating
+/// measured again replaces FILE's cells. FILE must come from the same runtime, Dart version, operating
 /// system and processor count, unless `--force` is given; otherwise, as
 /// when FILE cannot be read, nothing is measured and the exit code is 1.
 ///
@@ -593,10 +562,8 @@ Future<void> runMain(List<String> args, FutureOr<void> Function() body) async {
     return;
   }
   // A fresh one for each pass over [body], which counts its tables.
-  SavedRun? savedRun() => savedTables == null
-      ? null
-      : SavedRun(savedTables,
-          pool: values['--merge'] == 'pool', keepSaved: !child);
+  SavedRun? savedRun() =>
+      savedTables == null ? null : SavedRun(savedTables, keepSaved: !child);
 
   // Counted first, the cells give progress a total from the first process
   // on. A process of another's `--processes` has its parent show progress.

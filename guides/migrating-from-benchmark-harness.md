@@ -77,15 +77,7 @@ void main() {
 }
 ```
 
-`setup` and `teardown` become named arguments of `benchmark`. Or measure a
-map of closures right away with `compare`:
-
-```dart
-await compare('sort 1000 ints', {
-  'List.sort': () => List.of(data)..sort(),
-  'sorted copy': () => ([...data]..sort()),
-});
-```
+`setup` and `teardown` become named arguments of `benchmark`.
 
 ## Numbers will differ
 

@@ -3,7 +3,6 @@
 
 import 'dart:convert';
 
-import 'environment.dart';
 import 'format.dart';
 import 'measurement.dart';
 import 'metric.dart';
@@ -11,8 +10,7 @@ import 'stats.dart';
 
 /// A measured comparison table: groups of rows, with one column per input.
 ///
-/// `runComparison` builds one; `compare`, `matrix` and declared
-/// `benchmark`s build one through it.
+/// `runComparison` builds one; declared `benchmark`s build one through it.
 final class Comparison {
   /// Creates a table. [groups] is filled in as each group is measured.
   Comparison({
@@ -89,7 +87,9 @@ final class Comparison {
   /// renderers do not show. `null` disables the test.
   final double? alpha;
 
-  /// Where the table was measured (see [currentEnvironment]).
+  /// Where and when the table was measured: the runtime (`jit`, `aot`, `js`
+  /// or `wasm`); the Dart version, operating system and number of logical
+  /// processors when known; and the UTC time.
   final Map<String, String> environment;
 
   /// The measured groups.
@@ -317,8 +317,9 @@ final class ComparisonCell {
   /// there is no baseline to compare with.
   final double? ratio;
 
-  /// The p-value of the difference from the baseline (see [mannWhitneyP]);
-  /// `null` when there is no [ratio] or too few samples to test.
+  /// The p-value of the difference from the baseline, by a Mann-Whitney U
+  /// test of the samples; `null` when there is no [ratio] or too few samples
+  /// to test.
   final double? pValue;
 
   /// Whether the difference from the baseline is not significant, so the

@@ -1,5 +1,3 @@
-import 'package:microbench/microbench.dart';
-
 import 'src/api.dart';
 import 'src/benchmarks.dart';
 import 'src/common.dart';
@@ -17,9 +15,6 @@ import 'src/web.dart';
 // check failed.
 
 Future<void> main() async {
-  show('runtime', detectRuntime());
-  show('environment', currentEnvironment());
-
   // Pure values.
   formats();
   metrics();

@@ -15,8 +15,8 @@ const _key = #microbench.settings;
 /// Defaults for every comparison started inside [apply]: `runMain` applies
 /// the ones it reads from the command line.
 ///
-/// `runComparison`, `compare`, `matrix` and declared `benchmark`s use a
-/// setting whenever the matching argument is not given.
+/// `runComparison` and declared `benchmark`s use a setting whenever the
+/// matching argument is not given.
 final class BenchmarkSettings {
   /// Creates settings.
   const BenchmarkSettings({

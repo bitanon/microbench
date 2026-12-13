@@ -82,13 +82,26 @@ Future<void> benchmarks() async {
       }),
       2);
 
-  // measureAll: skipped rows come back null, the others measured.
-  final results = await measureAll(
-      [sync, const SkippedBenchmark('skipped', 'not today'), async],
-      options: opts, verify: true);
-  check('measureAll skipped cell', results[1], null);
-  checkThat(
-      'measureAll measured cells', results[0] != null && results[2] != null);
+  // A one-group table: a skipped row gets no cell, the others are measured.
+  Future<List<Measurement?>> cells(List<Benchmark> rows) async => [
+        for (final row in (await runComparison(
+          columns: ['c'],
+          groups: {'g': (_) => rows},
+          metric: Metric.rate,
+          options: opts,
+          verify: true,
+          out: StringBuffer(),
+        ))
+            .groups
+            .single
+            .rows)
+          row.cells.single,
+      ];
+  final measured = await cells(
+      [sync, const SkippedBenchmark('skipped', 'not today'), async]);
+  check('a skipped row has no cell', measured[1], null);
+  checkThat('the other rows are measured',
+      measured[0] != null && measured[2] != null);
 
   check(
       'SkippedBenchmark.measure throws',
@@ -97,16 +110,12 @@ Future<void> benchmarks() async {
   check('SkippedBenchmark.reason', const SkippedBenchmark('s', 'why').reason,
       'why');
 
-  // verify compares results and throws on a mismatch; a custom equals can
-  // accept anything.
-  check(
-      'verify throws on mismatch',
-      await _thrown(() =>
-          measureAll([sync, const _Computed(2)], options: opts, verify: true)),
-      true);
+  // verify compares results and throws on a mismatch.
+  check('verify throws on mismatch',
+      await _thrown(() => cells([sync, const _Computed(2)])), true);
   // The error names both rows and carries both results, for a log.
   try {
-    await measureAll([sync, const _Computed(2)], options: opts, verify: true);
+    await cells([sync, const _Computed(2)]);
     checkThat('OutputMismatchError thrown', false);
   } on OutputMismatchError catch (e) {
     check('OutputMismatchError names', [e.baselineName, e.name],
@@ -114,25 +123,16 @@ Future<void> benchmarks() async {
     checkThat('OutputMismatchError results differ', e.expected != e.actual,
         [e.expected, e.actual]);
   }
-  final lenient = await measureAll([sync, const _Computed(2)],
-      options: opts, verify: true, equals: (a, b) => true);
-  check('custom equals measures both', lenient.length, 2);
-  final strict =
-      await measureAll([sync, _MySync(size)], options: opts, verify: true);
-  check('equal results verify', strict.length, 2);
+  check('equal results verify', (await cells([sync, _MySync(size)])).length, 2);
 
-  // A closure that returns a Future is awaited on every run, as deepEquals
-  // can verify.
-  final mixed = await compare(
-    'Mixed',
-    {'later': () => sumLater(_data), 'now': () => sumLoop(_data)},
-    options: opts,
-    verify: true,
-    size: size,
-    out: StringBuffer(),
-  );
+  // A closure that returns a Future is awaited on every run, and verified
+  // by its value.
+  final mixed = await cells([
+    AsyncBenchmark.from('later', () => sumLater(_data), size: size),
+    SyncBenchmark.from('now', () => sumLoop(_data), size: size),
+  ]);
   check('a future-returning closure is measured',
-      mixed.groups.single.rows.where((r) => r.cells.single != null).length, 2);
+      mixed.where((m) => m != null).length, 2);
 }
 
 class _MySync extends SyncBenchmark {

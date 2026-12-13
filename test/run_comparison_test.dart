@@ -270,18 +270,9 @@ void main() {
       expect(samples(t, 2, 0, 0), [1]);
     });
 
-    test('with pool, a group measured again pools with the saved samples',
-        () async {
-      final t = await update(SavedRun([savedTable], pool: true), program(),
-          filter: 'Solo');
-      expect(samples(t, 1, 0, 0), [1, 40]);
-      expect(samples(t, 1, 0, 1), isNull);
-      expect(samples(t, 0, 0, 0), [10]);
-    });
-
-    test('for another process: only the groups measured, not merged', () async {
+    test('for another process: only the groups measured', () async {
       final t = await update(
-          SavedRun([savedTable], pool: true, keepSaved: false), program(),
+          SavedRun([savedTable], keepSaved: false), program(),
           filter: 'Solo');
       expect(t.groups.map((g) => g.name), ['Solo']);
       expect(samples(t, 0, 0, 0), [1]);

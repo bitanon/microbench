@@ -3,6 +3,7 @@
 
 import 'package:microbench/microbench.dart' hide group;
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
+import 'package:microbench/src/engine.dart' show measureAll;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -81,7 +82,7 @@ void main() {
 
     test('are measured as sync or async by their first result', () async {
       var syncRuns = 0, asyncRuns = 0;
-      final table = await compare(
+      final table = await closures(
         'mixed',
         {
           'sync': () => spin(2) + ++syncRuns,
@@ -100,7 +101,7 @@ void main() {
 
     test('one async only on its first run is measured as async', () async {
       var i = 0;
-      await compare(
+      await closures(
           'sometimes async', {'x': () => i++ == 0 ? Future.value(1) : spin(2)},
           options: twoRounds, out: StringBuffer());
       expect(i, 5);

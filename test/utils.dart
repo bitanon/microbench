@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:microbench/microbench.dart';
+import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/run_main.dart'
     show ProgressPlatform, progressZoneKey;
 import 'package:test/test.dart';
@@ -16,6 +17,27 @@ import 'quiet_web.dart' if (dart.library.io) 'quiet_io.dart';
 /// Matches a call that throws a [T] whose `toString()` matches [message].
 Matcher throwsWith<T>(Object message) =>
     throwsA(isA<T>().having((e) => '$e', 'toString()', message));
+
+/// A one-group table, [name], of a row per closure in [rows], measured with
+/// [options] and written to [out] (by default the settings' sink).
+Future<Comparison> closures(
+  String name,
+  Map<String, FutureOr<Object?> Function()> rows, {
+  BenchmarkOptions? options,
+  StringSink? out,
+}) =>
+    runComparison(
+      columns: ['Rate'],
+      metric: Metric.rate,
+      groups: {
+        name: (_) => [
+              for (final MapEntry(:key, :value) in rows.entries)
+                ClosureBenchmark(key, value),
+            ],
+      },
+      options: options,
+      out: out,
+    );
 
 /// A display that is not a terminal, writing its progress lines to [sink].
 ProgressPlatform plainProgress(StringSink sink) => (

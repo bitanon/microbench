@@ -10,7 +10,10 @@ library;
 import 'dart:async';
 
 import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/src/environment.dart';
 import 'package:test/test.dart';
+
+import '../utils.dart';
 
 /// Runs [body], returning what it printed.
 Future<List<String>> printed(Future<void> Function() body) async {
@@ -37,7 +40,8 @@ void main() {
       final out = StringBuffer();
       await BenchmarkSettings(out: out).apply(() => runMain(
             ['--format=md'],
-            () => compare('t', {'a': () => 1}, options: BenchmarkOptions.quick),
+            () =>
+                closures('t', {'a': () => 1}, options: BenchmarkOptions.quick),
           ));
       expect(out.toString(), contains('| t | a |'));
       expect(out.toString(), isNot(contains('Measured on')));

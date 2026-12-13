@@ -14,11 +14,9 @@ import 'statistic.dart';
 
 /// How progress is shown (see `--progress`).
 enum ProgressMode {
-  /// A panel redrawn in place, for terminals that understand ANSI escapes.
+  /// A panel redrawn in place, for terminals that understand ANSI escapes;
+  /// one line rewritten in place when the panel does not fit.
   rich,
-
-  /// One line rewritten in place with a carriage return.
-  line,
 
   /// Lines appended as cells finish, for logs and CI.
   plain,
@@ -31,15 +29,15 @@ enum ProgressMode {
 }
 
 /// The values `--progress` accepts.
-const progressModes = ['auto', 'rich', 'line', 'plain', 'off'];
+const progressModes = ['auto', 'rich', 'plain', 'off'];
 
 /// The mode that `--progress=[flag]` asks for, given where standard error
 /// goes.
 ///
 /// `auto` is [ProgressMode.off] on the web, where progress would mix with
-/// the tables; [ProgressMode.plain] when standard error is not a terminal
-/// or [ci] is set; [ProgressMode.line] on a terminal without ANSI escapes
-/// or with [term] `dumb`; otherwise [ProgressMode.rich].
+/// the tables; [ProgressMode.plain] when standard error is not a terminal,
+/// has no ANSI escapes or has [term] `dumb`, or when [ci] is set; otherwise
+/// [ProgressMode.rich].
 ///
 /// Throws:
 /// - [FormatException] if [flag] is not one of [progressModes].
@@ -53,10 +51,9 @@ ProgressMode selectProgressMode(
 }) =>
     switch (flag) {
       'auto' when web => ProgressMode.off,
-      'auto' when !terminal || ci => ProgressMode.plain,
-      'auto' when !ansi || term == 'dumb' => ProgressMode.line,
+      'auto' when !terminal || !ansi || term == 'dumb' || ci =>
+        ProgressMode.plain,
       'auto' || 'rich' => ProgressMode.rich,
-      'line' => ProgressMode.line,
       'plain' => ProgressMode.plain,
       'off' => ProgressMode.off,
       _ => throw FormatException('invalid --progress', flag),
@@ -399,8 +396,7 @@ final class ProgressReporter implements Progress {
   /// - [state]: the run's state.
   /// - [statistic]: how samples become the time per run shown.
   /// - [clock]: microseconds since some fixed moment.
-  /// - [columns], [lines]: the terminal's size, for [ProgressMode.rich] and
-  ///   [ProgressMode.line].
+  /// - [columns], [lines]: the terminal's size, for [ProgressMode.rich].
   /// - [color]: whether [ProgressMode.rich] may use colors.
   /// - [console]: where [console] text goes, standard output in a real
   ///   run.
@@ -449,15 +445,19 @@ final class ProgressReporter implements Progress {
   late double _processStart;
   double _lastDraw = double.negativeInfinity;
 
-  /// Lines (rich) or characters (line) on screen now.
+  /// Lines of the panel, or characters of the one-line display, on screen
+  /// now.
   int _shown = 0;
+
+  /// Whether the one-line display is on screen, rather than the panel.
+  bool _shownLine = false;
 
   int _printedCells = 0;
 
   double get _now => _clock().toDouble();
 
   @override
-  bool get redraws => mode == ProgressMode.rich || mode == ProgressMode.line;
+  bool get redraws => mode == ProgressMode.rich;
 
   @override
   bool get drawsElsewhere => false;
@@ -689,10 +689,10 @@ final class ProgressReporter implements Progress {
   @override
   void clear() {
     if (_shown == 0) return;
-    if (mode == ProgressMode.rich) {
-      out.write('\x1b[${_shown}A\r\x1b[J');
-    } else {
+    if (_shownLine) {
       out.write('\r${' ' * _shown}\r');
+    } else {
+      out.write('\x1b[${_shown}A\r\x1b[J');
     }
     _shown = 0;
   }
@@ -702,16 +702,18 @@ final class ProgressReporter implements Progress {
   void redraw() {
     if (!redraws) return;
     final now = _now;
-    final rich = mode == ProgressMode.rich ? richPanel(now) : null;
-    if (rich != null && rich.length < lines) {
+    final rich = richPanel(now);
+    if (rich.length < lines) {
       clear();
       out.write('${rich.join('\n')}\n');
       _shown = rich.length;
+      _shownLine = false;
     } else {
       final text = _fit(progressLine(now));
       clear();
       out.write(text);
       _shown = text.length;
+      _shownLine = true;
     }
   }
 

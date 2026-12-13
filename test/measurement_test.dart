@@ -278,6 +278,35 @@ void main() {
         ..remove('statistic');
       expect(Measurement.fromJson(json).statistic, Statistic.p10);
     });
+
+    test('a statistic removed in 0.10.0: the trimmed mean of the samples', () {
+      // 1..9 and 100: the trimmed mean drops the 100, (1 + ... + 9) / 9.
+      final samples = [for (var i = 1; i <= 9; i++) i.toDouble(), 100.0];
+      for (final label in ['iq-mean', 'hodges-lehmann', 'fenced-mean']) {
+        final json = Measurement.fromSamples(samples,
+                runs: 30,
+                size: 4,
+                roundSizes: [5, 5],
+                processRounds: [1, 1],
+                statistic: Statistic.median)
+            .toJson()
+          ..['statistic'] = label;
+        final m = Measurement.fromJson(json);
+        expect(m.statistic, Statistic.trimmedMean, reason: label);
+        expect(m.runtimeMicros, 5.0, reason: label);
+        expect([
+          m.runs,
+          m.size,
+          m.roundSizes,
+          m.processRounds
+        ], [
+          30,
+          4,
+          [5, 5],
+          [1, 1]
+        ], reason: label);
+      }
+    });
   });
 
   // An empty or mismatched list is written by the platform after the
@@ -324,6 +353,17 @@ void main() {
           () => Measurement.fromJson(json),
           throwsWith<FormatException>(
               'FormatException: Unknown statistic\nmode'));
+    });
+
+    test('fromJson rejects a removed statistic without samples', () {
+      final json = fixed(1).toJson()
+        ..remove('sampleMicros')
+        ..['statistic'] = 'fenced-mean';
+      expect(
+          () => Measurement.fromJson(json),
+          throwsWith<FormatException>('FormatException: Statistic removed in '
+              'microbench 0.10.0, and no samples to summarize again\n'
+              'fenced-mean'));
     });
 
     test('fromJson rejects a time that is not ISO 8601', () {

@@ -16,8 +16,8 @@ src/common.dart       opts (short BenchmarkOptions), isVm, and the helpers:
                       show, check, checkThat, section, finish
 src/api.dart          pure values: formats, metrics, measurements and
                       statistics, options, value helpers, CellStyle
-src/benchmarks.dart   the benchmark classes, measureAll, verify, skipping
-src/comparison.dart   compare, matrix, runComparison, the renderers, the JSON
+src/benchmarks.dart   the benchmark classes, verify, skipping
+src/comparison.dart   runComparison, the renderers, the JSON
                       round trip, BenchmarkDiff
 src/settings.dart     settings and their command-line form
 src/suite.dart        declared suites

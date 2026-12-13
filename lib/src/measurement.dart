@@ -138,10 +138,14 @@ final class Measurement {
   }
 
   /// Restores a measurement written by [toJson]. A measurement saved before
-  /// [statistic] was recorded was summarized by [Statistic.p10].
+  /// [statistic] was recorded was summarized by [Statistic.p10]. One saved
+  /// with a statistic that microbench 0.10.0 removed (`iq-mean`,
+  /// `hodges-lehmann`, `fenced-mean`) is summarized again from its samples
+  /// by [Statistic.trimmedMean].
   ///
   /// Throws:
-  /// - [FormatException] if [json] is not a measurement.
+  /// - [FormatException] if [json] is not a measurement, or names an unknown
+  ///   statistic, or a removed one without samples to summarize again.
   factory Measurement.fromJson(Map<String, Object?> json) {
     if (json
         case {
@@ -153,6 +157,37 @@ final class Measurement {
           'samples': num samples,
           'size': num size,
         }) {
+      final sampleMicros = switch (json['sampleMicros']) {
+        List<Object?> xs => [for (final x in xs) (x! as num).toDouble()],
+        _ => const <double>[],
+      };
+      final roundSizes = _ints(json['roundSizes']);
+      final processRounds = _ints(json['processRounds']);
+      final measuredAt = switch (json['measuredAt']) {
+        String time => DateTime.parse(time),
+        _ => null,
+      };
+      final label = json['statistic'];
+      final statistic =
+          label is String ? Statistic.byLabel(label) : Statistic.p10;
+      if (statistic == null) {
+        if (!_removedStatistics.contains(label)) {
+          throw FormatException('Unknown statistic', label);
+        }
+        if (sampleMicros.isEmpty) {
+          throw FormatException(
+              'Statistic removed in microbench 0.10.0, and no samples to '
+              'summarize again',
+              label);
+        }
+        return Measurement.fromSamples(sampleMicros,
+            runs: runs.toInt(),
+            size: size.toInt(),
+            statistic: Statistic.trimmedMean,
+            roundSizes: roundSizes,
+            processRounds: processRounds,
+            measuredAt: measuredAt);
+      }
       return Measurement(
         runtimeMicros: runtime.toDouble(),
         bestMicros: best.toDouble(),
@@ -161,22 +196,12 @@ final class Measurement {
         runs: runs.toInt(),
         samples: samples.toInt(),
         size: size.toInt(),
-        sampleMicros: switch (json['sampleMicros']) {
-          List<Object?> xs => [for (final x in xs) (x! as num).toDouble()],
-          _ => const [],
-        },
-        statistic: switch (json['statistic']) {
-          String label => Statistic.byLabel(label) ??
-              (throw FormatException('Unknown statistic', label)),
-          _ => Statistic.p10,
-        },
+        sampleMicros: sampleMicros,
+        statistic: statistic,
         marginMicros: (json['marginMicros'] as num?)?.toDouble() ?? 0,
-        roundSizes: _ints(json['roundSizes']),
-        processRounds: _ints(json['processRounds']),
-        measuredAt: switch (json['measuredAt']) {
-          String time => DateTime.parse(time),
-          _ => null,
-        },
+        roundSizes: roundSizes,
+        processRounds: processRounds,
+        measuredAt: measuredAt,
       );
     }
     throw FormatException('Not a measurement', json);
@@ -357,6 +382,9 @@ Measurement summarizedBy(Measurement m, Statistic statistic) =>
             roundSizes: m.roundSizes,
             processRounds: m.processRounds,
             measuredAt: m.measuredAt);
+
+/// The labels of the statistics microbench 0.10.0 removed.
+const _removedStatistics = {'iq-mean', 'hodges-lehmann', 'fenced-mean'};
 
 List<int> _ints(Object? json) => switch (json) {
       List<Object?> xs => [for (final x in xs) (x! as num).toInt()],

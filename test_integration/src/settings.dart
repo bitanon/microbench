@@ -23,10 +23,16 @@ Future<void> settings() async {
     onComparison: tables.add,
   ).apply(() async {
     // No options, out or renderer given: all come from the settings.
-    final table = await compare('from settings', {
-      'kept': () => 1,
-      'kept too': () => 1,
-    });
+    final table = await runComparison(
+      columns: ['Rate'],
+      groups: {
+        'from settings': (_) => [
+              SyncBenchmark.from('kept', () => 1),
+              SyncBenchmark.from('kept too', () => 1),
+            ],
+      },
+      metric: Metric.rate,
+    );
     check('settings table measured', table.groups.single.rows.length, 2);
   });
   check('settings out was written', out.toString().contains('| kept |'), true);

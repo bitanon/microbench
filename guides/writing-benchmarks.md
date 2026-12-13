@@ -62,8 +62,7 @@ group('Encode 1 MB', () {
 ```
 
 With bytes, the cells read in bits per second (`4.2 Gbps`). For another
-unit, call `compare`, `matrix` or `runComparison` with
-`metric: Metric.perSecond('items')`.
+unit, call `runComparison` with `metric: Metric.perSecond('items')`.
 
 ## One row over several inputs
 
@@ -118,17 +117,24 @@ benchmark('load and sum', () async {
 Setup and teardown can be `async` too. The `async` keyword costs a little
 per run, so write the variants you compare the same way.
 
-## Use the result in code: `compare` and `matrix`
+## Use the result in code: `runComparison`
 
 `benchmark` declarations run after `main` returns. When the program needs
-the numbers, `compare` measures a map of closures right away and returns
-the table:
+the numbers, `runComparison` measures right away and returns the table:
 
 ```dart
-final table = await compare('Join', {
-  'join': () => words.join(),
-  'StringBuffer': () => (StringBuffer()..writeAll(words)).toString(),
-}, verify: true);
+final table = await runComparison(
+  columns: ['Rate'],
+  metric: Metric.rate,
+  verify: true,
+  groups: {
+    'Join': (_) => [
+          SyncBenchmark.from('join', () => words.join()),
+          SyncBenchmark.from(
+              'StringBuffer', () => (StringBuffer()..writeAll(words)).toString()),
+        ],
+  },
+);
 
 final group = table.groups.single;
 final fastest = [
@@ -137,19 +143,8 @@ final fastest = [
 ];
 ```
 
-`matrix` does the same over a list of inputs, one column each:
-
-```dart
-await matrix<List<int>>(
-  'Copy bytes',
-  cases: [List.filled(1024, 0), List.filled(1 << 20, 0)],
-  size: (bytes) => bytes.length, // throughput; columns labeled 1KB, 1MB
-  variants: {
-    'List.of': (bytes) => List.of(bytes),
-    'toList': (bytes) => bytes.toList(),
-  },
-);
-```
+Give it several `columns` to measure each row over several inputs: the
+builder gets the column's index.
 
 ## Reusable benchmarks: classes
 
@@ -198,8 +193,8 @@ group('Base64 encode 1 KB', () {
 | You want to                                        | Use                                              |
 | -------------------------------------------------- | ------------------------------------------------ |
 | compare a few implementations                      | `group` and `benchmark`                          |
-| see how they scale with input                      | `benchmark(..., column:)` in a loop, or `matrix` |
-| use the numbers in code                            | `compare` or `matrix`                            |
+| see how they scale with input                      | `benchmark(..., column:)` in a loop              |
+| use the numbers in code                            | `runComparison`                                  |
 | reuse benchmarks, or port `benchmark_harness` code | `SyncBenchmark` / `AsyncBenchmark`               |
 | build a report with several tables                 | `runComparison` ([guide](custom-reports.md))     |
 

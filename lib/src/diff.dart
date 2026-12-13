@@ -254,8 +254,8 @@ final class BenchmarkChange {
   /// The verdict.
   final ChangeKind kind;
 
-  /// The p-value of the difference (see [mannWhitneyP]), when both results
-  /// have samples.
+  /// The p-value of the difference, by a Mann-Whitney U test of the
+  /// samples, when both results have samples.
   final double? pValue;
 
   /// Whether the new run kept the old result rather than measuring this

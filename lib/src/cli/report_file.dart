@@ -60,8 +60,7 @@ final class ReportFile implements StringSink {
 
 /// One line describing where the benchmarks ran, for a report's footer: the
 /// number of logical processors, the operating system, and the Dart version
-/// and runtime (see [detectRuntime]). Benchmark numbers mean little without
-/// it.
+/// and runtime (`AOT`, `JIT`). Benchmark numbers mean little without it.
 ///
 /// ```text
 /// 16 logical processors; windows "Windows 10 Pro" 10.0 (Build 19045);

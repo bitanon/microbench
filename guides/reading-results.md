@@ -12,10 +12,9 @@ Join 1000 words  Rate
   + operator     3.62K ops/s (13.63x slower)
 ```
 
-- **Top-left** is the group name: the name you gave `group` (or
-  `compare`).
-- **The column header** is the metric (here `Rate`), or for `matrix`, the
-  input of that column.
+- **Top-left** is the group name: the name you gave `group`.
+- **The column header** is the metric (here `Rate`), or the input of that
+  column when you gave `benchmark` a `column`.
 - **The first row is the default baseline.** Other rows show how much faster or
   slower they are than it, _in the same column_.
 - **`[best]`** marks the best score in a column (lowest time for runtime).
@@ -33,8 +32,8 @@ Suffixes: `K` is thousand, `M` million, `G` billion. Times use `ns`
 (nanoseconds), `us` (microseconds), `ms` (milliseconds) and `s`; one
 microsecond is a millionth of a second.
 
-`benchmark`, `compare` and `matrix` show Rate unless you give a `size`,
-which switches to Throughput.
+`benchmark` shows Rate unless you give a `size`, which switches to
+Throughput.
 
 ## Close results
 

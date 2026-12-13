@@ -31,7 +31,7 @@ void show(String label, Object? value) {
 /// Prints [actual] and records a failure unless it deep-equals [expected],
 /// so lists and maps compare element by element.
 void check(String label, Object? actual, Object? expected) {
-  final ok = deepEquals(actual, expected);
+  final ok = _deepEquals(actual, expected);
   print('$label => $actual${ok ? '' : '  [MISMATCH: expected $expected]'}');
   if (!ok) failures.add(label);
 }
@@ -56,4 +56,27 @@ Future<void> finish() async {
     throw StateError('${failures.length} checks failed: $failures');
   }
   print('All checks passed.');
+}
+
+/// Whether [a] and [b] are equal, lists (typed data too), sets and maps
+/// element by element.
+bool _deepEquals(Object? a, Object? b) {
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_deepEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is Set && b is Set) {
+    return a.length == b.length && a.containsAll(b);
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final key in a.keys) {
+      if (!b.containsKey(key) || !_deepEquals(a[key], b[key])) return false;
+    }
+    return true;
+  }
+  return a == b;
 }

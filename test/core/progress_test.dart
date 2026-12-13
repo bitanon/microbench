@@ -71,21 +71,25 @@ void main() {
 
       expect(mode('auto'), ProgressMode.rich);
       expect(mode('auto', term: null), ProgressMode.rich);
-      expect(mode('auto', ansi: false), ProgressMode.line);
-      expect(mode('auto', term: 'dumb'), ProgressMode.line);
+      expect(mode('auto', ansi: false), ProgressMode.plain);
+      expect(mode('auto', term: 'dumb'), ProgressMode.plain);
       expect(mode('auto', terminal: false), ProgressMode.plain);
       expect(mode('auto', ci: true), ProgressMode.plain);
       expect(mode('auto', web: true), ProgressMode.off);
       // Asked for by name, whatever the terminal.
       expect(mode('rich', terminal: false), ProgressMode.rich);
-      expect(mode('line', web: true), ProgressMode.line);
+      expect(mode('plain', web: true), ProgressMode.plain);
       expect(mode('plain'), ProgressMode.plain);
       expect(mode('off'), ProgressMode.off);
       expect(
           () => mode('loud'),
           throwsWith<FormatException>(
               'FormatException: invalid --progress\nloud'));
-      expect(progressModes, ['auto', 'rich', 'line', 'plain', 'off']);
+      expect(progressModes, ['auto', 'rich', 'plain', 'off']);
+      expect(
+          () => mode('line'),
+          throwsWith<FormatException>(
+              'FormatException: invalid --progress\nline'));
     });
   });
 
@@ -673,10 +677,11 @@ void main() {
     });
   });
 
-  group('line mode', () {
+  group('one-line display, when the panel does not fit', () {
     test('says what is going on, in ASCII', () {
       final out = StringBuffer();
-      final r = reporter(ProgressMode.line, out, processes: 2)..startProcess(1);
+      final r = reporter(ProgressMode.rich, out, processes: 2, lines: 1)
+        ..startProcess(1);
       r
         ..cellsStarting('T', 'g', 'c', ['a'])
         ..measuring(['a']);
@@ -694,10 +699,12 @@ void main() {
 
     test('rewrites itself, cut to the width', () {
       final out = StringBuffer();
-      final r = reporter(ProgressMode.line, out, columns: 20)..startProcess(1);
+      final r = reporter(ProgressMode.rich, out, columns: 20, lines: 1)
+        ..startProcess(1);
       final first = out.toString();
       expect(first.length, 19);
       r.tick();
+      // Erased with spaces, not by moving up lines as the panel is.
       expect(out.toString().substring(19), startsWith('\r${' ' * 19}\r'));
     });
   });

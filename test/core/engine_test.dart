@@ -7,7 +7,7 @@
 import 'dart:async';
 
 import 'package:microbench/microbench.dart' hide group;
-import 'package:microbench/src/engine.dart' show engineClockKey;
+import 'package:microbench/src/engine.dart' show engineClockKey, measureAll;
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/observer.dart';
 import 'package:test/test.dart';

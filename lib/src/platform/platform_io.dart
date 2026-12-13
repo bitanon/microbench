@@ -180,7 +180,7 @@ void Function() everyQuarterSecond(void Function() tick) =>
 /// other keeps redrawing, so the elapsed time keeps moving.
 ///
 /// Parameters:
-/// - [mode]: [ProgressMode.rich] or [ProgressMode.line].
+/// - [mode]: [ProgressMode.rich].
 /// - [label], [processes]: the run, for [ProgressState].
 /// - [statistic]: how samples become the time per run shown.
 /// - [columns], [lines], [color]: the terminal.

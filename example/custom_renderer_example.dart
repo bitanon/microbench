@@ -46,14 +46,14 @@ Future<void> main(List<String> args) {
   const settings = BenchmarkSettings(formats: {'csv': CsvTableRenderer()});
   return settings.apply(() => runMain(
         args.isEmpty ? ['--quick'] : args,
-        () => matrix<int>(
-          'Build a string',
-          cases: [10, 1000],
-          variants: {
-            'StringBuffer': (n) =>
-                (StringBuffer()..writeAll(List.filled(n, 'x'))).toString(),
-            '* operator': (n) => 'x' * n,
-          },
-        ),
+        // One row per variant, one column per length.
+        () => group('Build a string', () {
+          for (final n in [10, 1000]) {
+            benchmark('StringBuffer', column: '$n chars', () {
+              return (StringBuffer()..writeAll(List.filled(n, 'x'))).toString();
+            });
+            benchmark('* operator', column: '$n chars', () => 'x' * n);
+          }
+        }),
       ));
 }

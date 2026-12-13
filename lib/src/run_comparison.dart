@@ -24,8 +24,8 @@ import 'settings.dart';
 /// number of benchmarks; row names come from the first column. Return a
 /// [SkippedBenchmark] to leave a cell empty.
 ///
-/// The benchmarks of one column are measured together with [measureAll], in
-/// alternating rounds. When [out] is given, the table is written to it with
+/// The benchmarks of one column are measured together, in alternating
+/// rounds. When [out] is given, the table is written to it with
 /// [renderer] as it is measured: the header first, then each group as soon
 /// as it finishes.
 ///
@@ -167,14 +167,10 @@ Future<Comparison> runComparison({
           final m? => measuredAtTime(m, at),
           null => null,
         };
-        var m = pool == null
+        final m = pool == null
             ? measured
             : pool.cell(
                 title, occurrence, entry.key, row, columns[c], measured);
-        if (saved != null && saved.keepSaved) {
-          m = saved.merged(
-              title, savedOccurrence, entry.key, row, columns[c], m);
-        }
         cells[i][c] = m;
         onMeasure?.call(entry.key, picked[i], c, m);
         observer?.cellDone(row);

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:microbench/microbench.dart';
 
 import 'common.dart';
@@ -85,28 +83,16 @@ void measurementsAndStats() {
       Measurement.fromSamples(ten, statistic: Statistic.trimmedMean)
           .runtimeMicros,
       5.0);
-  check('p10, median, iq-mean, hodges-lehmann, fenced-mean, mean', [
-    for (final s in [
-      Statistic.p10,
-      Statistic.median,
-      Statistic.interquartileMean,
-      Statistic.hodgesLehmann,
-      Statistic.fencedMean,
-      Statistic.mean,
-    ])
+  check('p10, median, mean', [
+    for (final s in [Statistic.p10, Statistic.median, Statistic.mean])
       Measurement.fromSamples(ten, statistic: s).runtimeMicros
   ], [
     2.0,
     5.5,
-    5.5,
-    5.5,
-    5.0,
     14.5
   ]);
   check('Statistic.byLabel', Statistic.byLabel('trimmed-mean'),
       Statistic.trimmedMean);
-  checkThat('Statistic.fenceDeviations', Statistic.fenceDeviations > 0,
-      Statistic.fenceDeviations);
   // One process: no margin. Two: from an independent Python copy of the
   // seeded two-level bootstrap.
   check('marginMicros of one process', m.marginMicros, 0.0);
@@ -135,26 +121,20 @@ void measurementsAndStats() {
     [1.0, 2.0, 3.0, 4.0],
     40
   ]);
-  Comparison oneCell(List<double> samples) => Comparison(
-        columns: ['c'],
-        title: 'T',
-        groups: [
-          ComparisonGroup('g', [
-            ComparisonRow('r', [Measurement.fromSamples(samples)]),
-          ]),
-        ],
-      );
-  check(
-      'poolComparisons',
-      poolComparisons([
-        [
-          oneCell(const [1.0, 2])
-        ],
-        [
-          oneCell(const [3.0])
-        ],
-      ]).single.groups.single.rows.single.cells.single!.sampleMicros,
-      [1.0, 2.0, 3.0]);
+  // A table built by hand, as a tool that reads results from elsewhere does.
+  final byHand = Comparison(
+    columns: ['c'],
+    title: 'T',
+    groups: [
+      ComparisonGroup('g', [
+        ComparisonRow('r', [
+          Measurement.fromSamples(const [1.0, 2])
+        ]),
+      ]),
+    ],
+  );
+  check('a table built by hand',
+      byHand.groups.single.rows.single.cells.single!.sampleMicros, [1.0, 2.0]);
   check(
       'BenchmarkOptions.copyWith(batchTarget:)',
       BenchmarkOptions.standard
@@ -182,31 +162,6 @@ void measurementsAndStats() {
   final restored = Measurement.fromJson(summarized.toJson());
   check('measurement JSON', restored.toJson(), summarized.toJson());
 
-  // Mann-Whitney: too few samples for a verdict, clearly apart, clearly equal.
-  check('mannWhitneyP too few', mannWhitneyP([1, 2], [3, 4]), null);
-  final apart = mannWhitneyP([1, 1, 1, 1], [100, 100, 100, 100]);
-  final same = mannWhitneyP([1, 2, 3, 4], [1, 2, 3, 4]);
-  checkThat('mannWhitneyP apart', apart != null && apart < 0.05, apart);
-  checkThat('mannWhitneyP same', same != null && same >= 0.05, same);
-
-  // deepEquals compares typed data element by element.
-  check('deepEquals list/typed',
-      deepEquals([1, 2, 3], Uint8List.fromList([1, 2, 3])), true);
-  check(
-      'deepEquals nested',
-      deepEquals({
-        'a': [
-          1,
-          {2, 3}
-        ]
-      }, {
-        'a': [
-          1,
-          {3, 2}
-        ]
-      }),
-      true);
-  check('deepEquals different', deepEquals([1, 2], [1, 2, 3]), false);
   // ratioText is the one-line helper the CLI prints.
   check('ratioText faster', ratioText(2, 1), '2x faster');
   check('ratioText slower', ratioText(1, 2, ' (', ')'), ' (2x slower)');

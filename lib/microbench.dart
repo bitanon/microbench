@@ -30,7 +30,6 @@ export 'src/benchmark.dart'
         OutputMismatchError,
         SkippedBenchmark,
         SyncBenchmark;
-export 'src/compare.dart' show compare, matrix;
 export 'src/comparison.dart'
     show
         Comparison,
@@ -38,10 +37,7 @@ export 'src/comparison.dart'
         ComparisonGroup,
         ComparisonRow,
         parseComparisons;
-export 'src/deep_equals.dart' show deepEquals;
 export 'src/diff.dart' show BenchmarkChange, BenchmarkDiff, ChangeKind;
-export 'src/engine.dart' show measureAll;
-export 'src/environment.dart' show currentEnvironment, detectRuntime;
 export 'src/format.dart'
     show
         formatBitRate,
@@ -53,7 +49,6 @@ export 'src/format.dart'
 export 'src/measurement.dart' show Measurement;
 export 'src/metric.dart' show Metric;
 export 'src/options.dart' show BenchmarkOptions;
-export 'src/pool.dart' show poolComparisons;
 export 'src/renderers.dart'
     show
         CellStyle,
@@ -66,5 +61,4 @@ export 'src/run_comparison.dart' show runComparison;
 export 'src/run_main.dart' show runMain;
 export 'src/settings.dart' show BenchmarkSettings;
 export 'src/statistic.dart' show Statistic;
-export 'src/stats.dart' show mannWhitneyP;
 export 'src/suite.dart' show benchmark, group;

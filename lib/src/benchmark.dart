@@ -50,8 +50,8 @@ abstract class Benchmark {
     return result;
   }
 
-  /// Measures this benchmark together with [others] (see [measureAll]), and
-  /// prints one line per benchmark comparing it with this one.
+  /// Measures this benchmark together with [others], in alternating rounds,
+  /// and prints one line per benchmark comparing it with this one.
   ///
   /// The best result is marked `[best]`. Each of [others] shows how many
   /// times faster or slower it is than this benchmark, even `1x` when the
@@ -221,8 +221,8 @@ final class _FunctionAsyncBenchmark extends AsyncBenchmark {
 }
 
 /// A benchmark over a closure that may return a [Future]: measured as async
-/// if its first run returns one, as sync otherwise. `benchmark`, `compare`
-/// and `matrix` build these.
+/// if its first run returns one, as sync otherwise. `benchmark` builds
+/// these.
 final class ClosureBenchmark extends Benchmark {
   /// Creates a benchmark of [run], with optional untimed [setup] and
   /// [teardown].
@@ -275,7 +275,7 @@ final class SkippedBenchmark extends Benchmark {
 }
 
 /// Thrown when benchmarks that should compute the same thing return
-/// different results (see the `verify` option of [measureAll]).
+/// different results, under `--verify` or a `verify` argument.
 final class OutputMismatchError extends Error {
   /// Creates an error for [name] returning [actual] where [baselineName]
   /// returned [expected].

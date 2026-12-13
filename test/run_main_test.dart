@@ -74,18 +74,6 @@ void main() {
       expect(s.options!.samples, single.samples);
     });
 
-    test('--batch sets the batch target in milliseconds', () async {
-      var s = await settingsFor(['--full', '--processes=1', '--batch=200']);
-      expect(s.options!.batchTarget, const Duration(milliseconds: 200));
-      expect(s.options!.samples, BenchmarkOptions.full.samples);
-      expect(s.options!.statistic, BenchmarkOptions.full.statistic);
-
-      s = await settingsFor(['--batch=0.5', '--statistic=p10']);
-      expect(s.options!.batchTarget, const Duration(microseconds: 500));
-      expect(s.options!.statistic, Statistic.p10);
-      expect(s.options!.samples, BenchmarkOptions.standard.samples);
-    });
-
     test('a registered format name picks its renderer', () async {
       const csv = CsvRenderer();
       final s = await settingsFor(
@@ -118,7 +106,7 @@ void main() {
       BenchmarkSettings? inner;
       await quiet(() => outer.apply(() => runMain([], () async {
             inner = BenchmarkSettings.current;
-            await compare('x', {'a': () => 1});
+            await closures('x', {'a': () => 1});
           })));
       expect(inner!.options, same(single));
       expect(inner!.filter!.pattern, 'a');
@@ -204,9 +192,7 @@ void main() {
       '--format=nope',
       '--filter=(',
       '--statistic=mode',
-      '--batch=0',
-      '--batch=-5',
-      '--batch=fast',
+      '--batch=200', // removed in 0.10.0
       '--help',
     ]) {
       test('falls back to the defaults on "$bad"', () {

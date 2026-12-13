@@ -101,7 +101,7 @@ which needs every process. Before measuring, `runMain` runs the program
 once without measuring, to count its cells, so the cell count and the bar
 show from the start; code outside the benchmarks runs twice, and its
 prints are dropped the first time. A program that throws then, or that
-measures with `measure` or `measureAll` itself, gets its count when the
+measures with a benchmark's `measure` itself, gets its count when the
 first process ends. With the count, the time left and when the run should
 end show as soon as the first benchmarks have warmed up: their batches
 then tell how long their samples will take. Until the first process ends,
@@ -113,9 +113,8 @@ progress shows:
 
 | Mode    | Shows                                                                                                                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto`  | the default: `plain` when standard error is not a terminal or the `CI` variable is set, `line` on a terminal without ANSI escapes or with `TERM=dumb`, otherwise `rich`; `off` on the web |
-| `rich`  | the panel above, redrawn in place; colors unless `NO_COLOR` is set                                                                                                                        |
-| `line`  | one line, rewritten in place                                                                                                                                                              |
+| `auto`  | the default: `plain` when standard error is not a terminal, has no ANSI escapes or has `TERM=dumb`, or the `CI` variable is set; otherwise `rich`; `off` on the web                        |
+| `rich`  | the panel above, redrawn in place, or one line when the terminal is too short for it; colors unless `NO_COLOR` is set                                                                     |
 | `plain` | a line per finished cell, in ASCII, for logs and CI                                                                                                                                       |
 | `off`   | nothing                                                                                                                                                                                   |
 
@@ -165,19 +164,17 @@ void main(List<String> args) => runMain(args, () {
 | Option                   | Effect                                                                                                                                                                                        |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--quick` / `--full`     | shorter or longer runs (see above)                                                                                                                                                            |
-| `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median`, `fenced-mean`, `iq-mean`, `hodges-lehmann` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean)) |
-| `--batch=MS`             | the time one timed batch should take (default 50, 5 with `--quick`)                                                                                                                           |
+| `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean))                                             |
 | `--processes=N`          | measure in N processes and pool their samples (default 3 with `--full`, else 1)                                                                                                               |
 | `--filter=REGEX`         | only rows whose `title / group / row` matches, ignoring case                                                                                                                                  |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, or a name you registered                                                                                                                                        |
 | `--out=FILE`             | also write the tables to FILE; Markdown and HTML end with the machine they ran on                                                                                                             |
 | `--verify`               | stop if the rows of a group return different results                                                                                                                                          |
-| `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `line`, `plain` or `off` ([more](#progress))                                                                                  |
+| `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `plain` or `off` ([more](#progress))                                                                                          |
 | `--save=FILE`            | save every result as JSON lines                                                                                                                                                               |
 | `--baseline=FILE`        | compare with saved results; exit code 1 on a regression                                                                                                                                       |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                              |
 | `--update=FILE`          | measure again only the groups `--filter` matches and those FILE lacks, keep FILE's other cells, and report them all ([more](#updating-part-of-a-report))                                      |
-| `--merge=MODE`           | how `--update` merges a group measured again: `replace` (default), or `pool` its samples with the saved ones                                                                                  |
 | `--force`                | let `--update` use a file saved with another runtime, Dart version, operating system or processor count                                                                                       |
 | `--target=LIST`          | runner only: `jit`, `aot`, `js`, `wasm` (default `aot`)                                                                                                                                       |
 | `--out-dir=DIR`          | runner only: where compiled files go (default `build/microbench`)                                                                                                                             |
@@ -185,21 +182,6 @@ void main(List<String> args) => runMain(args, () {
 `dart run microbench help` prints the same list, and
 `dart run microbench diff` is covered in
 [Regressions and CI](regressions-and-ci.md).
-
-## Pooling separate runs
-
-`--processes` pools processes of one run. To pool runs made separately,
-save each and pool the files; every cell gets the samples of every run:
-
-```sh
-dart run microbench --save=run1.jsonl benchmark/string_benchmark.dart
-dart run microbench --save=run2.jsonl benchmark/string_benchmark.dart
-dart run microbench pool --out=BENCHMARK.md run1.jsonl run2.jsonl
-```
-
-Pool runs of the same program on the same machine, SDK and target, and
-report the pooled result rather than the best run: picking the best of
-several runs favors whichever side got lucky.
 
 ## Updating part of a report
 
@@ -228,8 +210,7 @@ measured:
 
 The program writes its whole report, its own headings included, so
 `--out` gets a complete file; `--save` writes the merged results, here back
-to the same file. A group measured again replaces FILE's cells; with
-`--merge=pool` its new samples pool with the saved ones instead.
+to the same file. A group measured again replaces FILE's cells.
 
 Every cell records when it was measured, so `diff` and `--baseline` list
 only the cells measured again and count the others as "not measured

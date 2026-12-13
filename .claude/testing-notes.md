@@ -12,16 +12,17 @@ The skill's layout, with these folders:
 ```text
 test/
   <feature>_test.dart   one per public feature, named after its lib/src file
-                        (benchmark, compare, comparison, measurement, ...)
+                        (benchmark, comparison, measurement, suite, ...)
   run_main_test.dart    runMain's web-safe options; run_main_io_test.dart
                         the native ones (--processes, --progress, --out)
-  command_test.dart     the executable: run, diff, pool, help (VM)
+  command_test.dart     the executable: run, diff, help (VM)
   runner_test.dart      planRun, findBenchmarks, runBenchmarks (VM)
   core/                 internals behind the API: the engine, progress
   platform/             lib/src/platform twins: platform_io_test.dart (VM),
                         platform_web_test.dart (node and wasm)
   utils.dart            web-safe helpers: options, fixed(), FixedBenchmark,
-                        sampleGroups(), oneColumn(), CsvRenderer, spin()
+                        sampleGroups(), oneColumn(), closures(),
+                        CsvRenderer, spin()
   io_utils.dart         VM-only helpers: temp and build folders, savedCell()
 ```
 

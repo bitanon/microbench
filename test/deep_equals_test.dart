@@ -3,7 +3,7 @@
 
 import 'dart:typed_data';
 
-import 'package:microbench/microbench.dart' hide group;
+import 'package:microbench/src/deep_equals.dart';
 import 'package:test/test.dart';
 
 void main() {

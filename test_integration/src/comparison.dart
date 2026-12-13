@@ -4,8 +4,8 @@ import 'package:microbench/microbench.dart';
 
 import 'common.dart';
 
-// The table APIs: compare, matrix and runComparison, their renderers, the
-// JSON round trip, and BenchmarkDiff.
+// The table APIs: runComparison, its renderers, the JSON round trip, and
+// BenchmarkDiff.
 
 int _sum(List<int> data) {
   var sum = 0;
@@ -15,6 +15,24 @@ int _sum(List<int> data) {
   return sum;
 }
 
+/// A one-group table of [rows] in runs per second, like a quick comparison
+/// in a user's program; quiet unless [out] is given.
+Future<Comparison> _quick(String group, Map<String, Object? Function()> rows,
+        {StringSink? out, TableRenderer? renderer}) =>
+    runComparison(
+      columns: ['Rate'],
+      groups: {
+        group: (_) => [
+              for (final MapEntry(:key, :value) in rows.entries)
+                SyncBenchmark.from(key, value),
+            ],
+      },
+      metric: Metric.rate,
+      options: opts,
+      out: out ?? StringBuffer(),
+      renderer: renderer,
+    );
+
 final _inputs = [
   for (final n in [16, 1024]) List<int>.generate(n, (i) => i),
 ];
@@ -23,89 +41,71 @@ Future<void> comparisons() async {
   section('Comparisons');
   // README: the join comparison from the Guides table.
   final parts = List<String>.filled(1000, 'word');
-  final table = await compare(
-    'join',
-    {
-      'join': () => parts.join(),
-      'StringBuffer': () => (StringBuffer()..writeAll(parts)).toString(),
-    },
-    options: opts,
-    out: StringBuffer(), // quiet by default
-  );
-  check('compare title', table.title, null);
-  check('compare group', table.groups.single.name, 'join');
-  check('compare metric', table.metric.name, 'Rate');
-  check('compare rows', table.groups.single.rows.map((r) => r.name).toList(),
+  final table = await _quick('join', {
+    'join': () => parts.join(),
+    'StringBuffer': () => (StringBuffer()..writeAll(parts)).toString(),
+  });
+  check('table title', table.title, null);
+  check('table group', table.groups.single.name, 'join');
+  check('table metric', table.metric.name, 'Rate');
+  check('table rows', table.groups.single.rows.map((r) => r.name).toList(),
       ['join', 'StringBuffer']);
-  check('compare measured every cell',
+  check('table measured every cell',
       table.groups.single.rows.every((r) => r.cells.single != null), true);
-  check('compare baseline', table.cell(table.groups.single, 0, 0).isBaseline,
-      true);
+  check(
+      'table baseline', table.cell(table.groups.single, 0, 0).isBaseline, true);
 
+  // Throughput is the default metric; it needs a size per run.
   final input = _inputs.last;
-  final sized = await compare(
-    'sum',
-    {
-      'loop': () => _sum(input),
-      'fold': () => input.fold<int>(0, (a, b) => a + b)
+  final sized = await runComparison(
+    columns: ['Throughput'],
+    groups: {
+      'sum': (_) => [
+            SyncBenchmark.from('loop', () => _sum(input), size: input.length),
+            SyncBenchmark.from(
+                'fold', () => input.fold<int>(0, (a, b) => a + b),
+                size: input.length),
+          ],
     },
-    size: input.length,
     options: opts,
     out: StringBuffer(),
   );
-  check('compare sized metric', sized.metric.name, 'Throughput');
+  check('default metric', sized.metric.name, 'Throughput');
+  check('Comparison headers', [sized.groupHeader, sized.rowHeader],
+      ['Benchmark', 'Variant']);
+  show('Comparison.warnings', sized.warnings);
 
-  final explicit = await compare(
-    'explicit',
-    {'loop': () => _sum(input)},
+  final explicit = await runComparison(
+    columns: ['Runtime'],
+    groups: {
+      'explicit': (_) => [SyncBenchmark.from('loop', () => _sum(input))],
+    },
     metric: Metric.runtime,
     alpha: null,
     options: opts,
     out: StringBuffer(),
     renderer: const MarkdownTableRenderer(headingLevel: 0, showWarnings: false),
   );
-  check('compare explicit metric', explicit.metric, Metric.runtime);
-  check('compare alpha null', explicit.alpha, null);
+  check('explicit metric', explicit.metric, Metric.runtime);
+  check('alpha null', explicit.alpha, null);
 
   // verify compares outputs; this one must throw.
   check(
-      'compare verify throws',
-      await _thrown(() => compare(
-            'mismatch',
-            {'a': () => 1, 'b': () => 2},
+      'verify throws',
+      await _thrown(() => runComparison(
+            columns: ['Rate'],
+            groups: {
+              'mismatch': (_) => [
+                    SyncBenchmark.from('a', () => 1),
+                    SyncBenchmark.from('b', () => 2),
+                  ],
+            },
+            metric: Metric.rate,
             options: opts,
             verify: true,
             out: StringBuffer(),
           )),
       true);
-
-  final m = await matrix(
-    'by size',
-    cases: _inputs,
-    size: (data) => data.length,
-    variants: {
-      'loop': _sum,
-      'fold': (List<int> data) => data.fold<int>(0, (a, b) => a + b)
-    },
-    options: opts,
-    out: StringBuffer(),
-  );
-  check('matrix columns', m.columns, ['16B', '1KB']);
-  check('Comparison headers', [m.groupHeader, m.rowHeader],
-      ['Benchmark', 'Variant']);
-  show('Comparison.warnings', m.warnings);
-  check('matrix rows', m.groups.single.rows.length, 2);
-
-  final labels = await matrix(
-    'labelled',
-    cases: _inputs,
-    label: (data) => 'n=${data.length}',
-    variants: {'loop': _sum},
-    options: opts,
-    out: StringBuffer(),
-    metric: Metric.rate,
-  );
-  check('matrix custom label', labels.columns, ['n=16', 'n=1024']);
 
   // runComparison: several groups, several columns, one skipped cell.
   final groups = await runComparison(
@@ -174,8 +174,8 @@ Future<void> comparisons() async {
     const JsonTableRenderer(),
   ]) {
     final out = StringBuffer();
-    await compare('Repeat one char', {'*': () => 'x' * 100},
-        options: opts, out: out, renderer: renderer);
+    await _quick('Repeat one char', {'*': () => 'x' * 100},
+        out: out, renderer: renderer);
     show('${renderer.runtimeType} output', out);
     checkThat(
         '${renderer.runtimeType} writes a table', out.isNotEmpty, out.length);
@@ -183,8 +183,8 @@ Future<void> comparisons() async {
 
   // The JSON renderer writes one table per line, which parses back exactly.
   final json = StringBuffer();
-  await compare('saved', {'a': () => 1},
-      options: opts, out: json, renderer: const JsonTableRenderer());
+  await _quick('saved', {'a': () => 1},
+      out: json, renderer: const JsonTableRenderer());
   final restored = parseComparisons(json.toString());
   check('JSON round trip', restored.single.toJson(),
       jsonDecode(json.toString().trim()));
@@ -200,8 +200,7 @@ Future<void> comparisons() async {
   section('Regressions');
   // "Before": the saved table. "After": the same table, doing more work.
   final saved = parseComparisons(json.toString());
-  final after = await compare('saved', {'a': () => sumTwice()},
-      options: opts, out: StringBuffer());
+  final after = await _quick('saved', {'a': () => sumTwice()});
   final diff = BenchmarkDiff(saved, [after]);
   check('diff matched the cell', diff.changes.length, 1);
   check('diff label', diff.changes.single.label, 'saved / a / Rate');

@@ -132,8 +132,8 @@ await BenchmarkSettings(
   options: BenchmarkOptions.quick,
   onComparison: tables.add,
 ).apply(() async {
-  await compare('a', {...});
-  await compare('b', {...});
+  await runComparison(title: 'a', columns: [...], groups: {...});
+  await runComparison(title: 'b', columns: [...], groups: {...});
 });
 ```
 

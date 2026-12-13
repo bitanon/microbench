@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
+import 'package:microbench/src/environment.dart';
 import 'package:microbench/src/platform/platform_io.dart' as io;
 import 'package:microbench/src/progress.dart' show ProgressMode;
 import 'package:test/test.dart';
@@ -70,7 +71,7 @@ void main() {
 
     test('progress drawn in another isolate starts and finishes', () async {
       final p = await io.progressElsewhere(
-        mode: ProgressMode.line,
+        mode: ProgressMode.rich,
         label: 'test',
         processes: 1,
         statistic: Statistic.median,

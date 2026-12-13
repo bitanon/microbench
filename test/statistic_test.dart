@@ -20,46 +20,12 @@ void main() {
       expect(Statistic.median.of([1, 2, 9]), 2);
     });
 
-    test('interquartileMean averages the middle half (6..15)', () {
-      expect(Statistic.interquartileMean.of(sorted), 10.5);
-      expect(Statistic.interquartileMean.of([7]), 7);
-    });
-
-    test('hodgesLehmann is the median of pairwise averages', () {
-      // Python: statistics.median of (a + b) / 2 over all pairs a <= b.
-      expect(Statistic.hodgesLehmann.of(sorted), 10.5);
-      // Averages 1, 1.5, 2, 5, 5.5, 9: the median is 3.5.
-      expect(Statistic.hodgesLehmann.of([1, 2, 9]), 3.5);
-    });
-
     test('trimmedMean drops the slowest 10% (mean of 1..18)', () {
       expect(Statistic.trimmedMean.of(sorted), 9.5);
     });
 
     test('mean of all samples, (190 + 100) / 20', () {
       expect(Statistic.mean.of(sorted), 14.5);
-    });
-  });
-
-  group('Statistic.fencedMean', () {
-    test('drops samples beyond median + 5 median absolute deviations', () {
-      expect(Statistic.fenceDeviations, 5);
-      // Median 10.5, deviation 5: the fence is at 35.5, so 100 is dropped.
-      expect(Statistic.fencedMean.of(sorted), 10);
-    });
-
-    test('a wide spread moves the fence out: nothing dropped', () {
-      // Median 7, deviation 4, fence 27.
-      expect(Statistic.fencedMean.of([1, 5, 9, 13]), 7);
-    });
-
-    test('a tight spread keeps the fence close', () {
-      // Median 2.5, deviation 1, fence 7.5.
-      expect(Statistic.fencedMean.of([1, 2, 3, 10]), 2);
-    });
-
-    test('no spread: anything above the common value is outside', () {
-      expect(Statistic.fencedMean.of([2, 2, 2, 9]), 2);
     });
   });
 
@@ -76,9 +42,9 @@ void main() {
       }
     });
 
-    test('labels are kebab-case', () {
-      expect(Statistic.trimmedMean.label, 'trimmed-mean');
-      expect(Statistic.fencedMean.label, 'fenced-mean');
+    test('the four labels, kebab-case', () {
+      expect([for (final s in Statistic.values) s.label],
+          ['p10', 'median', 'trimmed-mean', 'mean']);
     });
 
     test('byLabel returns null for an unknown label', () {

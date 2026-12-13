@@ -4,14 +4,23 @@ import 'package:microbench/microbench.dart';
 
 import 'common.dart';
 
-/// What only the web runtime can show: `detectRuntime`, and the plain
-/// `main()` path, where declarations run on their own after `main` returns.
-/// On the VM the runner covers the plain path with a child process, and this
-/// checks the runtime name.
+/// What only the web runtime can show: the runtime a table records, and the
+/// plain `main()` path, where declarations run on their own after `main`
+/// returns. On the VM the runner covers the plain path with a child process,
+/// and this checks the runtime name.
 Future<void> web() async {
   section('Web');
-  final runtime = detectRuntime();
-  show('detectRuntime', runtime);
+  final table = await runComparison(
+    columns: ['c'],
+    groups: {
+      'g': (_) => [SyncBenchmark.from('r', () => 1)]
+    },
+    metric: Metric.rate,
+    options: opts,
+    out: StringBuffer(),
+  );
+  final runtime = table.environment['runtime'];
+  show('runtime', runtime);
   check('runtime name', const ['jit', 'aot', 'js', 'wasm'].contains(runtime),
       true);
   if (isVm) return;

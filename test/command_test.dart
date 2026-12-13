@@ -1,13 +1,11 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
-// The `microbench` executable's commands: run (the default), diff, pool and
-// help.
+// The `microbench` executable's commands: run (the default), diff and help.
 
 @TestOn('vm')
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
@@ -124,41 +122,11 @@ void main(List<String> args) {
     });
   });
 
-  group('pool', () {
-    Comparison run(List<double> samples) => Comparison(
-          columns: ['c'],
-          title: 'T',
-          groups: [
-            ComparisonGroup('g', [
-              ComparisonRow('r', [Measurement.fromSamples(samples, size: 4)]),
-            ]),
-          ],
-        );
-
-    test('pools saved runs, prints them and writes --out and --save', () async {
-      final a =
-          writeIn(temp(), 'a.jsonl', '${jsonEncode(run([1, 2]).toJson())}\n');
-      final b =
-          writeIn(temp(), 'b.jsonl', '${jsonEncode(run([3, 4]).toJson())}\n');
-      final out = pathIn(temp(), 'pooled.md');
-      final save = pathIn(temp(), 'pooled.jsonl');
-      final result =
-          await command(['pool', '--out=$out', '--save=$save', a, b]);
-      expect(result.code, 0);
-      expect(result.output, startsWith('### T'));
-      expect(File(out).readAsStringSync(), startsWith('### T'));
-      final m = savedCell(save);
-      expect(m.sampleMicros, [1, 2, 3, 4]);
-      expect(m.size, 4);
-    });
-
-    test('prints text without --out', () async {
-      final a =
-          writeIn(temp(), 'a.jsonl', '${jsonEncode(run([1, 2]).toJson())}\n');
-      final b =
-          writeIn(temp(), 'b.jsonl', '${jsonEncode(run([3, 4]).toJson())}\n');
-      expect((await command(['pool', a, b])).output, startsWith('T\n='));
-    });
+  test('pool says it was removed, and what to use', () async {
+    expect(
+        (await command(['pool', 'a.jsonl', 'b.jsonl'])).output,
+        startsWith('microbench: pool was removed in 0.10.0; to pool the '
+            'samples of several processes, run with --processes=N'));
   });
 
   group('rejection', () {
@@ -169,9 +137,7 @@ void main(List<String> args) {
       ['diff', 'a'],
       ['diff', '--bogus', 'a', 'b'],
       ['diff', '--threshold=x', 'a', 'b'],
-      ['pool', 'a'],
-      ['pool', '--bogus', 'a', 'b'],
-      ['pool', '--format=pdf', 'a', 'b'],
+      ['pool', 'a', 'b'],
     ]) {
       test('a usage error exits 64: ${args.join(' ')}', () async {
         expect((await command(args)).code, 64);
@@ -184,7 +150,6 @@ void main(List<String> args) {
           (await command(['diff', pathIn(temp(), 'a'), pathIn(temp(), 'b')]))
               .code,
           1);
-      expect((await command(['pool', 'missing_a', 'missing_b'])).code, 1);
     });
 
     test('an unknown command is taken as a path', () async {

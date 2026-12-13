@@ -2,7 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'package:microbench/microbench.dart' hide group;
-import 'package:microbench/src/pool.dart' show SavedRun;
+import 'package:microbench/src/pool.dart' show PooledRuns, SavedRun;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -33,62 +33,43 @@ Comparison _table(String? title, double base) => Comparison(
     );
 
 void main() {
-  group('poolComparisons', () {
-    test('pools every cell with the same place in the other runs', () {
-      final t = poolComparisons([
-        [_table('T', 1)],
+  group('PooledRuns', () {
+    test('pools a cell with the cells at its place in the other runs', () {
+      final runs = PooledRuns([
         [_table('T', 10)],
         [_table('T', 20)],
-      ]).single;
-      expect(t.title, 'T');
-      expect(t.columns, ['x', 'y']);
-      expect(t.baseline, 1);
-      final g = t.groups.single;
-      expect(g.baseline, 0);
-      expect(g.rows[0].cells[0]!.sampleMicros, [1, 2, 10, 11, 20, 21]);
-      expect(g.rows[0].cells[1]!.sampleMicros, [3, 12, 22]);
-      expect(g.rows[1].cells[0]!.sampleMicros, [4, 13, 23]);
-      expect(g.rows[1].cells[1], isNull);
+      ]);
+      Measurement? pooled(String row, String column, Measurement m) =>
+          runs.cell('T', 0, 'g', row, column, m);
+      expect(
+          pooled('a', 'x', _m([1, 2]))!.sampleMicros, [1, 2, 10, 11, 20, 21]);
+      expect(pooled('a', 'y', _m([3]))!.sampleMicros, [3, 12, 22]);
+      expect(pooled('b', 'x', _m([4]))!.sampleMicros, [4, 13, 23]);
     });
 
     test('matches tables of the same title in order', () {
-      final pooled = poolComparisons([
-        [_table('T', 1), _table('T', 100), _table(null, 50)],
+      final runs = PooledRuns([
         [_table('T', 10), _table(null, 60), _table('T', 200)],
       ]);
-      Measurement first(Comparison t) => t.groups.single.rows[0].cells[1]!;
-      expect(first(pooled[0]).sampleMicros, [3, 12]);
-      expect(first(pooled[1]).sampleMicros, [102, 202]);
-      expect(first(pooled[2]).sampleMicros, [52, 62]);
+      expect(runs.cell('T', 1, 'g', 'a', 'y', _m([102]))!.sampleMicros,
+          [102, 202]);
+      expect(
+          runs.cell(null, 0, 'g', 'a', 'y', _m([52]))!.sampleMicros, [52, 62]);
     });
 
-    test('keeps cells the other runs lack, and ignores what only they have',
-        () {
-      final other = Comparison(
-          columns: ['x', 'z'],
-          title: 'T',
-          groups: [
-            ComparisonGroup('g', [
-              ComparisonRow('c', [
-                _m([7]),
-                _m([8])
-              ]),
-            ]),
-          ]);
-      final pooled = poolComparisons([
-        [_table('T', 1)],
-        [other],
-      ]).single;
-      expect(pooled.groups.single.rows.map((r) => r.name), ['a', 'b']);
-      expect(pooled.groups.single.rows[0].cells[0]!.sampleMicros, [1, 2]);
+    test('a cell the others lack or skipped stays as measured', () {
+      final runs = PooledRuns([
+        [_table('T', 10)],
+      ]);
+      final m = _m([1]);
+      expect(runs.cell('T', 0, 'g', 'b', 'y', m), same(m)); // skipped
+      expect(runs.cell('T', 0, 'g', 'new', 'x', m), same(m)); // absent
+      expect(runs.cell('T', 0, 'g', 'a', 'x', null), isNull);
     });
 
-    test('no runs give no tables; one run is kept as it is', () {
-      expect(poolComparisons([]), isEmpty);
-      final alone = poolComparisons([
-        [_table('T', 1)]
-      ]).single;
-      expect(alone.groups.single.rows[0].cells[0]!.sampleMicros, [1, 2]);
+    test('table counts the tables of each title', () {
+      final runs = PooledRuns(const []);
+      expect([runs.table('T'), runs.table(null), runs.table('T')], [0, 0, 1]);
     });
   });
 
@@ -144,28 +125,6 @@ void main() {
       expect(cells[1].runtimeMicros, 4);
     });
 
-    test('merged: replaces, or pools the new samples first with pool', () {
-      final m = _m([50, 51]);
-      expect(saved.merged('T', 0, 'g', 'a', 'x', m), same(m));
-      final pool = SavedRun([_table('T', 1)], pool: true);
-      expect(
-          pool.merged('T', 0, 'g', 'a', 'x', m)!.sampleMicros, [50, 51, 1, 2]);
-    });
-
-    test('merged: nothing to pool with leaves the new measurement', () {
-      final pool = SavedRun([
-        _table('T', 1),
-        oneColumn('bare', {'r': fixed(1)}),
-      ], pool: true);
-      final m = _m([50]);
-      expect(pool.merged('T', 0, 'g', 'b', 'y', m), same(m)); // skipped
-      expect(pool.merged('T', 0, 'g', 'new', 'x', m), same(m)); // absent
-      expect(pool.merged('bare', 0, 'g', 'r', 'x', m), same(m)); // no samples
-      final bare = fixed(1);
-      expect(pool.merged('T', 0, 'g', 'a', 'x', bare), same(bare));
-      expect(pool.merged('T', 0, 'g', 'a', 'x', null), isNull);
-    });
-
     test('environmentChanges: runtime, Dart, OS and processors, once each', () {
       Comparison on(Map<String, String> environment) =>
           Comparison(columns: ['x'], environment: environment);
@@ -184,19 +143,6 @@ void main() {
           }),
           ['dart (3.1 -> 3.2)', 'cpus (8 -> 4)']);
       expect(run.environmentChanges({}), isEmpty);
-    });
-  });
-
-  group('poolComparisons rejection', () {
-    test('cells without samples cannot be pooled', () {
-      final bare = oneColumn('T', {'a': fixed(1)});
-      expect(
-          () => poolComparisons([
-                [bare],
-                [bare],
-              ]),
-          throwsWith<ArgumentError>('Invalid argument (measurements): '
-              "has no samples: Instance of 'Measurement'"));
     });
   });
 }

@@ -11,11 +11,15 @@ import 'dart:convert';
 
 import 'package:microbench/microbench.dart';
 
-Future<Comparison> run(String Function(List<String>) join) => compare(
-      'Join 1000 words',
-      {'join': () => join(List.filled(1000, 'word'))},
+Future<Comparison> run(String Function(List<String>) join) => runComparison(
+      columns: ['Rate'],
+      groups: {
+        'Join 1000 words': (_) => [
+              SyncBenchmark.from('join', () => join(List.filled(1000, 'word'))),
+            ],
+      },
+      metric: Metric.rate,
       options: BenchmarkOptions.quick,
-      out: StringBuffer(), // quiet
     );
 
 Future<void> main() async {

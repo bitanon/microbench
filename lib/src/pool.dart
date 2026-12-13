@@ -81,12 +81,10 @@ const savedRunZoneKey = #microbench.update;
 /// compare them, so a part of it measured alone would not compare fairly.
 /// Every other group keeps its saved cells.
 final class SavedRun {
-  /// Indexes the cells of [tables]. With [pool], a cell measured again
-  /// pools its new samples with the saved ones (see [Measurement.pooled]);
-  /// otherwise the new measurement replaces the saved one. Without
-  /// [keepSaved], as in a process of another's `--processes`, the groups
-  /// kept are left out, and nothing is merged: the parent merges.
-  SavedRun(this.tables, {this.pool = false, this.keepSaved = true}) {
+  /// Indexes the cells of [tables]. A cell measured again replaces the
+  /// saved one. Without [keepSaved], as in a process of another's
+  /// `--processes`, the groups kept are left out: the parent reports them.
+  SavedRun(this.tables, {this.keepSaved = true}) {
     final seen = <String?, int>{};
     for (final table in tables) {
       final occurrence = seen[table.title] = (seen[table.title] ?? -1) + 1;
@@ -103,9 +101,6 @@ final class SavedRun {
 
   /// The saved tables.
   final List<Comparison> tables;
-
-  /// Whether a cell measured again pools with the saved one.
-  final bool pool;
 
   /// Whether the groups not measured again are reported with their saved
   /// cells.
@@ -144,22 +139,6 @@ final class SavedRun {
           ]),
       ]);
 
-  /// [measured] merged with the saved cell at the same place: pooled with
-  /// it with [pool] when both have samples; else [measured] itself.
-  Measurement? merged(String? title, int occurrence, String group, String row,
-      String column, Measurement? measured) {
-    final saved =
-        _cells[PooledRuns._key(title, occurrence, group, row, column)];
-    if (!pool ||
-        measured == null ||
-        saved == null ||
-        measured.sampleMicros.isEmpty ||
-        saved.sampleMicros.isEmpty) {
-      return measured;
-    }
-    return Measurement.pooled([measured, saved]);
-  }
-
   /// Where the tables were measured and [environment] differ, as
   /// `key (saved -> now)`, for the keys that make times incomparable:
   /// runtime, Dart version, operating system and number of processors.
@@ -171,48 +150,4 @@ final class SavedRun {
                 case (final saved?, final now?) when saved != now)
               '$key ($saved -> $now)',
       }.toList();
-}
-
-/// Pools the tables of several runs of the same program into one set of
-/// tables: each cell gets the samples of every run that measured it (see
-/// [Measurement.pooled]). The first run gives the tables, groups, rows and
-/// columns; cells only other runs measured are left out.
-///
-/// Throws:
-/// - [ArgumentError] if a cell to pool has no samples.
-List<Comparison> poolComparisons(List<List<Comparison>> runs) {
-  if (runs.isEmpty) return [];
-  final others = PooledRuns(runs.sublist(1));
-  return [
-    for (final table in runs.first) _pool(table, others),
-  ];
-}
-
-Comparison _pool(Comparison table, PooledRuns others) {
-  final occurrence = others.table(table.title);
-  return Comparison(
-    columns: table.columns,
-    title: table.title,
-    groupHeader: table.groupHeader,
-    rowHeader: table.rowHeader,
-    metric: table.metric,
-    baseline: table.baseline,
-    alpha: table.alpha,
-    environment: table.environment,
-    groups: [
-      for (final group in table.groups)
-        ComparisonGroup(
-          group.name,
-          [
-            for (final row in group.rows)
-              ComparisonRow(row.name, [
-                for (var c = 0; c < table.columns.length; c++)
-                  others.cell(table.title, occurrence, group.name, row.name,
-                      table.columns[c], row.cells[c]),
-              ]),
-          ],
-          baseline: group.baseline,
-        ),
-    ],
-  );
 }

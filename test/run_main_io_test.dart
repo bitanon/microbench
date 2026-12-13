@@ -15,6 +15,8 @@ import 'dart:io';
 
 import 'package:microbench/io.dart' hide group;
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
+import 'package:microbench/src/engine.dart' show measureAll;
+import 'package:microbench/src/environment.dart' show currentEnvironment;
 import 'package:microbench/src/run_main.dart'
     show
         ProgressPlatform,
@@ -65,16 +67,25 @@ void main() {
       expect(result.stdout, isNot(contains('dropped')));
     }, timeout: const Timeout(Duration(minutes: 2)));
 
-    test('reaches compare, runComparison and the settings', () async {
+    test('reaches runComparison and the settings', () async {
       final script = writeIn(dir(), 'plain.dart', '''
+import 'dart:io';
+
 import 'package:microbench/microbench.dart';
 
 Future<void> main() async {
   print('quick: \${BenchmarkSettings.current.options == BenchmarkOptions.quick}');
-  await compare('cmp', {
-    'kept': () => 'kept',
-    'dropped': () => 'dropped',
-  });
+  await runComparison(
+    columns: ['Rate'],
+    metric: Metric.rate,
+    groups: {
+      'cmp': (_) => [
+            SyncBenchmark.from('kept', () => 'kept'),
+            SyncBenchmark.from('dropped', () => 'dropped'),
+          ],
+    },
+    out: stdout,
+  );
 }
 ''');
       final result = await dartRun(script, {'MICROBENCH_ARGS': args});
@@ -261,14 +272,14 @@ Future<void> main(List<String> args) async {
   group('--progress', () {
     var now = 0;
     ProgressPlatform platform(StringBuffer sink,
-            {bool terminal = true, bool child = false}) =>
+            {bool terminal = true, bool child = false, int lines = 40}) =>
         (
           terminal: (
             web: false,
             terminal: terminal,
             ansi: true,
             columns: 100,
-            lines: 40,
+            lines: lines,
             term: 'xterm',
             ci: false,
             color: false,
@@ -377,14 +388,15 @@ Future<void> main(List<String> args) async {
       });
     });
 
-    test('line: one line rewritten in place, no escapes', () async {
+    test('rich on a short terminal: one line rewritten in place, no escapes',
+        () async {
       final progress = StringBuffer();
       await quiet(() => runZoned(
             () => BenchmarkSettings(out: StringBuffer()).apply(() => runMain(
-                  ['--progress=line'],
+                  ['--progress=rich'],
                   () => runComparison(columns: ['x'], groups: oneRow(1)),
                 )),
-            zoneValues: {progressZoneKey: platform(progress)},
+            zoneValues: {progressZoneKey: platform(progress, lines: 1)},
           ));
       final text = progress.toString();
       // Counted first, the total shows before the cell is measured.
@@ -394,8 +406,8 @@ Future<void> main(List<String> args) async {
     });
 
     group('counting cells first', () {
-      /// The line progress of `runMain` with [args] and [body], whose
-      /// prints go to [onPrint].
+      /// The one-line progress of `runMain` with [args] and [body], on a
+      /// terminal too short for the panel, whose prints go to [onPrint].
       Future<String> lineProgress(
         List<String> args,
         FutureOr<void> Function() body, [
@@ -404,8 +416,8 @@ Future<void> main(List<String> args) async {
         final progress = StringBuffer();
         await quiet(() => runZoned(
               () => BenchmarkSettings(out: StringBuffer())
-                  .apply(() => runMain(['--progress=line', ...args], body)),
-              zoneValues: {progressZoneKey: platform(progress)},
+                  .apply(() => runMain(['--progress=rich', ...args], body)),
+              zoneValues: {progressZoneKey: platform(progress, lines: 1)},
               zoneSpecification: ZoneSpecification(
                   print: (_, __, ___, line) => onPrint?.call(line)),
             ));
@@ -678,19 +690,6 @@ Future<void> main(List<String> args) async {
           '$measuredOn');
     });
 
-    test('--merge=pool pools a group measured again with the saved one',
-        () async {
-      await quiet(() => runMain(
-          ['--update=$file', '--filter=h', '--merge=pool', '--save=$file'],
-          body));
-      expect([
-        for (final m in savedCells()) m.sampleMicros
-      ], [
-        [10],
-        [20, 10]
-      ]);
-    });
-
     test('--baseline of the same file compares with what it held', () async {
       final out = pathIn(temp(), 'compared.txt');
       await quiet(() => runMain([
@@ -728,7 +727,6 @@ Future<void> main(List<String> args) async {
               '--processes=2',
               '--update=$file',
               '--filter=h',
-              '--merge=pool',
               '--force',
               '--save=$file',
             ], body),
@@ -745,7 +743,7 @@ Future<void> main(List<String> args) async {
         for (final m in savedCells()) m.sampleMicros
       ], [
         [10],
-        [20, 100, 10]
+        [20, 100]
       ]);
     });
 
@@ -818,11 +816,12 @@ Future<void> main(List<String> args) async {
       ['--filter=('],
       ['--processes=0'],
       ['--processes=two'],
-      ['--batch=0'],
+      ['--batch=200'], // removed in 0.10.0
       ['--progress=loud'],
+      ['--progress=line'], // removed in 0.10.0
       ['--process-share=0'],
       ['--process-share=x'],
-      ['--merge=keep'],
+      ['--merge=pool'], // removed in 0.10.0
     ]) {
       test('${args.single} sets exit code 64 and does not run the body',
           () async {

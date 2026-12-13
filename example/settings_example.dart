@@ -19,20 +19,28 @@ Future<void> main() async {
     onComparison: tables.add,
   ).apply(() async {
     final words = List.filled(100, 'word');
-    await compare('Join', {
-      'StringBuffer': () => (StringBuffer()..writeAll(words)).toString(),
-      'join': () => words.join(),
-    });
-    await compare('Repeat', {
-      'loop': () {
-        var s = '';
-        for (var i = 0; i < 100; i++) {
-          s += 'x';
-        }
-        return s;
+    // No options, renderer or out given: all come from the settings.
+    await runComparison(
+      columns: ['Rate'],
+      metric: Metric.rate,
+      groups: {
+        'Join': (_) => [
+              SyncBenchmark.from('StringBuffer',
+                  () => (StringBuffer()..writeAll(words)).toString()),
+              SyncBenchmark.from('join', () => words.join()),
+            ],
+        'Repeat': (_) => [
+              SyncBenchmark.from('loop', () {
+                var s = '';
+                for (var i = 0; i < 100; i++) {
+                  s += 'x';
+                }
+                return s;
+              }),
+              SyncBenchmark.from('* operator', () => 'x' * 100),
+            ],
       },
-      '* operator': () => 'x' * 100,
-    });
+    );
   });
 
   print('Collected ${tables.length} tables; '
