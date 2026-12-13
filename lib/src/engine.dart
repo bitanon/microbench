@@ -500,7 +500,7 @@ Future<List<Measurement?>> measureAll(
   bool verify = false,
   bool Function(Object? a, Object? b) equals = deepEquals,
 }) async {
-  if (Zone.current[cellCountZoneKey] != null) throw const CountingStopped();
+  if (Zone.current[plannedRowsZoneKey] != null) throw const CountingStopped();
   final observer = currentRunObserver();
   observer?.measuring([for (final b in benchmarks) b.name]);
   final sessions = [
@@ -592,6 +592,7 @@ Measurement measureSyncBenchmark(
   SyncBenchmark benchmark,
   MeasureOptions options,
 ) {
+  if (Zone.current[plannedRowsZoneKey] != null) throw const CountingStopped();
   final observer = currentRunObserver();
   observer?.measuring([benchmark.name]);
   final s = _Session(benchmark, options, 0, observer);

@@ -55,6 +55,18 @@ Future<void> main(List<String> args) => microbench(args, () {
   check('--save table title',
       tables.isEmpty ? null : tables.first.suites.single.name, 'Strings');
 
+  // --list prints the rows --filter would pick, measuring nothing.
+  final listed = await Process.run(
+    Platform.resolvedExecutable,
+    ['run', script.path, '--list', '--save=${path('listed.jsonl')}'],
+  );
+  check('--list exits 0', listed.exitCode, 0);
+  check(
+      '--list prints each row',
+      '${listed.stdout}'.trim().split(RegExp(r'\r?\n')),
+      ['Strings / repeat', 'Strings / buffer']);
+  check('--list saves nothing', File(path('listed.jsonl')).existsSync(), false);
+
   // --out=<file>.md writes the tables, then the machine they ran on.
   final markdown = path('report.md');
   final written = await Process.run(

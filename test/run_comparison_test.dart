@@ -4,7 +4,7 @@
 import 'dart:async';
 
 import 'package:microbench/microbench.dart';
-import 'package:microbench/src/observer.dart' show cellCountZoneKey;
+import 'package:microbench/src/observer.dart' show plannedRowsZoneKey;
 import 'package:microbench/src/pool.dart'
     show PooledRuns, SavedRun, pooledRunsZoneKey, savedRunZoneKey;
 import 'package:test/test.dart';
@@ -309,7 +309,9 @@ void main() {
         () => compareTable(
             title: 'T', columns: ['x', 'y'], suites: program(solo: ['X', 'Y'])),
         zoneValues: {
-          cellCountZoneKey: (int n) => cells += n,
+          plannedRowsZoneKey:
+              (String? title, String suite, List<String> rows, int columns) =>
+                  cells += rows.length * columns,
           savedRunZoneKey: SavedRun([savedTable]),
         },
       );

@@ -34,11 +34,18 @@ results are within a few percent, run `--full` before deciding.
 ```sh
 dart run microbench --filter=join            # rows whose "title / suite / row" matches
 dart run microbench --filter='^Encode / '    # a whole suite
+dart run microbench --list --filter=join     # print the rows it would pick, measuring none
 ```
 
 The filter is a regular expression that ignores case, so `--filter=utf8`
 also matches `UTF8`. Filtering out a suite's first row
 leaves that suite without a baseline, so it shows no ratios.
+
+`-l, --list` prints the `title / suite / row` of each row the filter
+matches, one per line, and measures nothing: the program runs with its
+tables and its own output left out, and no `setup` or `teardown` hook runs.
+A program that measures something itself, outside a table, stops the list
+there, and the list says so.
 
 ## Choosing a runtime
 
@@ -175,6 +182,7 @@ void main(List<String> args) => microbench(args, () {
 | `--warmup=MS`            | the least warmup per benchmark, in milliseconds, in place of the preset's 20, 100 or 500                                                                                                                                    |
 | `--statistic=NAME`       | how samples become the reported time: `trimmed-mean` (default), `p10`, `median` or `mean` ([which](how-it-works.md#summarizing-the-trimmed-mean))                                                                           |
 | `-f, --filter=REGEX`     | only rows whose `title / suite / row` matches, ignoring case                                                                                                                                                                |
+| `-l, --list`             | print the `title / suite / row` of each row `--filter` matches, one per line, and measure nothing                                                                                                                           |
 | `--verify`               | stop if the rows of a suite return different results                                                                                                                                                                        |
 | `-b, --baseline=FILE`    | compare with saved results; exit code 1 on a regression                                                                                                                                                                     |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                                                            |

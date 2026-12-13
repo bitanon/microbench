@@ -104,11 +104,17 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - Saved runs keep the `> Measured on` line, so a report written from
     one later names the machine it was measured on, not the one writing
     it.
+  - `-l, --list` prints the `title / suite / row` of each row `--filter`
+    matches and measures nothing, so a filter can be checked before a long
+    run.
 - 🔧 **Improvements**
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.
   - `dart run microbench help` lists the options by section.
 - 🐛 **Fixes**
+  - A program that measures a `SyncBenchmark` itself, with `measureSync`,
+    `measure` or `report`, no longer measures it twice when progress is
+    shown: counting the cells first measured it too.
   - When the progress panel did not fit the terminal and showed one line
     instead, erasing that line moved the cursor up as many lines as the
     line had characters, over earlier output. It now erases only the line.

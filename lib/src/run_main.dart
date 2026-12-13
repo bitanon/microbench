@@ -24,6 +24,7 @@ import 'version.dart';
 
 const _runLength = 'Run length';
 const _checking = 'Checking';
+const _selecting = 'Selecting';
 const _savedRuns = 'Saved runs';
 const _output = 'Output';
 
@@ -60,8 +61,13 @@ const programOptions = <OptionSpec>[
   OptionSpec('filter',
       abbr: 'f',
       valueName: 'REGEX',
-      section: 'Selecting',
+      section: _selecting,
       help: 'only rows whose "title / suite / row" matches, ignoring case'),
+  OptionSpec('list',
+      abbr: 'l',
+      section: _selecting,
+      help: 'print the "title / suite / row" of each row --filter matches, '
+          'one per line, and measure nothing'),
   OptionSpec('verify',
       section: _checking,
       help: 'fail if the rows of a suite return different results'),
@@ -400,17 +406,17 @@ int _cellCount(List<Comparison> tables) => [
         for (final g in t.suites) g.rows.length * t.columns.length,
     ].fold(0, (a, b) => a + b);
 
-/// The cells that [body] and the benchmarks it declares would measure with
-/// [filter] and [saved], counted without measuring them: [body] runs with
-/// its tables and prints discarded, and every builder for column 0 is
-/// called once. `null` when [body] throws or measures something itself
-/// (see [CountingStopped]).
-Future<int?> _countCells(
+/// Passes [onRows] the rows that [body] and the benchmarks it declares
+/// would measure with [filter] and [saved], found without measuring them:
+/// [body] runs with its tables and prints discarded, every builder for
+/// column 0 is called once, and no hook runs. `false` when [body] measured
+/// something itself, which stopped it (see [CountingStopped]).
+Future<bool> _planRows(
   FutureOr<void> Function() body,
   RegExp? filter,
   SavedRun? saved,
+  PlannedRows onRows,
 ) async {
-  var cells = 0;
   final settings = RunSettings(filter: filter, out: StringBuffer());
   try {
     await runZoned(
@@ -420,15 +426,55 @@ Future<int?> _countCells(
           })),
       zoneValues: {
         microbenchZoneKey: true,
-        cellCountZoneKey: (int n) => cells += n,
+        plannedRowsZoneKey: onRows,
         if (saved != null) savedRunZoneKey: saved,
       },
       zoneSpecification: ZoneSpecification(print: (_, __, ___, ____) {}),
     );
+  } on CountingStopped {
+    return false;
+  }
+  return true;
+}
+
+/// The cells that [body] and the benchmarks it declares would measure with
+/// [filter] and [saved], counted without measuring them (see [_planRows]).
+/// `null` when [body] throws or measures something itself.
+Future<int?> _countCells(
+  FutureOr<void> Function() body,
+  RegExp? filter,
+  SavedRun? saved,
+) async {
+  var cells = 0;
+  try {
+    final found = await _planRows(body, filter, saved,
+        (_, __, rows, columns) => cells += rows.length * columns);
+    return found ? cells : null;
   } on Object {
     return null;
   }
-  return cells;
+}
+
+/// Writes to [out] the path of every row that [body] and the benchmarks it
+/// declares would measure with [filter], one per line, without measuring
+/// them (see [_planRows]). When [body] measures something itself, the list
+/// stops there and says so.
+Future<void> _listRows(
+  FutureOr<void> Function() body,
+  RegExp? filter,
+  StringSink out,
+) async {
+  final lines = StringBuffer();
+  final found = await _planRows(body, filter, null, (title, suite, rows, _) {
+    for (final row in rows) {
+      lines.writeln(rowPath(title, suite, row));
+    }
+  });
+  if (!found) {
+    lines.writeln('microbench: the program measures outside a table here, '
+        'so the list stops');
+  }
+  out.write(lines);
 }
 
 /// The display `--progress` asks for, or `null` for none. A rich or line
@@ -615,10 +661,15 @@ RunSettings environmentSettings([List<String>? args]) {
 /// logical processors, the operating system and the Dart version (see
 /// `describeEnvironment`).
 ///
-/// Files (`--out`, `--save`, `--baseline`, `--update`) and `--processes`
-/// need `dart:io`; on the web, redirect the output instead. An invalid
-/// option prints the usage and sets exit code 64; a regression against
-/// `--baseline` sets exit code 1.
+/// With `--list`, nothing is measured and no hook runs: [body] runs with its
+/// tables and output discarded, and the `title / suite / row` of every row
+/// `--filter` matches is written instead, one per line.
+///
+/// On the web, `--out` and `--save` print their files between marker lines
+/// for the `microbench` runner to write (see `frame`), and `--baseline`,
+/// `--update` and `--processes` need `dart:io`. An invalid option prints
+/// the usage and sets exit code 64; a regression against `--baseline` sets
+/// exit code 1.
 Future<void> microbench(
     List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();
@@ -644,12 +695,19 @@ Future<void> microbench(
     processes =
         _positive(command, 'processes') ?? (command.has('full') ? 3 : 1);
     share = _processShare();
-    progress = await _progress(command,
-        parsed.options ?? outer.options ?? MeasureOptions.standard, processes);
+    progress = command.has('list')
+        ? null
+        : await _progress(
+            command,
+            parsed.options ?? outer.options ?? MeasureOptions.standard,
+            processes);
   } on FormatException catch (e) {
     console.write('microbench: ${usageProblem(e)}\n\n${programUsage()}');
     platform.setExitCode(64);
     return;
+  }
+  if (command.has('list')) {
+    return _listRows(body, parsed.filter ?? outer.filter, outer.out ?? console);
   }
   final child = share != null;
   final List<Comparison>? savedTables;

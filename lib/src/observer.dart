@@ -7,14 +7,21 @@ import 'dart:async';
 /// reporting.
 const runObserverKey = #microbench.runObserver;
 
-/// The zone key of a function that `microbench` sets to count cells before
-/// measuring them: inside it, `compareTable` measures and writes nothing,
-/// and passes it the number of cells it would measure, and `measureAll`
-/// throws [CountingStopped].
-const cellCountZoneKey = #microbench.countCells;
+/// The zone key of the [PlannedRows] that `microbench` sets to find the
+/// rows a run would measure, to count their cells before measuring them or
+/// to list them for `--list`: inside it, `compareTable` measures and writes
+/// nothing, and passes it the rows it would measure, and measuring a
+/// benchmark any other way throws [CountingStopped].
+const plannedRowsZoneKey = #microbench.plannedRows;
 
-/// Thrown by `measureAll` while cells are being counted: what the program
-/// does with a measurement cannot be known without measuring.
+/// Receives the [rows] of [suite], in the table titled [title], that a run
+/// would measure in each of the table's [columns] columns.
+typedef PlannedRows = void Function(
+    String? title, String suite, List<String> rows, int columns);
+
+/// Thrown by measuring a benchmark while the rows of a run are being found:
+/// what the program does with a measurement cannot be known without
+/// measuring.
 final class CountingStopped implements Exception {
   /// Creates the exception.
   const CountingStopped();

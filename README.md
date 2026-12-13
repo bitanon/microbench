@@ -147,6 +147,7 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--warmup=MS`                  | the least warmup per benchmark, in milliseconds                              |
 | `--statistic=NAME`             | `trimmed-mean` (default) or another summary, see the guide                   |
 | `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                 |
+| `-l, --list`                   | print the `title / suite / row` of each row `--filter` matches; measure none |
 | `--verify`                     | fail if the rows of a suite return different results                         |
 | `-b, --baseline=FILE`          | compare with saved results; exit code 1 on a regression                      |
 | `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                             |

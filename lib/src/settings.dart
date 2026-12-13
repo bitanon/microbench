@@ -81,12 +81,17 @@ final class RunSettings {
   bool includes(String? title, String suite, String row) {
     final f = filter;
     if (f == null) return true;
-    return f.hasMatch([if (title != null) title, suite, row].join(' / '));
+    return f.hasMatch(rowPath(title, suite, row));
   }
 
   /// Runs [body] with these settings in effect, and returns its result.
   R apply<R>(R Function() body) => runZoned(body, zoneValues: {_key: this});
 }
+
+/// The `title / suite / row` path of the row [row] of [suite] in a table
+/// titled [title], which `--filter` matches and `--list` prints.
+String rowPath(String? title, String suite, String row) =>
+    [if (title != null) title, suite, row].join(' / ');
 
 /// What a comparison falls back to when its caller does not say.
 extension SettingsDefaults on RunSettings {

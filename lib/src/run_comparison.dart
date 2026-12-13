@@ -97,18 +97,21 @@ Future<Comparison> compareTable({
       (settings.filter != null &&
           rows.any((row) => settings.includes(title, suite, row))) ||
       saved!.lacks(title, savedOccurrence, suite, rows, columns);
-  // Counting: the rows column 0 would measure, times the columns. Every
-  // column has the same rows, so only column 0 is built.
-  if (Zone.current[cellCountZoneKey] case final void Function(int) count) {
+  // Planning: the rows column 0 would measure. Every column has the same
+  // rows, so only column 0 is built.
+  if (Zone.current[plannedRowsZoneKey] case final PlannedRows plan) {
     if (columns.isEmpty) return table;
     for (final entry in suites.entries) {
       final names = [for (final b in entry.value(0)) b.name];
       final kept = saved == null
-          ? names.where((name) => settings.includes(title, entry.key, name))
+          ? [
+              for (final name in names)
+                if (settings.includes(title, entry.key, name)) name,
+            ]
           : remeasures(entry.key, names)
               ? names
               : const <String>[];
-      count(kept.length * columns.length);
+      plan(title, entry.key, kept, columns.length);
     }
     return table;
   }

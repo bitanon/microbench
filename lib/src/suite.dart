@@ -176,7 +176,8 @@ void benchmark(
   });
 }
 
-/// Runs [body], which counts cells (see [cellCountZoneKey]), and then
+/// Runs [body], which finds the rows of a run (see [plannedRowsZoneKey]),
+/// and then
 /// forgets the benchmarks and the program's hooks it declared, keeping
 /// those declared before it: the body declares them again when it runs for
 /// real.
@@ -282,7 +283,7 @@ Future<List<Comparison>> runDeclared() async {
   // Counting cells first, they are measured after: keep them, and the
   // program's hooks. Otherwise later declarations start afresh; these keep
   // their scopes.
-  if (Zone.current[cellCountZoneKey] == null) {
+  if (Zone.current[plannedRowsZoneKey] == null) {
     _declared.clear();
     _scope = _Scope('', null);
   }

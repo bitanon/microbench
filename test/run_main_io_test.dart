@@ -470,6 +470,17 @@ Future<void> main(List<String> args) async {
         expect(text, contains('\rcell 1 g / x'));
       });
 
+      test('a sync benchmark measured on its own is measured once', () async {
+        var setups = 0;
+        final text = await lineProgress([], () async {
+          SyncBenchmark.from('m', () => 1, setup: () => setups++)
+              .measureSync(single);
+          await compareTable(columns: ['x'], suites: oneRow(1));
+        });
+        expect(setups, 1);
+        expect(text, startsWith('cell 1  '));
+      });
+
       test('with --update, counts only the suites measured again', () async {
         final file = pathIn(temp(), 'counted.jsonl');
         Future<void> body() => compareTable(
@@ -545,6 +556,18 @@ Future<void> main(List<String> args) async {
   });
 
   group('report files', () {
+    test('--list writes no file', () async {
+      final saved = pathIn(temp(), 'run.jsonl');
+      final report = pathIn(temp(), 'report.md');
+      final out = StringBuffer();
+      await quiet(() => RunSettings(out: out).apply(() => microbench(
+          ['--list', '--save=$saved', '-o', report, '--format=md'],
+          () => compareTable(title: 'T', columns: ['x'], suites: oneRow(1)))));
+      expect(out.toString(), 'T / g / r\n');
+      expect(File(saved).existsSync(), isFalse);
+      expect(File(report).existsSync(), isFalse);
+    });
+
     for (final (ext, start, end) in [
       ('md', '### T', '|\n\n$measuredOn'),
       ('html', '<table>', '</table>\n\n$measuredOn'),

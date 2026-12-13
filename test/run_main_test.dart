@@ -169,6 +169,68 @@ void main() {
     });
   });
 
+  group('microbench --list', () {
+    test('the rows --filter matches, measuring nothing and running no hook',
+        () async {
+      final log = <String>[];
+      final out = StringBuffer();
+      var runs = 0;
+      await quiet(() => RunSettings(out: out).apply(() => microbench(
+            ['--list', '--filter=a'],
+            () async {
+              setupAll(() => log.add('setupAll'));
+              suite('s', () {
+                setup(() => log.add('setup'));
+                benchmark('a', () => runs++);
+                benchmark('b', () => runs++);
+                suite('inner', () => benchmark('ab', () => runs++));
+              });
+              await compareTable(title: 'T', columns: [
+                'x',
+                'y'
+              ], suites: {
+                'g': (_) => [
+                      SyncBenchmark.from('a1', () => runs++),
+                      SyncBenchmark.from('c', () => runs++),
+                    ],
+              });
+              // The program's own text is left out of the list.
+              print('printed');
+              RunSettings.current.out!.writeln('## Written');
+            },
+          )));
+      expect(out.toString(), 'T / g / a1\ns / a\ns inner / ab\n');
+      expect(runs, 0);
+      expect(log, isEmpty);
+    });
+
+    test('-l; the list stops where the program measures by itself', () async {
+      final out = StringBuffer();
+      var runs = 0;
+      await quiet(() => RunSettings(out: out).apply(() => microbench(
+            ['-l'],
+            () async {
+              await compareTable(columns: ['x'], suites: oneRow(1));
+              SyncBenchmark.from('own', () => runs++).measureSync(single);
+              await compareTable(
+                  title: 'never', columns: ['x'], suites: oneRow(1));
+            },
+          )));
+      expect(
+          out.toString(),
+          'g / r\nmicrobench: the program measures outside a table here, so '
+          'the list stops\n');
+      expect(runs, 0);
+    });
+
+    test('a failing program fails as it would when measured', () async {
+      await expectLater(
+          quiet(() => RunSettings(out: StringBuffer()).apply(
+              () => microbench(['--list'], () => throw StateError('broken')))),
+          throwsStateError);
+    });
+  });
+
   group('microbench --help', () {
     test('does not run the body', () async {
       var ran = false;
