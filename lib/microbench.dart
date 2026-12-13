@@ -30,6 +30,7 @@ export 'src/benchmark.dart'
 export 'src/comparison.dart'
     show Comparison, ComparisonCell, ComparisonRow, ComparisonSuite;
 export 'src/diff.dart' show BenchmarkChange, BenchmarkDiff, ChangeKind;
+export 'src/engine.dart' show consume;
 export 'src/format.dart'
     show
         formatBitRate,
@@ -53,4 +54,5 @@ export 'src/run_comparison.dart' show compareTable;
 export 'src/run_main.dart' show microbench;
 export 'src/settings.dart' show RunSettings;
 export 'src/statistic.dart' show Statistic;
-export 'src/suite.dart' show benchmark, suite;
+export 'src/suite.dart'
+    show benchmark, setup, setupAll, suite, teardown, teardownAll;

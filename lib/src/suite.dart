@@ -17,23 +17,108 @@ import 'settings.dart';
 /// itself when the body ends.
 const microbenchZoneKey = #microbench.microbench;
 
-typedef _Declared = ({String suite, String? column, Benchmark benchmark});
+typedef _Declared = ({
+  _Scope scope,
+  String? column,
+  ClosureBenchmark benchmark,
+});
+
+/// A suite, or the program outside any suite: its name, the scope it is
+/// declared in, and its hooks.
+final class _Scope {
+  _Scope(this.name, this.parent);
+
+  final String name;
+  final _Scope? parent;
+  final setups = <FutureOr<void> Function()>[];
+  final teardowns = <FutureOr<void> Function()>[];
+  final setupAlls = <FutureOr<void> Function()>[];
+  final teardownAlls = <FutureOr<void> Function()>[];
+
+  /// This scope's hook lists.
+  List<List<FutureOr<void> Function()>> get hooks =>
+      [setups, teardowns, setupAlls, teardownAlls];
+
+  /// The scopes from the program's down to this one.
+  List<_Scope> get chain {
+    final scopes = <_Scope>[];
+    for (_Scope? s = this; s != null; s = s.parent) {
+      scopes.add(s);
+    }
+    return scopes.reversed.toList();
+  }
+
+  /// The suite names from the outermost, joined with spaces.
+  String get path => [
+        for (final s in chain)
+          if (s.parent != null) s.name
+      ].join(' ');
+}
 
 final _declared = <_Declared>[];
-final _suites = <String>[];
+
+/// The scope that declarations go to: the innermost [suite] being declared,
+/// else the program's.
+var _scope = _Scope('', null);
 var _scheduled = false;
 
 /// Declares a suite: the benchmarks declared in [body], under [name], like
 /// `package:test`'s `group`. Nested suites join their names with spaces.
 /// The benchmarks of a suite are compared with the first one in it.
 void suite(String name, void Function() body) {
-  _suites.add(name);
+  final outer = _scope;
+  _scope = _Scope(name, outer);
   try {
     body();
   } finally {
-    _suites.removeLast();
+    _scope = outer;
   }
 }
+
+/// Runs [body] before each benchmark of the enclosing [suite] and the
+/// suites in it, untimed, like `package:test`'s `setUp`. Outside any suite,
+/// it runs before every benchmark the program declares.
+///
+/// The hooks of outer suites run first, then those of inner ones, each in
+/// the order declared, then the benchmark's own `setup`. A hook applies to
+/// the whole suite, wherever in it it is declared. [body] may return a
+/// [Future], which is awaited.
+///
+/// The benchmarks of one column are all set up before any is measured, and
+/// torn down after all are, so [body] runs once per benchmark and column,
+/// not between runs. For a value the runs share, prefer [setupAll].
+void setup(FutureOr<void> Function() body) => _scope.setups.add(body);
+
+/// Runs [body] after each benchmark of the enclosing [suite] and the suites
+/// in it, untimed, like `package:test`'s `tearDown`. Outside any suite, it
+/// runs after every benchmark the program declares.
+///
+/// The benchmark's own `teardown` runs first, then the hooks of inner
+/// suites, then those of outer ones, each in reverse order of declaration.
+/// [body] may return a [Future], which is awaited.
+void teardown(FutureOr<void> Function() body) => _scope.teardowns.add(body);
+
+/// Runs [body] once, untimed, before the first benchmark of the enclosing
+/// [suite] (or, outside any suite, of the program) is set up, like
+/// `package:test`'s `setUpAll`. It never runs when no benchmark of the
+/// suite is measured, for example when `--filter` selects none.
+///
+/// Outer suites run theirs first. [body] may return a [Future], which is
+/// awaited.
+void setupAll(FutureOr<void> Function() body) => _scope.setupAlls.add(body);
+
+/// Runs [body] once, untimed, after the last benchmark of the enclosing
+/// [suite] (or, outside any suite, of the program) is torn down, like
+/// `package:test`'s `tearDownAll`, if [setupAll] ran.
+///
+/// When `--filter` or `--update` leaves some of the suite's benchmarks out,
+/// it runs when all the declared benchmarks have been measured. Suites
+/// that land in different tables, because their metric or columns differ,
+/// may have other suites measured between them. Inner suites run theirs
+/// first, each in reverse order of declaration. [body] may return a
+/// [Future], which is awaited.
+void teardownAll(FutureOr<void> Function() body) =>
+    _scope.teardownAlls.add(body);
 
 /// Declares a benchmark of [run], like `package:test`'s `test`.
 ///
@@ -67,7 +152,8 @@ void suite(String name, void Function() body) {
 /// - [size]: units processed per run, such as bytes; when every benchmark
 ///   sets it, the table shows throughput instead of runs per second.
 /// - [column]: the column this run belongs to; by default the metric's.
-/// - [setup], [teardown]: untimed code that runs before and after.
+/// - [setup], [teardown]: untimed code that runs before and after, inside
+///   the suite hooks (see the top-level [setup] and [teardown]).
 void benchmark(
   String name,
   FutureOr<Object?> Function() run, {
@@ -77,7 +163,7 @@ void benchmark(
   FutureOr<void> Function()? teardown,
 }) {
   _declared.add((
-    suite: _suites.join(' '),
+    scope: _scope,
     column: column,
     benchmark: ClosureBenchmark(name, run,
         size: size, setup: setup, teardown: teardown),
@@ -91,14 +177,94 @@ void benchmark(
 }
 
 /// Runs [body], which counts cells (see [cellCountZoneKey]), and then
-/// forgets the benchmarks it declared, keeping those declared before it:
-/// the body declares them again when it runs for real.
+/// forgets the benchmarks and the program's hooks it declared, keeping
+/// those declared before it: the body declares them again when it runs for
+/// real.
 Future<void> countingDeclared(Future<void> Function() body) async {
   final before = _declared.length;
+  final program = _scope;
+  final hooks = [for (final list in program.hooks) list.length];
   try {
     await body();
   } finally {
     _declared.removeRange(before, _declared.length);
+    for (final (i, list) in program.hooks.indexed) {
+      list.removeRange(hooks[i], list.length);
+    }
+  }
+}
+
+/// The hooks of one measuring of the declared benchmarks: which suites
+/// have started, and how many of their benchmarks are still to close.
+final class _HookRun {
+  _HookRun(Iterable<_Declared> declared) {
+    for (final d in declared) {
+      for (final s in d.scope.chain) {
+        _left[s] = (_left[s] ?? 0) + 1;
+      }
+    }
+  }
+
+  final _left = <_Scope, int>{};
+
+  /// Suites whose [setupAll] hooks ran, outer first.
+  final _started = <_Scope>[];
+
+  /// The benchmark of [d], run inside the hooks of its suites; itself when
+  /// none of them has a hook.
+  ClosureBenchmark wrap(_Declared d) {
+    final chain = d.scope.chain;
+    final b = d.benchmark;
+    if (chain.every((s) => s.hooks.every((h) => h.isEmpty))) return b;
+    return ClosureBenchmark(
+      b.name,
+      b.run,
+      size: b.size,
+      setup: () async {
+        for (final s in chain) {
+          if (_started.contains(s)) continue;
+          _started.add(s);
+          for (final hook in s.setupAlls) {
+            await hook();
+          }
+        }
+        for (final s in chain) {
+          for (final hook in s.setups) {
+            await hook();
+          }
+        }
+        await b.setup?.call();
+      },
+      teardown: () async {
+        await b.teardown?.call();
+        for (final s in chain.reversed) {
+          for (final hook in s.teardowns.reversed) {
+            await hook();
+          }
+        }
+        for (final s in chain.reversed) {
+          final left = _left[s]! - 1;
+          _left[s] = left;
+          if (left == 0) await _finish(s);
+        }
+      },
+    );
+  }
+
+  /// Runs the [teardownAll] hooks of [s], if its [setupAll] hooks ran.
+  Future<void> _finish(_Scope s) async {
+    if (!_started.remove(s)) return;
+    for (final hook in s.teardownAlls.reversed) {
+      await hook();
+    }
+  }
+
+  /// Runs the [teardownAll] hooks of the suites that started but kept some
+  /// benchmarks from being measured, inner first.
+  Future<void> finish() async {
+    for (final s in _started.reversed.toList()) {
+      await _finish(s);
+    }
   }
 }
 
@@ -113,14 +279,19 @@ Future<void> countingDeclared(Future<void> Function() body) async {
 ///   column.
 Future<List<Comparison>> runDeclared() async {
   final declared = List.of(_declared);
-  // Counting cells first, they are measured after: keep them.
-  if (Zone.current[cellCountZoneKey] == null) _declared.clear();
+  // Counting cells first, they are measured after: keep them, and the
+  // program's hooks. Otherwise later declarations start afresh; these keep
+  // their scopes.
+  if (Zone.current[cellCountZoneKey] == null) {
+    _declared.clear();
+    _scope = _Scope('', null);
+  }
+  final hooks = _HookRun(declared);
   // Suite name -> its declarations, in order.
   final bySuite = <String, List<_Declared>>{};
   for (final d in declared) {
-    bySuite
-        .putIfAbsent(d.suite.isEmpty ? 'Benchmarks' : d.suite, () => [])
-        .add(d);
+    final path = d.scope.path;
+    bySuite.putIfAbsent(path.isEmpty ? 'Benchmarks' : path, () => []).add(d);
   }
   // Suites that share a metric and columns share a table.
   final tables = <({
@@ -150,7 +321,7 @@ Future<List<Comparison>> runDeclared() async {
         throw ArgumentError.value('$suite / ${d.benchmark.name} / $column',
             'benchmark', 'is declared twice');
       }
-      cells[c] = d.benchmark;
+      cells[c] = hooks.wrap(d);
     }
     final table = tables
         .where((t) => t.metric == metric && deepEquals(t.columns, columns));
@@ -161,21 +332,26 @@ Future<List<Comparison>> runDeclared() async {
     }
   }
   final settings = RunSettings.current;
-  return [
-    for (final (:metric, :columns, :suites) in tables)
-      await compareTable(
-        columns: columns,
-        suites: {
-          for (final MapEntry(key: suite, value: rows) in suites.entries)
-            suite: (c) => [
-                  for (final MapEntry(key: name, value: cells) in rows.entries)
-                    (c < cells.length ? cells[c] : null) ??
-                        SkippedBenchmark(name),
-                ],
-        },
-        metric: metric,
-        out: settings.sink,
-        renderer: settings.renderer ?? const TextRenderer(),
-      ),
-  ];
+  try {
+    return [
+      for (final (:metric, :columns, :suites) in tables)
+        await compareTable(
+          columns: columns,
+          suites: {
+            for (final MapEntry(key: suite, value: rows) in suites.entries)
+              suite: (c) => [
+                    for (final MapEntry(key: name, value: cells)
+                        in rows.entries)
+                      (c < cells.length ? cells[c] : null) ??
+                          SkippedBenchmark(name),
+                  ],
+          },
+          metric: metric,
+          out: settings.sink,
+          renderer: settings.renderer ?? const TextRenderer(),
+        ),
+    ];
+  } finally {
+    await hooks.finish();
+  }
 }

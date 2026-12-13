@@ -53,10 +53,37 @@ Future<void> main(List<String> args) => microbench(args, () async {
       );
 
       // Declared benchmarks: closures, measured when the body ends. A suite
-      // each, since --verify wants every row of a suite to agree.
+      // each, since --verify wants every row of a suite to agree; rows added
+      // after 0.9.2 have no baseline cell.
       suite('Closures', () {
         suite('empty run', () => benchmark('closure', () => null));
         suite('xor 64 bytes', () => benchmark('closure', () => _xor(bytes64)));
+        // The result passed to consume() instead of returned: one store more.
+        suite('xor 64 bytes, consumed', () {
+          benchmark('closure', () {
+            consume(_xor(bytes64));
+            return null;
+          });
+        });
+        // consume() on every item, in a loop and as a tear-off.
+        suite('consume 64 bytes', () {
+          benchmark('for loop', () {
+            for (var i = 0; i < bytes64.length; i++) {
+              consume(bytes64[i]);
+            }
+            return null;
+          });
+          benchmark('forEach', () => bytes64.forEach(consume));
+        });
+        // Suite hooks run outside the timed batches: this row should equal
+        // 'xor 64 bytes'.
+        suite('xor 64 bytes, hooked', () {
+          var input = Uint8List(0);
+          setupAll(() => input = _bytes(64));
+          setup(() {});
+          teardown(() {});
+          benchmark('closure', () => _xor(input));
+        });
       });
     });
 

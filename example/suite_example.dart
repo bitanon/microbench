@@ -2,8 +2,8 @@
 // All rights reserved. Check LICENSE file for details.
 
 // Benchmarks declared like tests, in a plain `main`: suites, nested suites,
-// untimed setup, throughput from `size`, and one row over several inputs
-// with `column`.
+// untimed setup hooks, `consume`, throughput from `size`, and one row over
+// several inputs with `column`.
 //
 //   dart run microbench example/suite_example.dart --quick --verify
 //   dart run example/suite_example.dart          # default timing
@@ -25,19 +25,31 @@ void main() {
     });
 
     suite('decode', () {
-      // `setup` runs once, before timing: the input is not measured.
-      benchmark(
-        'utf8.decode',
-        () => utf8.decode(bytes),
-        size: text.length,
-        setup: () => bytes = utf8.encode(text),
-      );
+      // `setupAll` runs once, before the suite's first benchmark, untimed:
+      // the input is not measured.
+      setupAll(() => bytes = utf8.encode(text));
+      benchmark('utf8.decode', () => utf8.decode(bytes), size: text.length);
       benchmark(
         'String.fromCharCodes',
         () => String.fromCharCodes(bytes),
         size: text.length,
-        setup: () => bytes = utf8.encode(text),
       );
+    });
+  });
+
+  // `setup` and `teardown` run around each benchmark of the suite, untimed,
+  // like `package:test`'s hooks. `consume` keeps what a loop produces, which
+  // `run` cannot return, so the compiler cannot drop the loop.
+  suite('Iterate 100k items', () {
+    List<int>? list;
+    setup(() => list = List.generate(100000, (i) => i));
+    teardown(() => list = null);
+    benchmark('forEach', () => list!.forEach(consume));
+    benchmark('for-in', () {
+      for (final i in list!) {
+        consume(i);
+      }
+      return null;
     });
   });
 

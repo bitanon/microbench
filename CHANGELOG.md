@@ -63,6 +63,14 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     major and minor version, whose programs may not read its options, and
     says to run the project's own `dart run microbench`. This matters for
     a runner installed with `dart pub global activate`.
+  - `setup`, `teardown`, `setupAll` and `teardownAll` declare hooks for
+    every benchmark of the enclosing `suite`, nested suites included, or of
+    the whole program outside any suite. `setup` and `teardown` run around
+    each benchmark, outer suite first; `setupAll` runs once before the
+    first benchmark of its suite is measured, and `teardownAll` once after
+    the last. None of them is timed.
+  - `consume(value)` keeps a value from being optimized away where `run`
+    cannot return it, as in `benchmark('forEach', () => list.forEach(consume))`.
 - 🔧 **Improvements**
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.

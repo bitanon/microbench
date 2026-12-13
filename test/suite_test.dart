@@ -123,6 +123,157 @@ void main() {
     });
   });
 
+  group('setup, teardown, setupAll and teardownAll', () {
+    test('run outer to inner, the benchmark innermost, then back', () async {
+      final log = <String>[];
+      await declared(() {
+        setupAll(() => log.add('all program'));
+        teardownAll(() => log.add('/all program'));
+        suite('outer', () {
+          setup(() => log.add('outer'));
+          teardown(() => log.add('/outer'));
+          setupAll(() => log.add('all outer'));
+          teardownAll(() async => log.add('/all outer'));
+          suite('inner', () {
+            benchmark('a', () => 1,
+                setup: () => log.add('a'), teardown: () => log.add('/a'));
+            // Declared after the benchmark, it applies all the same.
+            setup(() async => log.add('inner'));
+            teardown(() => log.add('/inner 1'));
+            teardown(() => log.add('/inner 2'));
+          });
+          setup(() => log.add('outer 2'));
+        });
+      });
+      expect(log, [
+        'all program',
+        'all outer',
+        'outer',
+        'outer 2',
+        'inner',
+        'a',
+        '/a',
+        '/inner 2',
+        '/inner 1',
+        '/outer',
+        '/all outer',
+        '/all program',
+      ]);
+      // The program's hooks were for that run only.
+      log.clear();
+      await declared(() => benchmark('b', () => 1));
+      expect(log, isEmpty);
+    });
+
+    test('setup per benchmark and column; setupAll once', () async {
+      final log = <String>[];
+      await declared(() {
+        suite('s', () {
+          setupAll(() => log.add('all'));
+          setup(() => log.add('setup'));
+          teardown(() => log.add('teardown'));
+          teardownAll(() => log.add('/all'));
+          for (final c in ['x', 'y']) {
+            benchmark('a', () => 1, column: c);
+            benchmark('b', () => 1, column: c);
+          }
+        });
+        // A suite with no hooks is left alone.
+        suite('t', () => benchmark('c', () => 1));
+      });
+      expect(log, [
+        'all',
+        ...['setup', 'setup', 'teardown', 'teardown'],
+        ...['setup', 'setup', 'teardown', 'teardown'],
+        '/all',
+      ]);
+    });
+
+    test('a list made before each benchmark, as in package:benchmark',
+        () async {
+      List<int>? list;
+      final tables = await declared(() {
+        setup(() => list = List.generate(100000, (i) => i));
+        teardown(() => list = null);
+        benchmark('List(100k).forEach()', () => list!.forEach(consume));
+      });
+      expect(tables.single.suites.single.rows.single.cells.single, isNotNull);
+      expect(list, isNull);
+    });
+
+    test(
+        'a suite with nothing selected never starts; one with some '
+        'selected ends with the run', () async {
+      final log = <String>[];
+      await RunSettings(
+        options: single,
+        out: StringBuffer(),
+        filter: RegExp(r'/ a$'),
+      ).apply(() {
+        suite('none', () {
+          setupAll(() => log.add('none'));
+          teardownAll(() => log.add('/none'));
+          benchmark('z', () => 1);
+        });
+        suite('some', () {
+          setupAll(() => log.add('some'));
+          teardownAll(() => log.add('/some'));
+          benchmark('a', () => 1);
+          benchmark('z', () => 1);
+        });
+        suite('later', () {
+          setupAll(() => log.add('later'));
+          benchmark('a', () => 1);
+        });
+        return runDeclared();
+      });
+      expect(log, ['some', 'later', '/some']);
+    });
+
+    test('a failing setup still ends the suites that started', () async {
+      final log = <String>[];
+      await expectLater(
+        declared(() {
+          suite('s', () {
+            setupAll(() => log.add('all'));
+            teardownAll(() => log.add('/all'));
+            benchmark('a', () => 1, setup: () => throw StateError('boom'));
+          });
+        }),
+        throwsStateError,
+      );
+      expect(log, ['all', '/all']);
+    });
+
+    test('in microbench, counting the cells runs none of them', () async {
+      final log = <String>[];
+      await quiet(() => RunSettings(out: StringBuffer(), options: single)
+          .apply(() => microbench(['--progress=plain'], () {
+                setupAll(() => log.add('all'));
+                suite('s', () {
+                  setup(() => log.add('setup'));
+                  benchmark('a', () => 1);
+                });
+              })));
+      expect(log, ['all', 'setup']);
+    });
+
+    test('declared in a plain main, they run with its benchmarks', () async {
+      final log = <String>[];
+      final out = StringBuffer();
+      await quiet(() async {
+        RunSettings(out: out, options: single).apply(() {
+          setupAll(() => log.add('all'));
+          benchmark('auto', () => 1);
+        });
+        for (var i = 0; i < 200 && out.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      expect(log, ['all']);
+    });
+  });
+
   group('benchmark rejection', () {
     test('a run declared twice in one cell', () async {
       await expectLater(

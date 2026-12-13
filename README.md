@@ -103,7 +103,9 @@ Repeat one char, 1000 times  Rate
 `benchmark` also takes `size` (units processed per run, to show
 throughput), `column` (to compare the same rows over several inputs), and
 `setup` and `teardown` callbacks that run outside the timed part. Nested
-suites join their names.
+suites join their names. Inside a suite, `setupAll`, `setup`, `teardown`
+and `teardownAll` run untimed around its benchmarks, like `package:test`'s
+hooks, and `consume(value)` keeps a result that the run cannot return.
 
 For a walkthrough of setup, timing, and the output, see
 [Your first benchmark](guides/getting-started.md).
@@ -267,15 +269,15 @@ run back to the file.
 The [quickstart example](example/example.dart) runs as written. Explore the
 other examples by task.
 
-| Example                                                              | Shows                                                                                    |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`suite()` in a plain `main`: nested suites, setup, throughput, columns     |
-| [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `compareWith`    |
-| [table_example.dart](example/table_example.dart)                     | `compareTable` with suites and columns, skipped cells, a custom `Metric`, every renderer |
-| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `Renderer` of your own (CSV)                                                           |
-| [settings_example.dart](example/settings_example.dart)               | `RunSettings` to configure a block from code and collect its tables                      |
-| [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                  |
-| [report_example.dart](example/report_example.dart)                   | `ReportFile` and `describeEnvironment` (VM only)                                         |
+| Example                                                              | Shows                                                                                           |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`suite()` in a plain `main`: nested suites, hooks, `consume`, throughput, columns |
+| [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `compareWith`           |
+| [table_example.dart](example/table_example.dart)                     | `compareTable` with suites and columns, skipped cells, a custom `Metric`, every renderer        |
+| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `Renderer` of your own (CSV)                                                                  |
+| [settings_example.dart](example/settings_example.dart)               | `RunSettings` to configure a block from code and collect its tables                             |
+| [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                         |
+| [report_example.dart](example/report_example.dart)                   | `ReportFile` and `describeEnvironment` (VM only)                                                |
 
 ## 📚 Guides
 

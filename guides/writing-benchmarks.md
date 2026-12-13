@@ -26,7 +26,10 @@ void main() {
   each run, so give every variant the same copy, and compare like with
   like.
 - **Return the result.** The harness stores it where the compiler cannot
-  see it is unused, so the work cannot be optimized away.
+  see it is unused, so the work cannot be optimized away. When the work
+  makes many values rather than one, such as a loop over a list, pass each
+  to `consume`, which stores it the same way. Each call costs a store, and
+  a `double` is boxed first.
 - **Keep each variant doing the same job.** `--verify` checks that the
   variants of a suite return equal results before anything is timed; use
   it every time you change a benchmark.
@@ -47,6 +50,41 @@ benchmark(
   teardown: () => file.closeSync(),
 );
 ```
+
+### Hooks for a whole suite
+
+When the benchmarks of a suite share their setup, declare it once, as with
+`package:test`'s hooks. `setup` and `teardown` run around each benchmark of
+the enclosing suite and the suites inside it; `setupAll` runs once before
+the suite's first benchmark, and `teardownAll` once after its last. Outside
+any suite, they apply to every benchmark of the program. They are untimed
+and may be `async`:
+
+```dart
+suite('Iterate 100k items', () {
+  List<int>? list;
+  setupAll(() => list = List.generate(100000, (i) => i));
+  teardownAll(() => list = null);
+  benchmark('forEach', () => list!.forEach(consume));
+  benchmark('for-in', () {
+    for (final i in list!) {
+      consume(i);
+    }
+    return null;
+  });
+});
+```
+
+- **Order.** The hooks of outer suites run first, then those of inner
+  ones, then the benchmark's own `setup`; teardowns run in reverse.
+- **When.** The benchmarks of one column are all set up before any is
+  measured, and torn down after all are, so a hook runs once per benchmark
+  and column, never between runs.
+- **Left out.** When `--filter` or `--update` measures none of a suite's
+  benchmarks, its `setupAll` does not run. When it measures only some,
+  `teardownAll` runs at the end of the run.
+- **Scope.** Hooks apply to `benchmark` declarations, not to classes passed
+  to `compareTable`.
 
 ## Report throughput with `size`
 

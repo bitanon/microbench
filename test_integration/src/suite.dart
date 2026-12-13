@@ -49,4 +49,28 @@ Future<void> suites() async {
   ]);
   check('columns of a row', tables.last.columns, ['1', '2']);
   check('filter dropped a suite', out.toString().contains('Dropped'), false);
+
+  // Suite hooks: setupAll once, setup and teardown around each benchmark,
+  // teardownAll after the last; consume keeps results a loop makes.
+  final log = <String>[];
+  List<int>? list;
+  await RunSettings(out: StringBuffer(), options: opts).apply(
+    () => microbench(const [], () {
+      setupAll(() => log.add('setupAll'));
+      teardownAll(() async => log.add('teardownAll'));
+      suite('Hooked', () {
+        setup(() => list = List.generate(1000, (i) => i));
+        teardown(() => list = null);
+        benchmark('forEach', () => list!.forEach(consume));
+        benchmark('for-in', () {
+          for (final i in list!) {
+            consume(i);
+          }
+          return null;
+        });
+      });
+    }),
+  );
+  check('hooks ran once each', log, ['setupAll', 'teardownAll']);
+  check('teardown ran', list, null);
 }

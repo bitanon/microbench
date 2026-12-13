@@ -64,12 +64,14 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
     `environment.dart`, `version.dart` (`packageVersion`, kept equal to
     `pubspec.yaml` by a test);
   - measuring: `benchmark.dart` (the classes), `engine.dart` (the timing
-    loop, warmup and rounds: **the product**);
+    loop, warmup and rounds: **the product**; also `consume`, a store to
+    the loop's blackhole);
   - tables: `comparison.dart` (models, ranking, warnings, JSON parsing),
     `run_comparison.dart`, `renderers.dart`, `diff.dart`, `pool.dart`
     (pooling the cells of the processes of `--processes`, and the saved
     run `--update` brings up to date);
-  - entry points: `suite.dart` (`benchmark`/`suite`), `settings.dart`
+  - entry points: `suite.dart` (`benchmark`/`suite` and the suite hooks
+    `setup`/`teardown`/`setupAll`/`teardownAll`), `settings.dart`
     (zone-scoped `RunSettings`), `args.dart` (the option parser and help
     layout, shared by programs and the runner), `run_main.dart` (the
     program options, `microbench`);

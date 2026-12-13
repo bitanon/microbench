@@ -32,6 +32,27 @@ import 'options.dart';
 /// as dead code and remove it. Written on every run, read by [_keepAlive].
 Object? _blackhole;
 
+/// Keeps [value] alive: the compiler cannot remove the work that computed
+/// it, as it could remove work whose result nothing uses.
+///
+/// Returning the result from `run` does the same once per run, and stays
+/// the first choice. Call [consume] for results that `run` cannot return,
+/// such as each element a loop produces:
+///
+/// ```dart
+/// benchmark('forEach', () => list.forEach(consume));
+/// ```
+///
+/// Each call costs a store to a static field. A `double`, or an `int` too
+/// large for a small integer, is boxed first: on the VM, that allocates on
+/// every call.
+@pragma('vm:prefer-inline')
+@pragma('dart2js:prefer-inline')
+@pragma('wasm:prefer-inline')
+void consume(Object? value) {
+  _blackhole = value;
+}
+
 /// Reads [_blackhole] through a test the compiler cannot fold away, so every
 /// store to it must happen.
 void _keepAlive() {
