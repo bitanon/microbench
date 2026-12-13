@@ -58,6 +58,10 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   internal.
 - `lib/io.dart`: the core plus native helpers (`ReportFile`,
   `describeEnvironment`).
+- `lib/harness.dart`: the drop-in for `package:benchmark_harness`
+  (`BenchmarkBase`, `AsyncBenchmarkBase`, the emitters), web-safe, over
+  `lib/src/harness.dart`. Its names and members follow benchmark_harness's
+  published API, so a user's code compiles with only its import changed.
 - `lib/src/`, one file per concern:
   - values: `format.dart`, `metric.dart`, `options.dart`, `statistic.dart`,
     `measurement.dart`, `stats.dart` (Mann-Whitney), `deep_equals.dart`,

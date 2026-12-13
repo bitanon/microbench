@@ -51,6 +51,10 @@ Add `microbench` as a development dependency.
 dart pub add dev:microbench
 ```
 
+Benchmarks written for `benchmark_harness` run unchanged once their import
+is `package:microbench/harness.dart`. See
+[Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md).
+
 ## ⚡ Quickstart
 
 Save this comparison as `benchmark/string_benchmark.dart`. Each variant

@@ -12,6 +12,6 @@ concepts guide when you want to know why the numbers can be trusted.
 | How-to      | [Running benchmarks](running-benchmarks.md)                             | The runner, run lengths, filters, targets (JIT, AOT, JS, Wasm) and output formats.       |
 | How-to      | [Regressions and CI](regressions-and-ci.md)                             | Save a baseline, catch slowdowns, and fail a CI job on a regression.                     |
 | How-to      | [Custom tables and reports](custom-reports.md)                          | Build multi-table reports, custom renderers, and report files.                           |
-| How-to      | [Migrating from benchmark_harness](migrating-from-benchmark-harness.md) | Map `benchmark_harness` classes and hooks to microbench, one benchmark at a time.        |
+| How-to      | [Migrating from benchmark_harness](migrating-from-benchmark-harness.md) | Run `benchmark_harness` code by swapping one import, then port it to microbench's API.   |
 | How-to      | [Migrating to 0.10](migrating-to-0.10.md)                               | Replace the names 0.10 renamed and the features it removed.                              |
 | Concepts    | [How microbench measures](how-it-works.md)                              | The measurement engine, and how it keeps results accurate and repeatable.                |

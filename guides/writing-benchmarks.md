@@ -189,7 +189,10 @@ builder gets the column's index.
 ## Reusable benchmarks: classes
 
 To share a benchmark between files, or to keep a familiar
-`benchmark_harness` shape, extend `SyncBenchmark` or `AsyncBenchmark`:
+`benchmark_harness` shape, extend `SyncBenchmark` or `AsyncBenchmark`. (To
+run `benchmark_harness` code unchanged, import
+`package:microbench/harness.dart` instead; see
+[Migrating from benchmark_harness](migrating-from-benchmark-harness.md).)
 
 ```dart
 class JsonDecode extends SyncBenchmark {
@@ -236,6 +239,7 @@ suite('Base64 encode 1 KiB', () {
 | see how they scale with input                      | `benchmark(..., column:)` in a loop         |
 | use the numbers in code                            | `compareTable`                              |
 | reuse benchmarks, or port `benchmark_harness` code | `SyncBenchmark` / `AsyncBenchmark`          |
+| run `benchmark_harness` code unchanged             | `package:microbench/harness.dart`           |
 | build a report with several tables                 | `compareTable` ([guide](custom-reports.md)) |
 
 [All guides](README.md) · Next: [Running benchmarks](running-benchmarks.md)

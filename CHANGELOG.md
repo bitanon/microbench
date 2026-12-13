@@ -138,6 +138,11 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     measuring again.
   - Runs on the VM save the program's peak memory (`peakRss`, the largest
     of all `--processes`) and show it after the `Measured on` line.
+  - `package:microbench/harness.dart` is a drop-in for
+    `package:benchmark_harness`: change the import, and `BenchmarkBase`,
+    `AsyncBenchmarkBase` and the emitters run as before, measured by
+    microbench and still printing `Name(RunTime): X us.`. `--quick` and
+    `--full` set how long they measure.
   - A table whose rows appear in two or more suites ends with each row's
     geometric mean ratio to the baseline, such as
     `Geomean vs baseline: crypto 1.75x slower (14 cells)`

@@ -24,6 +24,10 @@ test/
                         sampleSuites(), oneColumn(), closures(),
                         TsvRenderer, spin()
   io_utils.dart         VM-only helpers: temp and build folders, savedCell()
+  fixtures/             code from elsewhere, kept as its header says:
+                        harness_template.dart is benchmark_harness's
+                        template with only its import changed, which
+                        harness_test.dart runs; never edit its code
 ```
 
 - **Groups** are named after the class or function (`'Measurement.pooled'`,

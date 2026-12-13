@@ -3,6 +3,7 @@ import 'src/benchmarks.dart';
 import 'src/common.dart';
 import 'src/comparison.dart';
 import 'src/extending.dart';
+import 'src/harness.dart';
 import 'src/runner.dart';
 import 'src/settings.dart';
 import 'src/suite.dart' as decl;
@@ -30,6 +31,7 @@ Future<void> main() async {
   await decl.suites();
   await web();
   await extending();
+  await harness();
 
   // Processes and files, which the web has none of.
   if (isVm) await runner();

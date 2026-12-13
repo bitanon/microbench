@@ -1,10 +1,64 @@
 # Migrating from benchmark_harness
 
+Move in two steps. First swap one import: your benchmarks run as they are,
+measured by microbench. Then port them one at a time to microbench's own
+API, which adds tables, saved runs and regression checks.
+
+## Step 1: swap the import
+
+Replace the dev dependency, then the import in each benchmark file:
+
+```sh
+dart pub remove benchmark_harness
+dart pub add dev:microbench
+```
+
+```dart
+// Before:
+import 'package:benchmark_harness/benchmark_harness.dart';
+// After:
+import 'package:microbench/harness.dart';
+```
+
+`BenchmarkBase`, `AsyncBenchmarkBase`, `ScoreEmitter`, `PrintEmitter`,
+`ScoreEmitterV2` and `PrintEmitterV2` keep their names and members, so the
+code compiles unchanged, and `report()` still prints one line per
+benchmark:
+
+```text
+Template(RunTime): 0.0123 us.
+```
+
+The score is still the time of one `exercise()` in microseconds, and
+`exercise()` still calls `run()` 10 times unless you override it (once for
+`AsyncBenchmarkBase`). What changes:
+
+- **How it measures.** benchmark_harness reports one mean over 2 seconds.
+  microbench warms up until the time stops improving, then times 40
+  batches and reports their mean without the slowest 10% (see
+  [How microbench measures](how-it-works.md)).
+- **`warmup()` is not called.** The warmup runs `exercise()`. Work that
+  must happen before measuring belongs in `setup()`.
+- **`measureFor(f, minimumMillis)` ignores `minimumMillis`.** The
+  program's options set how long it measures, as for `measure()`.
+- **Options.** `--quick`, `--full`, `--samples`, `--warmup` and
+  `--statistic` apply, through `dart run microbench --quick` or
+  `MICROBENCH_ARGS="--quick" dart run file.dart`. Nothing else does: there
+  are no tables, `--save`, `--baseline` or `--processes` until step 2.
+- `PerfBenchmarkBase`, from `perf_benchmark_harness.dart`, has no
+  counterpart.
+
+`dart run microbench` finds `*_benchmark.dart` files under `benchmark/` and
+compiles them ahead of time, as release builds are. `dart run file.dart`
+still works, on the JIT, as debug builds run.
+
+## Step 2: microbench's own API
+
 Port one benchmark first. Keep the input, setup, and timed operation the
 same, then establish a fresh baseline with microbench before moving the
 rest of the suite.
 
-## Class by class
+### Class by class
 
 | benchmark_harness                    | microbench                                                            |
 | ------------------------------------ | --------------------------------------------------------------------- |
@@ -60,7 +114,7 @@ Future<void> main() => SortBenchmark().report(metric: Metric.runtime);
 Returning the result matters: microbench keeps it alive, so the compiler
 cannot decide the work is unused and remove it.
 
-## Or drop the class
+### Or drop the class
 
 Most benchmarks need no class at all. Declare them like tests:
 
@@ -83,8 +137,9 @@ void main() {
 
 Do not compare old and new numbers directly:
 
-- benchmark_harness times `exercise()`, which by default calls `run()` ten
-  times. microbench reports the time of **one** `run()`.
+- benchmark_harness, and the drop-in of step 1, time `exercise()`, which by
+  default calls `run()` ten times. `SyncBenchmark` and `benchmark` report
+  the time of **one** `run()`.
 - microbench reports the mean of many samples **without the slowest
   10%**, not a mean over the whole timing window, so a few slow outliers
   move it less.
