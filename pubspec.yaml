@@ -1,7 +1,7 @@
 name: microbench
 description: >-
-  Zero-dependency microbenchmark harness for Dart: accurate timing, comparison
-  tables in Markdown, HTML or text, and regression checks for CI.
+  Zero-dependency microbenchmark harness for Dart: side-by-side tables with
+  confidence margins, regression checks for CI, and JIT, AOT, JS and Wasm runs.
 homepage: https://bitanon.dev/microbench/
 repository: https://github.com/bitanon/microbench
 issue_tracker: https://github.com/bitanon/microbench/issues
@@ -9,9 +9,21 @@ version: 0.9.2
 
 topics:
   - benchmark
+  - benchmarking
   - performance
   - profiling
   - testing
+
+screenshots:
+  - description: A run in the terminal, with the live progress panel and
+      then the comparison table it prints.
+    path: screenshots/demo.gif
+  - description: A comparison table in the terminal, with throughput, 95%
+      confidence margins and ratios to the baseline.
+    path: screenshots/terminal.png
+  - description: The same run as an HTML report, with a bar per cell, as
+      GitHub shows BENCHMARK.md.
+    path: screenshots/report.png
 
 environment:
   sdk: ^3.0.0

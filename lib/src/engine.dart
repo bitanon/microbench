@@ -46,6 +46,8 @@ Object? _blackhole;
 /// Each call costs a store to a static field. A `double`, or an `int` too
 /// large for a small integer, is boxed first: on the VM, that allocates on
 /// every call.
+///
+/// {@category Declaring}
 @pragma('vm:prefer-inline')
 @pragma('dart2js:prefer-inline')
 @pragma('wasm:prefer-inline')

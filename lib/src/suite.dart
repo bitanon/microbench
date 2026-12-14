@@ -65,6 +65,8 @@ var _scheduled = false;
 /// Declares a suite: the benchmarks declared in [body], under [name], like
 /// `package:test`'s `group`. Nested suites join their names with spaces.
 /// The benchmarks of a suite are compared with the first one in it.
+///
+/// {@category Declaring}
 void suite(String name, void Function() body) {
   final outer = _scope;
   _scope = _Scope(name, outer);
@@ -87,6 +89,8 @@ void suite(String name, void Function() body) {
 /// The benchmarks of one column are all set up before any is measured, and
 /// torn down after all are, so [body] runs once per benchmark and column,
 /// not between runs. For a value the runs share, prefer [setupAll].
+///
+/// {@category Declaring}
 void setup(FutureOr<void> Function() body) => _scope.setups.add(body);
 
 /// Runs [body] after each benchmark of the enclosing [suite] and the suites
@@ -96,6 +100,8 @@ void setup(FutureOr<void> Function() body) => _scope.setups.add(body);
 /// The benchmark's own `teardown` runs first, then the hooks of inner
 /// suites, then those of outer ones, each in reverse order of declaration.
 /// [body] may return a [Future], which is awaited.
+///
+/// {@category Declaring}
 void teardown(FutureOr<void> Function() body) => _scope.teardowns.add(body);
 
 /// Runs [body] once, untimed, before the first benchmark of the enclosing
@@ -105,6 +111,8 @@ void teardown(FutureOr<void> Function() body) => _scope.teardowns.add(body);
 ///
 /// Outer suites run theirs first. [body] may return a [Future], which is
 /// awaited.
+///
+/// {@category Declaring}
 void setupAll(FutureOr<void> Function() body) => _scope.setupAlls.add(body);
 
 /// Runs [body] once, untimed, after the last benchmark of the enclosing
@@ -117,6 +125,8 @@ void setupAll(FutureOr<void> Function() body) => _scope.setupAlls.add(body);
 /// may have other suites measured between them. Inner suites run theirs
 /// first, each in reverse order of declaration. [body] may return a
 /// [Future], which is awaited.
+///
+/// {@category Declaring}
 void teardownAll(FutureOr<void> Function() body) =>
     _scope.teardownAlls.add(body);
 
@@ -154,6 +164,8 @@ void teardownAll(FutureOr<void> Function() body) =>
 /// - [column]: the column this run belongs to; by default the metric's.
 /// - [setup], [teardown]: untimed code that runs before and after, inside
 ///   the suite hooks (see the top-level [setup] and [teardown]).
+///
+/// {@category Declaring}
 void benchmark(
   String name,
   FutureOr<Object?> Function() run, {

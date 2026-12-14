@@ -1,7 +1,7 @@
 /test
 /coverage
 /doc
-/build
+build/
 /benchmark
 /tool
 /.github

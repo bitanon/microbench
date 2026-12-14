@@ -11,6 +11,8 @@
 /// end they count. Over many calls a program pays the [mean]; the others
 /// trade some of that for steadier numbers. From the steadiest to the most
 /// inclusive: [p10], [median], [trimmedMean] (the default), [mean].
+///
+/// {@category Measuring}
 enum Statistic {
   /// The 10th percentile: the cost of the work when nothing interrupts it.
   /// The steadiest from run to run, but it leaves out garbage collection

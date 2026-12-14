@@ -719,6 +719,8 @@ RunSettings environmentSettings([List<String>? args]) {
 /// `--update` and `--processes` need `dart:io`. An invalid option prints
 /// the usage and sets exit code 64; a regression against `--baseline` sets
 /// exit code 1.
+///
+/// {@category Measuring}
 Future<void> microbench(
     List<String> args, FutureOr<void> Function() body) async {
   final console = platform.standardOutput();

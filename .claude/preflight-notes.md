@@ -12,6 +12,7 @@ where the two disagree.
 | examples | `for f in example/*.dart; do MICROBENCH_ARGS=--quick dart run "$f" \|\| break; done` (every one must exit 0) | always |
 | integration | `sh scripts/test_integration.sh` (VM and dart2js on node; SKIPPED web half with reason if node is missing), then `dart run tool/check_integration_api.dart` | `test_integration/` or `lib/`'s public API changed |
 | executable | `dart run bin/microbench.dart help` | `bin/` or `lib/src/cli/` changed |
+| API docs | `dart doc --output build/doc` must report 0 warnings and the four category pages under `build/doc/topics/` | a doc comment, `{@category}` or `dartdoc_options.yaml` changed |
 | self-benchmark | `dart run microbench --full --save=build/harness.jsonl benchmark/harness_benchmark.dart`, then `dart run microbench diff build/harness-0.9.2.jsonl build/harness.jsonl` | `lib/` changed outside the runner and its commands; idle machine only, one benchmark at a time |
 
 CI enforces the 100% coverage here.

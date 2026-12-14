@@ -28,6 +28,8 @@ MeasureOptions _options() =>
 /// or the `microbench.args` define on the web. Nothing else of microbench
 /// applies: no tables, `--save` or `--processes`. For those, extend
 /// `SyncBenchmark` instead.
+///
+/// {@category Declaring}
 class BenchmarkBase {
   /// Creates a benchmark labeled [name] whose [report] goes to [emitter].
   const BenchmarkBase(this.name, {this.emitter = const PrintEmitter()});
@@ -112,6 +114,8 @@ final class _Exercise extends SyncBenchmark {
 /// awaited before the next starts. As for [BenchmarkBase], an overridden
 /// [warmup] is not called, and the options the program was started with set
 /// how long it measures.
+///
+/// {@category Declaring}
 class AsyncBenchmarkBase {
   /// Creates a benchmark labeled [name] whose [report] goes to [emitter].
   const AsyncBenchmarkBase(this.name, {this.emitter = const PrintEmitter()});
@@ -193,6 +197,8 @@ final class _AsyncExercise extends AsyncBenchmark {
 
 /// Receives the scores that [BenchmarkBase.report] and
 /// [AsyncBenchmarkBase.report] measure.
+///
+/// {@category Declaring}
 // A class, not a function type, as in benchmark_harness, whose users extend
 // and implement it.
 // ignore: one_member_abstracts
@@ -202,6 +208,8 @@ abstract class ScoreEmitter {
 }
 
 /// Prints each score as `Name(RunTime): 12.5 us.`.
+///
+/// {@category Declaring}
 class PrintEmitter implements ScoreEmitter {
   /// Creates an emitter.
   const PrintEmitter();
@@ -214,6 +222,8 @@ class PrintEmitter implements ScoreEmitter {
 
 /// A [ScoreEmitter] that also receives the [emit] value's metric and unit,
 /// as in `package:benchmark_harness`.
+///
+/// {@category Declaring}
 abstract class ScoreEmitterV2 implements ScoreEmitter {
   /// Receives the [value] measured for [testName], with the name of its
   /// [metric] and its [unit].
@@ -228,6 +238,8 @@ abstract class ScoreEmitterV2 implements ScoreEmitter {
 
 /// Prints each score as `Name(RunTime): 12.5`, followed by the unit when
 /// one is given.
+///
+/// {@category Declaring}
 class PrintEmitterV2 implements ScoreEmitterV2 {
   /// Creates an emitter.
   const PrintEmitterV2();

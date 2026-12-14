@@ -14,6 +14,8 @@ import 'options.dart';
 /// Extend [SyncBenchmark] or [AsyncBenchmark], or wrap a closure with
 /// [SyncBenchmark.from] or [AsyncBenchmark.from]. Use [SkippedBenchmark] to
 /// keep a row in a comparison without measuring it.
+///
+/// {@category Declaring}
 abstract class Benchmark {
   /// Creates a benchmark labeled [name] that processes [size] units per run.
   const Benchmark(this.name, [this.size = 0]);
@@ -99,6 +101,8 @@ abstract class Benchmark {
 }
 
 /// A benchmark whose [run] is synchronous.
+///
+/// {@category Declaring}
 abstract class SyncBenchmark extends Benchmark {
   /// Creates a benchmark labeled [name] that processes [size] units per run.
   const SyncBenchmark(super.name, [super.size = 0]);
@@ -164,6 +168,8 @@ final class _FunctionSyncBenchmark extends SyncBenchmark {
 
 /// A benchmark whose [run] is asynchronous. Every run is awaited before the
 /// next one starts.
+///
+/// {@category Declaring}
 abstract class AsyncBenchmark extends Benchmark {
   /// Creates a benchmark labeled [name] that processes [size] units per run.
   const AsyncBenchmark(super.name, [super.size = 0]);
@@ -254,6 +260,8 @@ final class ClosureBenchmark extends Benchmark {
 /// A placeholder that keeps a row in a comparison without measuring it, for
 /// example when a library does not support one column's input. Its cell is
 /// left empty and takes no part in the ranking.
+///
+/// {@category Declaring}
 final class SkippedBenchmark extends Benchmark {
   /// Creates a placeholder for the row [name], with an optional [reason].
   const SkippedBenchmark(super.name, [this.reason]);
@@ -276,6 +284,8 @@ final class SkippedBenchmark extends Benchmark {
 
 /// Thrown when benchmarks that should compute the same thing return
 /// different results, under `--verify` or a `verify` argument.
+///
+/// {@category Measuring}
 final class ResultMismatchError extends Error {
   /// Creates an error for [name] returning [actual] where [baselineName]
   /// returned [expected].

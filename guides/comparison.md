@@ -13,20 +13,20 @@ check their pages for the current state.
 
 ## At a glance
 
-|                         | microbench 0.10.0                                  | benchmark_harness 2.4.0                      | bench_press 0.4.2                                                |
-| ----------------------- | -------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------- |
-| Publisher               | bitanon.dev                                        | tools.dart.dev, the Dart team                | kevmoo.com                                                       |
-| Released                | December 2026                                      | 25 November 2025                             | 25 October 2026                                                  |
-| Dart SDK                | 3.0 or later                                       | 3.10 or later                                | 3.13 or later                                                    |
-| Dependencies            | none                                               | 1: `args`                                    | 7: `args`, `io`, `meta`, `path`, `source_span`, `stack_trace`, `yaml` |
-| Library on the web      | yes                                                | yes                                          | no: pub.dev lists native platforms only                          |
-| Runner targets          | JIT, AOT, JS, Wasm                                 | JIT, AOT, JS, Wasm (`bench --flavor`)        | JIT, AOT, JS, Wasm                                               |
-| Declaring benchmarks    | `suite` and `benchmark` functions, or classes      | classes: `BenchmarkBase`, `AsyncBenchmarkBase` | classes: `Benchmark`, `AsyncBenchmark`; `Benchmark.compare` and `matrix` |
-| Result of a benchmark   | trimmed mean per run, with a 95% margin (`--full`) | average time of one `exercise()`             | median per operation, its spread (MAD), and ratio intervals      |
-| Side-by-side table      | yes, with ratios to a baseline                     | no: one line per benchmark                   | yes, in Markdown                                                 |
-| Output formats          | text, Markdown, HTML, JSON, CSV, Go `testing`      | a line: `Name(RunTime): 12.3 us.`            | console, Markdown, JSON                                          |
-| Compare with a saved run | `--baseline`, `microbench diff`                   | no                                           | `--diff` with a file or a Git ref, `bench_press diff`            |
-| Several processes       | `--processes=N`, pooled                            | no                                           | runs each target in its own process or isolate                   |
+|                          | microbench 0.10.0                                  | benchmark_harness 2.4.0                        | bench_press 0.4.2                                                        |
+| ------------------------ | -------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
+| Publisher                | bitanon.dev                                        | tools.dart.dev, the Dart team                  | kevmoo.com                                                               |
+| Released                 | December 2026                                      | 25 November 2025                               | 25 October 2026                                                          |
+| Dart SDK                 | 3.0 or later                                       | 3.10 or later                                  | 3.13 or later                                                            |
+| Dependencies             | none                                               | 1: `args`                                      | 7: `args`, `io`, `meta`, `path`, `source_span`, `stack_trace`, `yaml`    |
+| Library on the web       | yes                                                | yes                                            | no: pub.dev lists native platforms only                                  |
+| Runner targets           | JIT, AOT, JS, Wasm                                 | JIT, AOT, JS, Wasm (`bench --flavor`)          | JIT, AOT, JS, Wasm                                                       |
+| Declaring benchmarks     | `suite` and `benchmark` functions, or classes      | classes: `BenchmarkBase`, `AsyncBenchmarkBase` | classes: `Benchmark`, `AsyncBenchmark`; `Benchmark.compare` and `matrix` |
+| Result of a benchmark    | trimmed mean per run, with a 95% margin (`--full`) | average time of one `exercise()`               | median per operation, its spread (MAD), and ratio intervals              |
+| Side-by-side table       | yes, with ratios to a baseline                     | no: one line per benchmark                     | yes, in Markdown                                                         |
+| Output formats           | text, Markdown, HTML, JSON, CSV, Go `testing`      | a line: `Name(RunTime): 12.3 us.`              | console, Markdown, JSON                                                  |
+| Compare with a saved run | `--baseline`, `microbench diff`                    | no                                             | `--diff` with a file or a Git ref, `bench_press diff`                    |
+| Several processes        | `--processes=N`, pooled                            | no                                             | runs each target in its own process or isolate                           |
 
 benchmark_harness is the most used: about 124,000 downloads in the 30 days
 before this date, and 246 packages depend on it. bench_press had about 700

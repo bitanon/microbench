@@ -16,6 +16,8 @@ const _schema = 1;
 /// A measured comparison table: suites of rows, with one column per input.
 ///
 /// `compareTable` builds one; declared `benchmark`s build one through it.
+///
+/// {@category Comparing}
 final class Comparison {
   /// Creates a table. [suites] is filled in as each suite is measured.
   Comparison({
@@ -341,6 +343,8 @@ final class Comparison {
 
 /// A suite of rows compared against each other, such as all libraries that
 /// implement one algorithm.
+///
+/// {@category Comparing}
 final class ComparisonSuite {
   /// Creates a suite labeled [name].
   const ComparisonSuite(this.name, this.rows, {this.baseline});
@@ -381,6 +385,8 @@ final class ComparisonSuite {
 }
 
 /// One row of a [ComparisonSuite]: a benchmark's results, one per column.
+///
+/// {@category Comparing}
 final class ComparisonRow {
   /// Creates a row labeled [name] with one cell per column.
   const ComparisonRow(this.name, this.cells);
@@ -413,6 +419,8 @@ final class ComparisonRow {
 }
 
 /// One cell of a comparison with its ranking worked out, for renderers.
+///
+/// {@category Comparing}
 final class ComparisonCell {
   /// Creates a cell.
   const ComparisonCell({

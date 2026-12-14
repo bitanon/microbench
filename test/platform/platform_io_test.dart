@@ -21,8 +21,25 @@ import '../io_utils.dart';
 
 void main() {
   group('environment', () {
+    final dir = buildDirPerTest('runtime_');
+
     test('the VM runs tests on the JIT', () {
       expect(detectRuntime(), 'jit');
+    });
+
+    // A Flutter profile build is compiled ahead of time, but sets
+    // dart.vm.profile rather than dart.vm.product; the define stands in for
+    // it on the JIT.
+    test('a Flutter profile build runs AOT', () async {
+      final script = writeIn(dir(), 'runtime.dart', '''
+import 'package:microbench/src/environment.dart';
+
+void main() => print(detectRuntime());
+''');
+      final result = await Process.run(Platform.resolvedExecutable,
+          ['run', '--define=dart.vm.profile=true', script]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect('${result.stdout}'.trim(), 'aot');
     });
 
     test('the machine is described by describeEnvironment', () {

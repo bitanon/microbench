@@ -11,9 +11,12 @@ import '../statistic.dart';
 
 import '../cli/report_file.dart';
 
-/// `aot` in a compiled executable, `jit` otherwise.
-String runtimeName() =>
-    const bool.fromEnvironment('dart.vm.product') ? 'aot' : 'jit';
+/// `aot` in a compiled executable, `jit` otherwise. Flutter's profile mode
+/// compiles ahead of time but sets `dart.vm.profile`, not `dart.vm.product`.
+String runtimeName() => const bool.fromEnvironment('dart.vm.product') ||
+        const bool.fromEnvironment('dart.vm.profile')
+    ? 'aot'
+    : 'jit';
 
 /// The Dart version, operating system and logical processor count.
 Map<String, String> describe() => {

@@ -12,6 +12,8 @@ import 'stats.dart';
 /// The differences between two runs of the same comparisons, matched by
 /// table title, suite, row and column. Times are compared, so any metric
 /// works.
+///
+/// {@category Comparing}
 final class BenchmarkDiff {
   /// Compares [before] with [after].
   ///
@@ -335,6 +337,8 @@ Map<_Cell, Measurement> _cells(List<Comparison> tables) {
 }
 
 /// How a benchmark changed between two runs (see [BenchmarkDiff]).
+///
+/// {@category Comparing}
 enum ChangeKind {
   /// Significantly slower, by more than the threshold.
   regression,
@@ -353,6 +357,8 @@ enum ChangeKind {
 }
 
 /// One cell of a comparison, before and after (see [BenchmarkDiff]).
+///
+/// {@category Comparing}
 final class BenchmarkChange {
   /// Creates a change.
   const BenchmarkChange({

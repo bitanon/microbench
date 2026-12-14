@@ -10,6 +10,8 @@ import '../environment.dart' show detectRuntime;
 /// Every write goes to disk at once, so a long benchmark run that is
 /// interrupted keeps everything written so far. Pass one as the `out` of
 /// `compareTable` to stream tables into a report.
+///
+/// {@category Reporting}
 final class ReportFile implements StringSink {
   /// Creates or truncates the file at [path].
   ///
@@ -71,6 +73,8 @@ final class ReportFile implements StringSink {
 /// `lscpu` reports: running a command from a benchmark program can slow
 /// down the code it measures. Name the machine in the report's own text
 /// when it matters.
+///
+/// {@category Reporting}
 String describeEnvironment() =>
     '${Platform.numberOfProcessors} logical processors; '
     '${Platform.operatingSystem} ${Platform.operatingSystemVersion}; '

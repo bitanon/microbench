@@ -12,6 +12,8 @@ import 'measurement.dart';
 /// Built-in metrics: [throughput], [rate] and [runtime]. Use
 /// [Metric.perSecond] or [Metric.timePer] for a unit of your own, or
 /// construct your own. [inUnits] writes a built-in metric in other units.
+///
+/// {@category Measuring}
 final class Metric {
   /// Creates a metric.
   const Metric({

@@ -1,0 +1,11 @@
+dartdoc:
+  categoryOrder: ["Declaring", "Measuring", "Comparing", "Reporting"]
+  categories:
+    "Declaring":
+      markdown: guides/writing-benchmarks.md
+    "Measuring":
+      markdown: guides/how-it-works.md
+    "Comparing":
+      markdown: guides/regressions-and-ci.md
+    "Reporting":
+      markdown: guides/custom-reports.md

@@ -14,6 +14,8 @@ import 'statistic.dart';
 /// garbage collection it causes while dropping the worst interference.
 /// [marginMicros] says how precise it is, and [bestMicros] is the single
 /// best batch.
+///
+/// {@category Measuring}
 final class Measurement {
   /// Creates a measurement from already-summarized values.
   const Measurement({

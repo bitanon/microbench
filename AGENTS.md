@@ -95,6 +95,14 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.
   `how-it-works.md` documents the engine; update it with the engine.
+  `dartdoc_options.yaml` makes four of them the pages of the API's
+  categories (Declaring, Measuring, Comparing, Reporting): give every new
+  public element a `{@category ...}` line in its doc comment.
+- `screenshots/`: the images pub.dev shows (`screenshots:` in
+  `pubspec.yaml`), captured from real runs: the text table, the HTML
+  report, and `demo.gif`, a recording of the live panel that the README
+  shows too. Their page is transparent, for light and dark themes. Capture
+  them again when the output changes how it looks.
 - `test_integration/`: a package of its own that depends on microbench and
   calls every public API the way a user would (scripts, comparisons, suites,
   files, the runner), on the VM and as dart2js output on node. Keep it in

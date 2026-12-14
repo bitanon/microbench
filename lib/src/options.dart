@@ -21,6 +21,8 @@ import 'statistic.dart';
 /// [duration] caps the measuring time of a slow benchmark, whose batches are
 /// a single run: it then records fewer than [samples], but never fewer than
 /// one per round.
+///
+/// {@category Measuring}
 final class MeasureOptions {
   /// Creates options.
   const MeasureOptions({

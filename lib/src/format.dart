@@ -5,6 +5,8 @@ const _prefixes = ['', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y'];
 const _binaryPrefixes = ['', 'Ki', 'Mi', 'Gi', 'Ti', 'Pi', 'Ei', 'Zi', 'Yi'];
 
 /// The units a byte rate is written in.
+///
+/// {@category Reporting}
 enum ByteUnits {
   /// Bytes, in powers of 1000: `852 MB/s`. The default, as in Go's
   /// `testing` package.
@@ -19,6 +21,8 @@ enum ByteUnits {
 }
 
 /// The unit a duration is written in.
+///
+/// {@category Reporting}
 enum TimeUnit {
   /// The largest unit in which the value is at least 1.
   auto,
@@ -38,6 +42,8 @@ enum TimeUnit {
 
 /// [value] with at most [precision] decimals and no trailing zeros:
 /// `formatDecimal(1.50)` is `1.5`, `formatDecimal(2.0)` is `2`.
+///
+/// {@category Reporting}
 String formatDecimal(num value, [int precision = 2]) {
   final res = value.toStringAsFixed(precision);
   if (!res.contains('.')) return res;
@@ -78,6 +84,8 @@ String _significant(double value, int digits) {
 
 /// A byte count in binary units, with 3 significant digits:
 /// `formatSize(1536)` is `1.5 KiB`, `formatSize(133575803)` is `127 MiB`.
+///
+/// {@category Reporting}
 String formatSize(num bytes) {
   final (value, prefix) = _scale(bytes.toDouble(), 1024, _binaryPrefixes);
   return '${_significant(value, 3)} ${prefix}B';
@@ -87,6 +95,8 @@ String formatSize(num bytes) {
 /// `formatByteRate(125000)` is `125 kB/s`, `122 KiB/s` with
 /// [ByteUnits.iec], and `1 Mbit/s` with [ByteUnits.bits];
 /// `formatByteRate(22470000)` is `22.5 MB/s`.
+///
+/// {@category Reporting}
 String formatByteRate(num bytesPerSecond, [ByteUnits units = ByteUnits.si]) {
   final bytes = bytesPerSecond.toDouble();
   final (value, prefix) = switch (units) {
@@ -102,6 +112,8 @@ String formatByteRate(num bytesPerSecond, [ByteUnits units = ByteUnits.si]) {
 /// `formatCount(1234567)` is `1.23M`, `formatCount(22470)` is `22.5k`.
 /// With a [unit], the prefix joins it after a space:
 /// `formatCount(8570, 'ops/s')` is `8.57 kops/s`.
+///
+/// {@category Reporting}
 String formatCount(num value, [String unit = '']) {
   final (v, prefix) = _scale(value.toDouble(), 1000, _prefixes);
   final text = _significant(v, 3);
@@ -113,6 +125,8 @@ String formatCount(num value, [String unit = '']) {
 /// `formatDuration(1500)` is `1.5 ms` and
 /// `formatDuration(1500, TimeUnit.us)` is `1500 µs`. A value below 1 in its
 /// unit keeps 3 significant digits.
+///
+/// {@category Reporting}
 String formatDuration(num micros, [TimeUnit unit = TimeUnit.auto]) =>
     _duration(micros.toDouble(), unit, null);
 
@@ -150,6 +164,8 @@ String formatTimePer(double micros, int size, String per, TimeUnit unit) =>
 /// `2.5x faster` or `2.5x slower` for [score] against [baseline], wrapped in
 /// [prefix] and [suffix], even `1x` when they are equal to two decimals;
 /// empty only when either is not positive.
+///
+/// {@category Reporting}
 String formatRatio(
   double score,
   double baseline, [

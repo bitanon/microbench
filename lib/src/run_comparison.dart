@@ -59,6 +59,8 @@ import 'settings.dart';
 /// Throws:
 /// - [ArgumentError] if the columns of a suite differ in row count.
 /// - [ResultMismatchError] if [verify] is set and results differ.
+///
+/// {@category Comparing}
 Future<Comparison> compareTable({
   required List<String> columns,
   required Map<String, List<Benchmark> Function(int column)> suites,

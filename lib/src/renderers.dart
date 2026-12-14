@@ -10,6 +10,8 @@ import 'measurement.dart';
 /// Turns a [Comparison] into text, in three parts so a table can be written
 /// while it is still being measured: [header], one [suite] per suite, then
 /// [footer]. A report that `microbench` writes ends with [trailer].
+///
+/// {@category Reporting}
 abstract class Renderer {
   /// Creates a renderer.
   const Renderer();
@@ -124,6 +126,8 @@ String _margin(Measurement m) =>
     m.marginMicros > 0 ? ' ±${formatDecimal(m.relativeMargin * 100, 1)}%' : '';
 
 /// How a Markdown or HTML cell shows its ranking.
+///
+/// {@category Reporting}
 final class CellStyle {
   /// Creates a style. Pass `barWidth: 0` to hide the bars.
   const CellStyle({
@@ -202,6 +206,8 @@ final class CellStyle {
 
 /// Renders a GitHub-flavored Markdown table. The suite name is shown on the
 /// first row of each suite.
+///
+/// {@category Reporting}
 class MarkdownRenderer extends Renderer {
   /// Creates a renderer. A [headingLevel] above 0 writes the title as a
   /// heading of that level above the table.
@@ -281,6 +287,8 @@ class MarkdownRenderer extends Renderer {
 
 /// Renders an HTML `<table>`, with each suite name spanning its rows. HTML
 /// tables also render inside Markdown files such as a README.
+///
+/// {@category Reporting}
 class HtmlRenderer extends Renderer {
   /// Creates a renderer. A [headingLevel] above 0 writes the title as a
   /// Markdown heading of that level above the table.
@@ -372,6 +380,8 @@ class HtmlRenderer extends Renderer {
 
 /// Renders aligned plain text for a terminal. Each suite is a small table
 /// of its own, headed by the suite name and the column headers.
+///
+/// {@category Reporting}
 class TextRenderer extends Renderer {
   /// Creates a renderer.
   const TextRenderer({
@@ -453,6 +463,8 @@ class TextRenderer extends Renderer {
 /// Renders each table as one line of JSON (see [Comparison.toJson]), so a
 /// run with several tables writes JSON Lines that [Comparison.parseAll] reads
 /// back. Nothing is written until the table is complete.
+///
+/// {@category Reporting}
 class JsonRenderer extends Renderer {
   /// Creates a renderer.
   const JsonRenderer();

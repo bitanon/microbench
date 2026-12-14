@@ -30,6 +30,8 @@ import 'renderers.dart';
 /// `benchstat` takes every sample as independent, so the interval it
 /// prints is narrower than the margin microbench reports for a run of
 /// several processes.
+///
+/// {@category Reporting}
 class GoBenchRenderer extends Renderer {
   /// Creates a renderer.
   const GoBenchRenderer();
@@ -92,6 +94,8 @@ class GoBenchRenderer extends Renderer {
 /// when there is none; see [ComparisonCell.ratio]). A field with a comma, a
 /// quote or a line break is quoted, as RFC 4180 says, and lines end with a
 /// line feed. A program with several tables writes the header before each.
+///
+/// {@category Reporting}
 class CsvRenderer extends Renderer {
   /// Creates a renderer.
   const CsvRenderer();

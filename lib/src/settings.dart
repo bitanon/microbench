@@ -18,6 +18,8 @@ const _key = #microbench.settings;
 ///
 /// `compareTable` and declared `benchmark`s use a setting whenever the
 /// matching argument is not given.
+///
+/// {@category Measuring}
 final class RunSettings {
   /// Creates settings.
   const RunSettings({

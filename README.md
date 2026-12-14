@@ -22,9 +22,9 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/demo.gif" alt="microbench measuring four Base-16 encoders: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live" width="931">
+  <img src="screenshots/demo.gif" alt="microbench comparing three ways to copy a byte buffer: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live, and the table of results at the end" width="1038">
   <br>
-  <sub>A complete <code>--full</code> run of a real benchmark suite, sped up 2.5x.</sub>
+  <sub>A complete run at the default length, in real time; only the compile step is cut short.</sub>
 </p>
 
 Compare Dart implementations on the same inputs, see how their timings vary,
@@ -53,6 +53,21 @@ dart pub add dev:microbench
 
 `dart run microbench init` writes a first benchmark to start from,
 `benchmark/example_benchmark.dart`, and prints the commands to run next.
+
+To use the runner in any project without typing `dart run`, activate it
+once:
+
+```sh
+dart pub global activate microbench
+```
+
+`microbench` then works like `dart run microbench`. Programs measure with
+the microbench their project depends on, so the global runner refuses a
+project that uses another major or minor version, and says to run that
+project's own `dart run microbench`.
+
+Upgrading from 0.9? [Migrating to 0.10](guides/migrating-to-0.10.md) maps
+every renamed and removed name.
 
 Benchmarks written for `benchmark_harness` run unchanged once their import
 is `package:microbench/harness.dart`. See
@@ -320,11 +335,22 @@ other examples by task.
 Start with the first two, then pick the task at hand. The
 [guide index](guides/README.md) says what each one covers.
 
-| Section     | Guides                                                                                                                                                                                                                                                                                                     |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Get started | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                                                                                                                                                                                                       |
-| How-to      | [Writing good benchmarks](guides/writing-benchmarks.md) · [Running benchmarks](guides/running-benchmarks.md) · [Regressions and CI](guides/regressions-and-ci.md) · [Custom tables and reports](guides/custom-reports.md) · [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md) |
-| Concepts    | [How microbench measures](guides/how-it-works.md)                                                                                                                                                                                                                                                          |
+| Section     | Guides                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Get started | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                                                                                                                                                                                                                                                                                                               |
+| How-to      | [Writing good benchmarks](guides/writing-benchmarks.md) · [Running benchmarks](guides/running-benchmarks.md) · [Regressions and CI](guides/regressions-and-ci.md) · [Custom tables and reports](guides/custom-reports.md) · [Benchmarking in a Flutter app](guides/flutter.md) · [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md) · [Migrating to 0.10](guides/migrating-to-0.10.md) |
+| Concepts    | [How microbench measures](guides/how-it-works.md) · [How microbench compares](guides/comparison.md)                                                                                                                                                                                                                                                                                                                |
+
+## 🏗️ Used by
+
+These libraries publish their benchmark tables with microbench:
+
+- [hashlib](https://pub.dev/packages/hashlib): hashes, MACs and password
+  KDFs. [Benchmarks](https://github.com/bitanon/hashlib/blob/main/BENCHMARK.md)
+- [convertlib](https://pub.dev/packages/convertlib): Base-N, UTF and other
+  codecs. [Benchmarks](https://github.com/bitanon/convertlib/blob/main/BENCHMARK.md)
+- [cipherlib](https://pub.dev/packages/cipherlib): ciphers, AEAD and
+  ML-KEM. [Benchmarks](https://github.com/bitanon/cipherlib/blob/master/BENCHMARK.md)
 
 ## 📄 License
 

@@ -161,7 +161,15 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.
   - `dart run microbench help` lists the options by section.
+  - New guides: [Benchmarking in a Flutter app](guides/flutter.md), on
+    measuring a profile build on a device, and
+    [How microbench compares](guides/comparison.md) with benchmark_harness
+    and bench_press. The README shows how to install the runner with
+    `dart pub global activate microbench`, and the libraries that use it.
 - 🐛 **Fixes**
+  - A Flutter profile build was reported as `jit`, with the note that it
+    ran like a debug build: Flutter sets `dart.vm.profile` there, not
+    `dart.vm.product`. It now reports `aot`.
   - The `js` target on Node timed in steps of 1 ms: dart2js's `Stopwatch`
     reads `performance.now()` only through a browser's `window`, and fell
     back to `Date.now()`. The runner now defines `window`, as the SDK's own
