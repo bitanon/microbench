@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/demo.gif" alt="microbench comparing three ways to copy a byte buffer: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live, and the table of results at the end" width="1038">
+  <img src="https://raw.githubusercontent.com/bitanon/microbench/main/screenshots/demo.gif" alt="microbench comparing three ways to copy a byte buffer: each warms up, then is timed over alternating rounds, with its time per run, spread and ratio to the baseline updating live, and the table of results at the end" width="1038">
   <br>
   <sub>A complete run at the default length, in real time; only the compile step is cut short.</sub>
 </p>
@@ -66,12 +66,12 @@ the microbench their project depends on, so the global runner refuses a
 project that uses another major or minor version, and says to run that
 project's own `dart run microbench`.
 
-Upgrading from 0.9? [Migrating to 0.10](guides/migrating-to-0.10.md) maps
+Upgrading from 0.9? [Migrating to 0.10][migrating-to-0.10] maps
 every renamed and removed name.
 
 Benchmarks written for `benchmark_harness` run unchanged once their import
 is `package:microbench/harness.dart`. See
-[Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md).
+[Migrating from benchmark_harness][migrating-from-benchmark-harness].
 
 ## ⚡ Quickstart
 
@@ -130,16 +130,16 @@ and `teardownAll` run untimed around its benchmarks, like `package:test`'s
 hooks, and `consume(value)` keeps a result that the run cannot return.
 
 For a walkthrough of setup, timing, and the output, see
-[Your first benchmark](guides/getting-started.md).
+[Your first benchmark][getting-started].
 
 ## 🧭 Choosing a benchmark API
 
-| Use case                                                     | API                                 | Runnable example                                |
-| ------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------- |
-| Declare named benchmarks with shared inputs or untimed setup | `suite` and `benchmark`             | [Benchmark suite](example/suite_example.dart)   |
-| Compare rows over several inputs                             | `benchmark(..., column:)`           | [Benchmark suite](example/suite_example.dart)   |
-| Reuse a benchmark with its own setup and teardown            | `SyncBenchmark` or `AsyncBenchmark` | [Benchmark classes](example/class_example.dart) |
-| Build a table with several suites or skipped cells           | `compareTable`                      | [Comparison tables](example/table_example.dart) |
+| Use case                                                     | API                                 | Runnable example                   |
+| ------------------------------------------------------------ | ----------------------------------- | ---------------------------------- |
+| Declare named benchmarks with shared inputs or untimed setup | `suite` and `benchmark`             | [Benchmark suite][suite-example]   |
+| Compare rows over several inputs                             | `benchmark(..., column:)`           | [Benchmark suite][suite-example]   |
+| Reuse a benchmark with its own setup and teardown            | `SyncBenchmark` or `AsyncBenchmark` | [Benchmark classes][class-example] |
+| Build a table with several suites or skipped cells           | `compareTable`                      | [Comparison tables][table-example] |
 
 One import, `package:microbench/microbench.dart`, has all of it and runs on
 every platform. `package:microbench/io.dart` adds report-file helpers for
@@ -199,7 +199,7 @@ lists everything.
 In a terminal, a live panel on standard error shows each variant warming
 up, its time per run, spread and ratio as samples arrive, and the time
 left. Logs and CI get a plain line per finished cell instead (`--progress=`).
-[Running benchmarks](guides/running-benchmarks.md)
+[Running benchmarks][running-benchmarks]
 
 ## 🎯 Trusting the numbers
 
@@ -231,8 +231,8 @@ with `--verify`, and repeat close comparisons on representative inputs.
 When a row appears in two or more suites, the table ends with its
 geometric mean over all of them, such as
 `Geomean vs baseline: crypto 1.75x slower (14 cells)`.
-[Reading the results](guides/reading-results.md) ·
-[How microbench measures](guides/how-it-works.md)
+[Reading the results][reading-results] ·
+[How microbench measures][how-it-works]
 
 ## 📉 Catching regressions
 
@@ -262,7 +262,7 @@ for a pull request comment, and `--format=json` for other tools.
 Give each program and runtime its own report path when saving multiple runs.
 If the two runs used a different runtime, SDK or operating system, the
 diff warns that the times are not comparable.
-[Regressions and CI](guides/regressions-and-ci.md)
+[Regressions and CI][regressions-and-ci]
 
 ## 🌍 Every runtime
 
@@ -286,8 +286,8 @@ native runtime: save each web run and compare them with `microbench diff`.
 Use `--out=BENCHMARK.md` or `--out=results.html` to write a formatted table,
 ending with the processor count, operating system and Dart version it ran on.
 For a report with your own headings, use `ReportFile` and
-`describeEnvironment()`. [Report example](example/report_example.dart) ·
-[Custom tables and reports](guides/custom-reports.md)
+`describeEnvironment()`. [Report example][report-example] ·
+[Custom tables and reports][custom-reports]
 
 To write a saved run again, in another format or other units, without
 measuring it again:
@@ -301,7 +301,7 @@ The report still names the machine the run was measured on.
 For other tools, `--format=csv` writes one line per cell, and
 `--format=gobench` the format of Go's `testing` package, which
 [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) reads.
-[Formats for other tools](guides/custom-reports.md#formats-for-other-tools)
+[Formats for other tools][formats-for-other-tools]
 
 To refresh part of a saved report, measure only the suites that changed:
 
@@ -313,33 +313,33 @@ dart run microbench --full --filter=join --update=all.jsonl --out=BENCHMARK.md b
 saved file lacks, keeps the saved cells of every other suite, writes the
 whole report, including your program's own headings, and saves the merged
 run back to the file.
-[Updating part of a report](guides/running-benchmarks.md#updating-part-of-a-report)
+[Updating part of a report][updating-part-of-a-report]
 
 ## 🍳 Examples
 
-The [quickstart example](example/example.dart) runs as written. Explore the
+The [quickstart example][quickstart-example] runs as written. Explore the
 other examples by task.
 
-| Example                                                              | Shows                                                                                           |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [suite_example.dart](example/suite_example.dart)                     | `benchmark()`/`suite()` in a plain `main`: nested suites, hooks, `consume`, throughput, columns |
-| [class_example.dart](example/class_example.dart)                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `compareWith`           |
-| [table_example.dart](example/table_example.dart)                     | `compareTable` with suites and columns, skipped cells, a custom `Metric`, every renderer        |
-| [custom_renderer_example.dart](example/custom_renderer_example.dart) | a `Renderer` of your own (TSV)                                                                  |
-| [settings_example.dart](example/settings_example.dart)               | `RunSettings` to configure a block from code and collect its tables                             |
-| [regression_example.dart](example/regression_example.dart)           | saving results as JSON and `BenchmarkDiff` against them                                         |
-| [report_example.dart](example/report_example.dart)                   | `ReportFile` and `describeEnvironment` (VM only)                                                |
+| Example                                                 | Shows                                                                                           |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [suite_example.dart][suite-example]                     | `benchmark()`/`suite()` in a plain `main`: nested suites, hooks, `consume`, throughput, columns |
+| [class_example.dart][class-example]                     | `SyncBenchmark`/`AsyncBenchmark` classes, raw `Measurement` statistics, `compareWith`           |
+| [table_example.dart][table-example]                     | `compareTable` with suites and columns, skipped cells, a custom `Metric`, every renderer        |
+| [custom_renderer_example.dart][custom-renderer-example] | a `Renderer` of your own (TSV)                                                                  |
+| [settings_example.dart][settings-example]               | `RunSettings` to configure a block from code and collect its tables                             |
+| [regression_example.dart][regression-example]           | saving results as JSON and `BenchmarkDiff` against them                                         |
+| [report_example.dart][report-example]                   | `ReportFile` and `describeEnvironment` (VM only)                                                |
 
 ## 📚 Guides
 
 Start with the first two, then pick the task at hand. The
-[guide index](guides/README.md) says what each one covers.
+[guide index][guide-index] says what each one covers.
 
-| Section     | Guides                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Get started | [Your first benchmark](guides/getting-started.md) · [Reading the results](guides/reading-results.md)                                                                                                                                                                                                                                                                                                               |
-| How-to      | [Writing good benchmarks](guides/writing-benchmarks.md) · [Running benchmarks](guides/running-benchmarks.md) · [Regressions and CI](guides/regressions-and-ci.md) · [Custom tables and reports](guides/custom-reports.md) · [Benchmarking in a Flutter app](guides/flutter.md) · [Migrating from benchmark_harness](guides/migrating-from-benchmark-harness.md) · [Migrating to 0.10](guides/migrating-to-0.10.md) |
-| Concepts    | [How microbench measures](guides/how-it-works.md) · [How microbench compares](guides/comparison.md)                                                                                                                                                                                                                                                                                                                |
+| Section     | Guides                                                                                                                                                                                                                                                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get started | [Your first benchmark][getting-started] · [Reading the results][reading-results]                                                                                                                                                                                                                                                             |
+| How-to      | [Writing good benchmarks][writing-benchmarks] · [Running benchmarks][running-benchmarks] · [Regressions and CI][regressions-and-ci] · [Custom tables and reports][custom-reports] · [Benchmarking in a Flutter app][flutter] · [Migrating from benchmark_harness][migrating-from-benchmark-harness] · [Migrating to 0.10][migrating-to-0.10] |
+| Concepts    | [How microbench measures][how-it-works] · [How microbench compares][comparison]                                                                                                                                                                                                                                                              |
 
 ## 🏗️ Used by
 
@@ -354,6 +354,30 @@ These libraries publish their benchmark tables with microbench:
 
 ## 📄 License
 
-BSD 3-Clause License. See the [LICENSE](LICENSE) file for details. Issues and
+BSD 3-Clause License. See the [LICENSE][license] file for details. Issues and
 contributions are welcome at
 [github.com/bitanon/microbench](https://github.com/bitanon/microbench).
+
+[migrating-to-0.10]: https://github.com/bitanon/microbench/blob/main/guides/migrating-to-0.10.md
+[migrating-from-benchmark-harness]: https://github.com/bitanon/microbench/blob/main/guides/migrating-from-benchmark-harness.md
+[getting-started]: https://github.com/bitanon/microbench/blob/main/guides/getting-started.md
+[suite-example]: https://github.com/bitanon/microbench/blob/main/example/suite_example.dart
+[class-example]: https://github.com/bitanon/microbench/blob/main/example/class_example.dart
+[table-example]: https://github.com/bitanon/microbench/blob/main/example/table_example.dart
+[running-benchmarks]: https://github.com/bitanon/microbench/blob/main/guides/running-benchmarks.md
+[reading-results]: https://github.com/bitanon/microbench/blob/main/guides/reading-results.md
+[how-it-works]: https://github.com/bitanon/microbench/blob/main/guides/how-it-works.md
+[regressions-and-ci]: https://github.com/bitanon/microbench/blob/main/guides/regressions-and-ci.md
+[report-example]: https://github.com/bitanon/microbench/blob/main/example/report_example.dart
+[custom-reports]: https://github.com/bitanon/microbench/blob/main/guides/custom-reports.md
+[formats-for-other-tools]: https://github.com/bitanon/microbench/blob/main/guides/custom-reports.md#formats-for-other-tools
+[updating-part-of-a-report]: https://github.com/bitanon/microbench/blob/main/guides/running-benchmarks.md#updating-part-of-a-report
+[quickstart-example]: https://github.com/bitanon/microbench/blob/main/example/example.dart
+[custom-renderer-example]: https://github.com/bitanon/microbench/blob/main/example/custom_renderer_example.dart
+[settings-example]: https://github.com/bitanon/microbench/blob/main/example/settings_example.dart
+[regression-example]: https://github.com/bitanon/microbench/blob/main/example/regression_example.dart
+[guide-index]: https://github.com/bitanon/microbench/blob/main/guides/README.md
+[writing-benchmarks]: https://github.com/bitanon/microbench/blob/main/guides/writing-benchmarks.md
+[flutter]: https://github.com/bitanon/microbench/blob/main/guides/flutter.md
+[comparison]: https://github.com/bitanon/microbench/blob/main/guides/comparison.md
+[license]: https://github.com/bitanon/microbench/blob/main/LICENSE

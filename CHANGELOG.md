@@ -1,3 +1,11 @@
+# 0.10.1
+
+Restores the README demo and links on pub.dev.
+
+- 📝 **Documentation**
+  - Restored the benchmark demo and links to the guides, examples, and license
+    on the pub.dev README.
+
 # 0.10.0
 
 Clearer names, standard units and options, and a leaner API: `runMain` is
