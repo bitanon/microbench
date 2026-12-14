@@ -181,6 +181,23 @@ void main(List<String> args) {
       expectStarter(none, 'No benchmark programs found in ${temp().path}');
     });
 
+    test('a folder of programs with other names: the hint names one', () async {
+      writeIn(temp(), '_common.dart', '');
+      final codec = writeIn(temp(), 'codec.dart', '');
+      final (:code, :output) =
+          await command(['--target=jit', '--progress=off', temp().path]);
+      expect(code, 1);
+      expect(output, contains('none of its\n2 Dart files'));
+      expect(output, endsWith('dart run microbench $codec'));
+      expect(output, isNot(contains('init')));
+    });
+
+    test('only libraries such as _common.dart: the starter', () async {
+      writeIn(temp(), '_common.dart', '');
+      final none = await command(['--target=jit', temp().path]);
+      expectStarter(none, 'No benchmark programs found in ${temp().path}');
+    });
+
     test('--target=all names every target', () async {
       final none = await command(['--target=all', temp().path]);
       expectStarter(none, 'No benchmark programs found in ${temp().path}');

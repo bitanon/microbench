@@ -55,12 +55,12 @@ Map<String, String> currentEnvironment() {
 }
 
 /// The microbench version that measured a table saved with [environment],
-/// as [majorMinor]: `before 0.10` for one saved before microbench recorded
-/// it.
+/// as [majorMinor]: `0.9 or older` for one saved before microbench recorded
+/// it, which it does since 0.10.
 String measuredBy(Map<String, String> environment) =>
     switch (environment['microbench']) {
       final version? => majorMinor(version),
-      _ => 'before 0.10',
+      _ => '0.9 or older',
     };
 
 /// Whether asserts run, as they do in tests and in `dart run

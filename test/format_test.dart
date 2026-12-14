@@ -35,6 +35,12 @@ void main() {
       expect(formatSize(5 * 1024 * 1024 * 1024), '5 GiB');
     });
 
+    test('3 significant digits', () {
+      expect(formatSize(133575803), '127 MiB');
+      expect(formatSize(12345), '12.1 KiB');
+      expect(formatSize(1234), '1.21 KiB');
+    });
+
     test('stops at the largest unit', () {
       expect(formatSize(math.pow(1024.0, 9)), '1024 YiB');
     });
@@ -71,9 +77,16 @@ void main() {
       expect(formatByteRate(123456, ByteUnits.bits), '988 kbit/s');
     });
 
-    test('rounds values of 100 or more to whole numbers', () {
+    test('3 significant digits', () {
       expect(formatByteRate(156.25), '156 B/s');
       expect(formatByteRate(123456), '123 kB/s');
+      expect(formatByteRate(22470000), '22.5 MB/s');
+      expect(formatByteRate(85890000), '85.9 MB/s');
+      expect(formatByteRate(6.8234e6), '6.82 MB/s');
+      expect(formatByteRate(99.96e6), '100 MB/s');
+      expect(formatByteRate(0.5), '0.5 B/s');
+      // 0.9 printed 22.47 Mbps.
+      expect(formatByteRate(2808750, ByteUnits.bits), '22.5 Mbit/s');
     });
 
     test('stops at the largest unit', () {
@@ -93,6 +106,13 @@ void main() {
       expect(formatCount(999), '999');
       expect(formatCount(1500), '1.5k');
       expect(formatCount(1234567), '1.23M');
+    });
+
+    test('3 significant digits', () {
+      expect(formatCount(22470), '22.5k');
+      expect(formatCount(123456), '123k');
+      expect(formatCount(12.345), '12.3');
+      expect(formatCount(0.012345), '0.0123');
     });
 
     test('a unit takes the prefix after a space', () {

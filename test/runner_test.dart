@@ -61,8 +61,10 @@ void main() {
       final [runner as WriteFile, compile as RunCommand, node] =
           planRun('x.dart', 'js', arguments: ['a b']);
       expect(runner.path, 'build/microbench/x.run.cjs');
-      // dart2js output needs the browser's `self` for its timers.
+      // dart2js output needs the browser's `self` for its timers, and a
+      // `window` for a Stopwatch finer than Date.now()'s 1 ms.
       expect(runner.content, startsWith('globalThis.self = globalThis;'));
+      expect(runner.content, contains('globalThis.window = globalThis;'));
       expect(runner.content, contains("require('./x.js')"));
       expect(compile.arguments, contains('-Dmicrobench.args=["a b"]'));
       expect(compile.arguments.where((a) => a.contains('microbench.commit')),

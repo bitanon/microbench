@@ -7,8 +7,8 @@ the metric and baseline, then check the spread before acting on a small lead.
 
 ```text
 Join 1000 words  Rate
-  StringBuffer   49.32 kops/s
-  join           109.51 kops/s [best] (2.22x faster)
+  StringBuffer   49.3 kops/s
+  join           110 kops/s [best] (2.22x faster)
   + operator     3.62 kops/s (13.63x slower)
 ```
 
@@ -23,7 +23,7 @@ Join 1000 words  Rate
 
 | You see         | Metric                      | Meaning                                              | Better is |
 | --------------- | --------------------------- | ---------------------------------------------------- | --------- |
-| `109.51 kops/s` | Rate                        | runs per second                                      | higher    |
+| `110 kops/s`    | Rate                        | runs per second                                      | higher    |
 | `525 MB/s`      | Throughput                  | bytes processed per second, from the `size` you give | higher    |
 | `8.58 Mchars/s` | `Metric.perSecond('chars')` | your unit per second                                 | higher    |
 | `1.9 ns/B`      | `Metric.timePer('B')`       | time of one unit of the `size`                       | lower     |
@@ -60,9 +60,9 @@ printed.
 
 ```text
 Same work twice  Rate
-  first          109.51 kops/s
-  second         109.66 kops/s (1x faster)
-  third          110.71 kops/s [best] (1.01x faster)
+  first          110 kops/s
+  second         110 kops/s (1x faster)
+  third          111 kops/s [best] (1.01x faster)
 ```
 
 A row always shows its ratio to the baseline, even `1x` when the two are
@@ -91,11 +91,11 @@ and leave it out when `CellStyle(ratios: false)` hides the ratios. In code,
 With `--format=md` (or `html`), cells get a bar and marks:
 
 ```text
-| Benchmark       | Variant      | Rate                                             |
-| --------------- | ------------ | ------------------------------------------------ |
-| Join 1000 words | StringBuffer | `███████░░░░░░░░░` <br> 49.58 kops/s             |
-|                 | join         | `████████████████` <br> **109.49 kops/s** 🔺2.21x |
-|                 | + operator   | `█░░░░░░░░░░░░░░░` <br> 3.61 kops/s 🔻13.72x      |
+| Benchmark       | Variant      | Rate                                          |
+| --------------- | ------------ | --------------------------------------------- |
+| Join 1000 words | StringBuffer | `███████░░░░░░░░░` <br> 49.6 kops/s           |
+|                 | join         | `████████████████` <br> **109 kops/s** 🔺2.21x |
+|                 | + operator   | `█░░░░░░░░░░░░░░░` <br> 3.61 kops/s 🔻13.72x   |
 ```
 
 - **The bar** shows each value next to the best one; a full bar is the

@@ -74,7 +74,7 @@ second. Your numbers will differ:
 ```text
 Join 1000 words  Rate
   StringBuffer   49.2 kops/s
-  join           109.24 kops/s [best] (2.22x faster)
+  join           109 kops/s [best] (2.22x faster)
   + operator     3.58 kops/s (13.74x slower)
 ```
 

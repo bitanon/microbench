@@ -69,16 +69,17 @@ final table = await compareTable(
 
 ## Changed behavior
 
-| 0.9                                          | 0.10                                                                                                        |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `compareTable` writes Markdown by default    | it writes text; pass `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`                       |
-| `--update=FILE --save=FILE`                  | `--update=FILE`, which saves back to FILE                                                                   |
-| only `--name=value`                          | also `--name value` and short forms such as `-p 3`; `--name=value` still works                              |
-| throughput in bits per second: `6.82 Gbps`   | bytes per second: `852 MB/s`; `--units=bits` (or `RunSettings(units: ByteUnits.bits)`) writes `6.82 Gbit/s` |
-| times in `us`                                | `µs`                                                                                                        |
-| `8.57K ops/s`, `formatCount(1500)` is `1.5K` | `8.57 kops/s`, `1.5k`                                                                                       |
-| `formatSize(1536)` is `1.5KB`                | `1.5 KiB`                                                                                                   |
-| a JIT run prints only the table              | it also prints a `Note:` line; Markdown and HTML reports add the peak memory to `> Measured on`             |
+| 0.9                                                       | 0.10                                                                                                        |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `compareTable` writes Markdown by default                 | it writes text; pass `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`                       |
+| `--update=FILE --save=FILE`                               | `--update=FILE`, which saves back to FILE                                                                   |
+| only `--name=value`                                       | also `--name value` and short forms such as `-p 3`; `--name=value` still works                              |
+| throughput in bits per second: `6.82 Gbps`                | bytes per second: `852 MB/s`; `--units=bits` (or `RunSettings(units: ByteUnits.bits)`) writes `6.82 Gbit/s` |
+| times in `us`                                             | `µs`                                                                                                        |
+| `8.57K ops/s`, `formatCount(1500)` is `1.5K`              | `8.57 kops/s`, `1.5k`                                                                                       |
+| rates and sizes with 2 decimals: `22.47 Mbps`, `127.39MB` | 3 significant digits: `22.5 Mbit/s`, `127 MiB`                                                              |
+| `formatSize(1536)` is `1.5KB`                             | `1.5 KiB`                                                                                                   |
+| a JIT run prints only the table                           | it also prints a `Note:` line; Markdown and HTML reports add the peak memory to `> Measured on`             |
 
 ## Saved runs
 

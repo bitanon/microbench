@@ -196,7 +196,7 @@ void main() {
         on({'microbench': '0.10.1', 'commit': 'def+dirty'})
       ]);
       expect(diff.notes, [
-        'the runs differ in microbench version (before 0.10 -> 0.10), which '
+        'the runs differ in microbench version (0.9 or older -> 0.10), which '
             'may measure differently.',
         'the runs measured commit abc -> def+dirty.',
       ]);

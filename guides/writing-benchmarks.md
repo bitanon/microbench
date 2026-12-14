@@ -128,9 +128,9 @@ suite('Sum a list', () {
 ```
 
 ```text
-Sum a list  16 items                     1024 items
-  for loop  68.95 Mops/s [best]          1.37 Mops/s [best]
-  fold      20.84 Mops/s (3.31x slower)  377.37 kops/s (3.63x slower)
+Sum a list  16 items                    1024 items
+  for loop  69 Mops/s [best]            1.37 Mops/s [best]
+  fold      20.8 Mops/s (3.31x slower)  377 kops/s (3.63x slower)
 ```
 
 A row that has no run for a column leaves that cell empty. Suites that

@@ -32,10 +32,10 @@ void main() {
   });
 
   group('measuredBy', () {
-    test('the major and minor version, or before 0.10', () {
+    test('the major and minor version, or 0.9 or older', () {
       expect(measuredBy({'microbench': '0.10.2'}), '0.10');
       expect(measuredBy({'microbench': '1.2.3-dev'}), '1.2');
-      expect(measuredBy({}), 'before 0.10');
+      expect(measuredBy({}), '0.9 or older');
     });
   });
 

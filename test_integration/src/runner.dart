@@ -264,6 +264,11 @@ void main() {
             File(webReport).readAsStringSync().contains('| Strings |'));
     checkThat('the runner kept the frames out of its output',
         !'${web.stdout}'.contains('#microbench:'));
+    // dart2js times with performance.now() when the runner sets `window`;
+    // without one, node's Date.now() moves in steps of 1 ms.
+    final step = await _savedTimer(webSaved);
+    checkThat('the js target times in steps under 1 ms',
+        step != null && step < 1000000);
   } else {
     print('js target => SKIPPED: node is not installed');
   }
@@ -272,6 +277,15 @@ void main() {
   Directory(path('empty')).createSync(recursive: true);
   check('microbench with nothing',
       (await _microbench([path('empty')])).exitCode, 1);
+  // Programs not named *_benchmark.dart: the hint names one to run.
+  final named = File(path('plain_names/codec.dart'))
+    ..createSync(recursive: true);
+  final plainNames = await _microbench([named.parent.path]);
+  check('microbench with plain names', plainNames.exitCode, 1);
+  checkThat(
+      'the hint names a program',
+      RegExp(r'dart run microbench \S*codec\.dart')
+          .hasMatch('${plainNames.stdout}'));
   check('microbench with a missing path',
       (await _microbench([path('missing')])).exitCode != 0, true);
   show('describeEnvironment', describeEnvironment());
@@ -354,6 +368,14 @@ Future<String?> _savedTitle(String path) async {
   if (!File(path).existsSync()) return null;
   final tables = Comparison.parseAll(File(path).readAsStringSync());
   return tables.isEmpty ? null : tables.first.suites.single.name;
+}
+
+/// The timer step, in nanoseconds, saved with the first table in [path].
+Future<int?> _savedTimer(String path) async {
+  if (!File(path).existsSync()) return null;
+  final tables = Comparison.parseAll(File(path).readAsStringSync());
+  final timer = tables.isEmpty ? null : tables.first.environment['timer'];
+  return timer == null ? null : int.tryParse(timer.split(' ').first);
 }
 
 String _lastLine(Object? output) {

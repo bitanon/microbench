@@ -54,9 +54,11 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     `formatByteRate(x, ByteUnits.bits)`.
   - Times read `µs` instead of `us`, rates `8.57 kops/s` instead of
     `8.57K ops/s` (`formatCount` writes a lowercase `k`), and `formatSize`
-    writes `1.5 KiB` instead of `1.5KB`. Column labels made with
-    `formatSize` change too, so a saved run's cells under the old labels no
-    longer match them.
+    writes `1.5 KiB` instead of `1.5KB`. Rates and sizes keep 3
+    significant digits, so 0.9's `22.47 Mbps` reads `22.5 Mbit/s` with
+    `--units=bits`, and `formatSize(133575803)` is `127 MiB`. Column labels
+    made with `formatSize` change too, so a saved run's cells under the old
+    labels no longer match them.
   - `compareTable` writes text by default, like declared suites and as the
     `--format` help said. For Markdown, pass
     `renderer: MarkdownRenderer()`, `--format=md` or `--out=FILE.md`.
@@ -141,7 +143,8 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - `dart run microbench init` writes a first benchmark,
     `benchmark/example_benchmark.dart`, and prints the commands to run
     next. It never writes over a file or edits `pubspec.yaml`. When the
-    runner finds no benchmarks, it now points to `init`.
+    runner finds no benchmarks, it now points to `init`, or, for a folder
+    of programs not named `*_benchmark.dart`, to running one by its path.
   - `package:microbench/harness.dart` is a drop-in for
     `package:benchmark_harness`: change the import, and `BenchmarkBase`,
     `AsyncBenchmarkBase` and the emitters run as before, measured by
@@ -159,6 +162,11 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     only to save it elsewhere.
   - `dart run microbench help` lists the options by section.
 - 🐛 **Fixes**
+  - The `js` target on Node timed in steps of 1 ms: dart2js's `Stopwatch`
+    reads `performance.now()` only through a browser's `window`, and fell
+    back to `Date.now()`. The runner now defines `window`, as the SDK's own
+    d8 preamble does, so runs time in steps of 1 µs. Each batch could be
+    off by up to 1 ms before; the `wasm` target was not affected.
   - A program that measures a `SyncBenchmark` itself, with `measureSync`,
     `measure` or `report`, no longer measures it twice when progress is
     shown: counting the cells first measured it too.

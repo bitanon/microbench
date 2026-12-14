@@ -44,6 +44,21 @@ To get started, run
 which writes $starterPath, then
   dart run microbench --quick''';
 
+/// Shown when the folders searched hold [count] Dart files, none named
+/// `*_benchmark.dart`; [example] is one of them.
+String namedProgramHint(int count, String example) => '''
+The runner looks for *_benchmark.dart files in a folder, and none of its
+$count Dart files is named that way. Give the program's path instead:
+  dart run microbench $example''';
+
+/// The Dart files under the folders in [paths], sorted.
+List<String> _dartFilesIn(List<String> paths) => [
+      for (final path in paths)
+        if (FileSystemEntity.isDirectorySync(path))
+          for (final e in Directory(path).listSync(recursive: true))
+            if (e is File && e.path.endsWith('.dart')) e.path,
+    ]..sort();
+
 /// The benchmark programs in [paths]: each file as given, and every
 /// `*_benchmark.dart` file under each directory, sorted.
 ///
@@ -187,9 +202,13 @@ Set<String> _savedFiles(List<String> arguments) {
   }
 }
 
-/// dart2js output expects the browser's `self` for its timers.
+/// dart2js output expects the browser's `self` for its timers, and its
+/// `Stopwatch` reads `window.performance.now()`, in microseconds. Without a
+/// `window`, as on Node, it falls back to `Date.now()`, which moves in
+/// steps of 1 ms. The SDK's own d8 preamble sets `window` the same way.
 String _jsRunner(String name) => '''
 globalThis.self = globalThis;
+if (typeof globalThis.window == 'undefined') globalThis.window = globalThis;
 require('./$name.js');
 ''';
 
@@ -284,7 +303,14 @@ Future<int> runBenchmarks(
   final scripts = findBenchmarks(paths);
   if (scripts.isEmpty) {
     log('No benchmark programs found in ${paths.join(', ')}');
-    log(firstBenchmarkHint);
+    final others = _dartFilesIn(paths);
+    // A file such as `_common.dart` is a library, not a program.
+    final example = others.firstWhere(
+        (path) => !path.split(RegExp(r'[/\\]')).last.startsWith('_'),
+        orElse: () => '');
+    log(example.isEmpty
+        ? firstBenchmarkHint
+        : namedProgramHint(others.length, example));
     return 1;
   }
   Directory(outputDir).createSync(recursive: true);

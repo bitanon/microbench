@@ -76,34 +76,35 @@ String _significant(double value, int digits) {
   return (value, prefixes[i]);
 }
 
-/// A byte count in binary units: `formatSize(1536)` is `1.5 KiB`.
+/// A byte count in binary units, with 3 significant digits:
+/// `formatSize(1536)` is `1.5 KiB`, `formatSize(133575803)` is `127 MiB`.
 String formatSize(num bytes) {
   final (value, prefix) = _scale(bytes.toDouble(), 1024, _binaryPrefixes);
-  return '${formatDecimal(value)} ${prefix}B';
+  return '${_significant(value, 3)} ${prefix}B';
 }
 
-/// A rate of bytes per second in [units]: `formatByteRate(125000)` is
-/// `125 kB/s`, `122 KiB/s` with [ByteUnits.iec], and `1 Mbit/s` with
-/// [ByteUnits.bits]. Values of 100 or more in their unit are rounded to
-/// whole numbers.
+/// A rate of bytes per second in [units], with 3 significant digits:
+/// `formatByteRate(125000)` is `125 kB/s`, `122 KiB/s` with
+/// [ByteUnits.iec], and `1 Mbit/s` with [ByteUnits.bits];
+/// `formatByteRate(22470000)` is `22.5 MB/s`.
 String formatByteRate(num bytesPerSecond, [ByteUnits units = ByteUnits.si]) {
   final bytes = bytesPerSecond.toDouble();
-  var (value, prefix) = switch (units) {
+  final (value, prefix) = switch (units) {
     ByteUnits.si => _scale(bytes, 1000, _prefixes),
     ByteUnits.iec => _scale(bytes, 1024, _binaryPrefixes),
     ByteUnits.bits => _scale(bytes * 8, 1000, _prefixes),
   };
-  if (value >= 100) value = value.roundToDouble();
   final unit = units == ByteUnits.bits ? 'bit' : 'B';
-  return '${formatDecimal(value)} $prefix$unit/s';
+  return '${_significant(value, 3)} $prefix$unit/s';
 }
 
-/// A count with a decimal prefix: `formatCount(1234567)` is `1.23M`. With
-/// a [unit], the prefix joins it after a space:
+/// A count with a decimal prefix and 3 significant digits:
+/// `formatCount(1234567)` is `1.23M`, `formatCount(22470)` is `22.5k`.
+/// With a [unit], the prefix joins it after a space:
 /// `formatCount(8570, 'ops/s')` is `8.57 kops/s`.
 String formatCount(num value, [String unit = '']) {
   final (v, prefix) = _scale(value.toDouble(), 1000, _prefixes);
-  final text = formatDecimal(v);
+  final text = _significant(v, 3);
   return unit.isEmpty ? '$text$prefix' : '$text $prefix$unit';
 }
 

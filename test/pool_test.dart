@@ -157,7 +157,7 @@ void main() {
           ['microbench (0.10 -> 0.11)']);
       // Saved before microbench recorded its version.
       expect(SavedRun([by(null)]).environmentChanges({'microbench': '0.10.0'}),
-          ['microbench (before 0.10 -> 0.10)']);
+          ['microbench (0.9 or older -> 0.10)']);
       // Nothing to compare with.
       expect(SavedRun([by('0.10.0')]).environmentChanges({}), isEmpty);
     });

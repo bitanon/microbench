@@ -103,8 +103,8 @@ faster each variant ran than `+ operator` on one machine.
 ```text
 Repeat one char, 1000 times  Rate
   + operator                 8.57 kops/s
-  StringBuffer               57.79 kops/s (6.74x faster)
-  * operator                 684.09 kops/s [best] (79.82x faster)
+  StringBuffer               57.8 kops/s (6.74x faster)
+  * operator                 684 kops/s [best] (79.82x faster)
 ```
 
 `benchmark` also takes `size` (units processed per run, to show

@@ -1001,7 +1001,7 @@ Future<void> main(List<String> args) async {
       expect(exitCode, 1);
       expect(
           output,
-          contains('the runs differ in microbench (before 0.10 -> '
+          contains('the runs differ in microbench (0.9 or older -> '
               '${majorMinor(packageVersion)})'));
       exitCode = 0;
     });
