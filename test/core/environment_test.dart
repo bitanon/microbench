@@ -48,8 +48,9 @@ void main() {
       final ns = timerResolution();
       expect(ns, isNotNull);
       expect(ns, greaterThanOrEqualTo(1));
-      // Every platform times to better than a millisecond.
-      expect(ns, lessThan(1000000));
+      // No platform times coarser than a millisecond: dart2js on Node
+      // without a `window` falls back to Date.now(), in steps of 1 ms.
+      expect(ns, lessThanOrEqualTo(1000000));
     });
   });
 

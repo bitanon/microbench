@@ -8,7 +8,7 @@ import 'package:microbench/microbench.dart' show MeasureOptions, RunSettings;
 import 'package:test/test.dart';
 
 import 'fixtures/harness_template.dart' as template;
-import 'utils.dart' show single, singleRuns, tiny;
+import 'utils.dart' show single, singleRuns, spin, tiny;
 
 /// What [body] prints, one entry per line, measured with [options].
 Future<List<String>> printed(
@@ -45,6 +45,7 @@ class _Counted extends BenchmarkBase {
 
   @override
   void run() {
+    spin(2);
     log.calls.add('run');
     if (fail) throw StateError('run');
   }
@@ -76,6 +77,7 @@ class _AsyncCounted extends AsyncBenchmarkBase {
 
   @override
   Future<void> run() async {
+    spin(2);
     log.calls.add('run');
     if (fail) throw StateError('run');
   }
@@ -159,8 +161,8 @@ void main() {
     test('measureFor measures f, whatever the minimum', () async {
       var calls = 0;
       late double score;
-      await printed(
-          () => score = BenchmarkBase.measureFor(() => calls++, 1000000));
+      await printed(() =>
+          score = BenchmarkBase.measureFor(() => spin(2) + calls++, 1000000));
       expect(score, greaterThanOrEqualTo(0));
       expect(calls, singleRuns);
     });
@@ -217,8 +219,8 @@ void main() {
     test('measureFor measures f, whatever the minimum', () async {
       var calls = 0;
       late double score;
-      await printed(() async => score =
-          await AsyncBenchmarkBase.measureFor(() async => calls++, 1000000));
+      await printed(() async => score = await AsyncBenchmarkBase.measureFor(
+          () async => spin(2) + calls++, 1000000));
       expect(score, greaterThanOrEqualTo(0));
       expect(calls, singleRuns);
     });

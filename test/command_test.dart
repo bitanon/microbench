@@ -96,8 +96,8 @@ void main() {
     });
 
     test('the version is the one in pubspec.yaml', () {
-      final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('\nversion: $packageVersion\n'));
+      final pubspec = File('pubspec.yaml').readAsLinesSync();
+      expect(pubspec, contains('version: $packageVersion'));
     });
 
     test('no line is wider than 80 columns', () {

@@ -1,10 +1,11 @@
-# _next_
+# 0.10.0
 
 Clearer names, standard units and options, and a leaner API: `runMain` is
 now `microbench`, `group` is `suite`, throughput reads `MB/s`, options have
-short forms, `report` writes a saved run again, web targets save, and
-`compare`, `matrix`, the `pool` command and rarely used options and
-statistics are gone. `guides/migrating-to-0.10.md` maps every change.
+short forms, suites take hooks, `report` writes a saved run again, web
+targets save, and `compare`, `matrix`, the `pool` command and rarely used
+options and statistics are gone.
+[Migrating to 0.10](guides/migrating-to-0.10.md) maps every change.
 
 - 💥 **Breaking Changes**
   - Renamed, with no aliases: `runMain` -> `microbench`, `group` ->
@@ -74,12 +75,13 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     `-h`), take their value after `=` or a space (`--processes 3`), and a
     mistyped one is named with the closest match:
     `unknown option --proceses; did you mean --processes?`.
+    `dart run microbench help` lists them by section.
   - `--samples=N` and `--warmup=MS` replace the preset's sample count and
-    least warmup. `--samples` counts the samples of all processes.
+    least warmup; `--samples` counts the samples of all processes. Also new:
+    `-V, --version`, and `--target=all` for `jit`, `aot`, `js` and `wasm`.
   - `-o, --out` repeats: each file takes the format `--format` or its
     extension names. The first is written as the run goes, the others when
     it ends.
-  - `-V, --version`, and `--target=all` for `jit`, `aot`, `js` and `wasm`.
   - The runner refuses a project that resolves a microbench of another
     major and minor version, whose programs may not read its options, and
     says to run the project's own `dart run microbench`. This matters for
@@ -93,10 +95,9 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - `--units=si|iec|bits` and `--time-unit=auto|ns|us|ms|s`
     (`RunSettings.units` and `timeUnit`) write tables in other units:
     `813 MiB/s`, `6.82 Gbit/s` or every time in nanoseconds.
-    `Metric.inUnits` and `Comparison.inUnits` do the same in code. Saved
-    runs keep bytes per second and microseconds.
-  - `Metric.timePer('B')` shows the time of one unit of the size, such as
-    `1.17 ns/B`.
+    `Metric.inUnits` and `Comparison.inUnits` do the same in code, and
+    `Metric.timePer('B')` shows the time of one unit of the size, such as
+    `1.17 ns/B`. Saved runs keep bytes per second and microseconds.
   - `consume(value)` keeps a value from being optimized away where `run`
     cannot return it, as in `benchmark('forEach', () => list.forEach(consume))`.
   - `microbench report run.jsonl` writes a saved run again without
@@ -111,25 +112,25 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     web, `--baseline` and `--update` now say that they need a native
     runtime.
   - Saved runs keep the `> Measured on` line, so a report written from
-    one later names the machine it was measured on, not the one writing
-    it.
+    one later names the machine that measured it. They also record the
+    microbench version, whether asserts were on, the timer's resolution,
+    the program's peak memory on the VM (`peakRss`, the largest of all
+    `--processes`), and the commit measured: in a git checkout the runner
+    passes the hash of `HEAD`, with `+dirty` for changed files, in
+    `MICROBENCH_COMMIT`. Each table writes `"schema": 1`, and a file of a
+    newer schema is refused with a request to update microbench.
+    `microbench diff` and `--baseline` print the commits and a change of
+    version as `Note:` lines.
   - `-l, --list` prints the `title / suite / row` of each row `--filter`
     matches and measures nothing, so a filter can be checked before a long
     run.
-  - Saved runs record the microbench version, whether asserts were on, the
-    timer's resolution, and the commit measured: in a git checkout the
-    runner passes the hash of `HEAD`, with `+dirty` for changed files, in
-    `MICROBENCH_COMMIT`. Each table also writes `"schema": 1`, and a file
-    of a newer schema is refused with a request to update microbench.
-    `microbench diff` and `--baseline` print the commits and a change of
-    version as `Note:` lines.
   - `Comparison.notes` (`Ran on the JIT`, `Ran with asserts on`) is kept
     apart from `Comparison.warnings` and never fails a run. Renderers
     print notes with `Renderer.notes`.
   - A new warning names a cell timed in batches shorter than 100 steps of
-    the timer, whose time may be off by more than 1%.
-  - `--fail-on-warning` exits with code 1 when a table has a warning, for
-    a program and for `microbench report`.
+    the timer, whose time may be off by more than 1%. `--fail-on-warning`
+    exits with code 1 when a table has a warning, for a program and for
+    `microbench report`.
   - `Measurement.outliers` counts the samples outside Tukey's fences, and
     the one-line summary shows them (`40 samples, 2 outliers`).
   - `--format=gobench` (`GoBenchRenderer`) writes the format of Go's
@@ -138,8 +139,6 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
     ending in `.csv`, writes one line per cell in base units.
     `microbench report` takes both, so a saved run converts without
     measuring again.
-  - Runs on the VM save the program's peak memory (`peakRss`, the largest
-    of all `--processes`) and show it after the `Measured on` line.
   - `dart run microbench init` writes a first benchmark,
     `benchmark/example_benchmark.dart`, and prints the commands to run
     next. It never writes over a file or edits `pubspec.yaml`. When the
@@ -160,7 +159,6 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
 - 🔧 **Improvements**
   - `--update=FILE` saves the merged run back to FILE; `--save` is needed
     only to save it elsewhere.
-  - `dart run microbench help` lists the options by section.
   - New guides: [Benchmarking in a Flutter app](guides/flutter.md), on
     measuring a profile build on a device, and
     [How microbench compares](guides/comparison.md) with benchmark_harness
@@ -170,11 +168,10 @@ statistics are gone. `guides/migrating-to-0.10.md` maps every change.
   - A Flutter profile build was reported as `jit`, with the note that it
     ran like a debug build: Flutter sets `dart.vm.profile` there, not
     `dart.vm.product`. It now reports `aot`.
-  - The `js` target on Node timed in steps of 1 ms: dart2js's `Stopwatch`
-    reads `performance.now()` only through a browser's `window`, and fell
-    back to `Date.now()`. The runner now defines `window`, as the SDK's own
-    d8 preamble does, so runs time in steps of 1 µs. Each batch could be
-    off by up to 1 ms before; the `wasm` target was not affected.
+  - The `js` target on Node timed in steps of 1 ms, so each batch could be
+    off by up to 1 ms: dart2js's `Stopwatch` reads `performance.now()` only
+    through a browser's `window`. The runner now defines `window`, so runs
+    time in steps of 1 µs. The `wasm` target was not affected.
   - A program that measures a `SyncBenchmark` itself, with `measureSync`,
     `measure` or `report`, no longer measures it twice when progress is
     shown: counting the cells first measured it too.

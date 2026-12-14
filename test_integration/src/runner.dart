@@ -320,11 +320,23 @@ Future<void> main(List<String> args) => microbench(args, () {
   final project = Directory(path('init'));
   if (project.existsSync()) project.deleteSync(recursive: true);
   project.createSync();
+  // Dart 3.0 needs a pubspec in the working directory to resolve an executable.
+  File('${project.path}/pubspec.yaml').writeAsStringSync('''
+name: init_consumer
+environment:
+  sdk: ^3.0.0
+dev_dependencies:
+  microbench:
+    path: ../../../..
+''');
   Future<ProcessResult> init() =>
       Process.run(Platform.resolvedExecutable, ['run', 'microbench', 'init'],
           workingDirectory: project.path);
   final first = await init();
-  check('init exits 0', first.exitCode, 0);
+  if (first.exitCode != 0) {
+    throw StateError('microbench init exited ${first.exitCode}:\n'
+        '${first.stdout}${first.stderr}');
+  }
   check(
       'init wrote the starter',
       File('${project.path}/benchmark/example_benchmark.dart')

@@ -59,12 +59,25 @@ Comparison warned() => oneColumn(null, {'fast': fixed(0.0005)});
 void main() {
   late Comparison table;
   setUpAll(() async {
-    table = await compareTable(
+    final measured = await compareTable(
       title: 'Speed',
       columns: ['small', 'large'],
       suiteHeader: 'Algorithm',
       rowHeader: 'Library',
       suites: sampleSuites(),
+    );
+    // Without the timer of the machine running the tests: on node it moves
+    // in steps of 1 ms, which would warn about the fixed batches below.
+    table = Comparison(
+      title: measured.title,
+      columns: measured.columns,
+      suiteHeader: measured.suiteHeader,
+      rowHeader: measured.rowHeader,
+      metric: measured.metric,
+      baseline: measured.baseline,
+      alpha: measured.alpha,
+      environment: {...measured.environment}..remove('timer'),
+      suites: measured.suites,
     );
   });
 
