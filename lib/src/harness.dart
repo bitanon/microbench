@@ -203,6 +203,9 @@ final class _AsyncExercise extends AsyncBenchmark {
 // and implement it.
 // ignore: one_member_abstracts
 abstract class ScoreEmitter {
+  /// Creates an emitter for a subclass that handles benchmark scores.
+  const ScoreEmitter();
+
   /// Receives the [value] measured for [testName], in microseconds.
   void emit(String testName, double value);
 }
@@ -225,6 +228,9 @@ class PrintEmitter implements ScoreEmitter {
 ///
 /// {@category Declaring}
 abstract class ScoreEmitterV2 implements ScoreEmitter {
+  /// Creates an emitter for a subclass that handles the score's metric and unit.
+  ScoreEmitterV2();
+
   /// Receives the [value] measured for [testName], with the name of its
   /// [metric] and its [unit].
   @override

@@ -29,12 +29,21 @@ Future<List<String>> printed(
 final _score = r'[0-9.]+(e-?[0-9]+)?';
 
 /// Records each call, and each score it emits.
-class _Log implements ScoreEmitter {
+class _Log extends ScoreEmitter {
   final calls = <String>[];
 
   @override
   void emit(String testName, double value) =>
       calls.add('emit $testName ${value >= 0}');
+}
+
+class _MetricLog extends ScoreEmitterV2 {
+  final calls = <(String, double, String, String)>[];
+
+  @override
+  void emit(String testName, double value,
+          {String metric = 'RunTime', String unit = ''}) =>
+      calls.add((testName, value, metric, unit));
 }
 
 class _Counted extends BenchmarkBase {
@@ -245,6 +254,12 @@ void main() {
     test('a ScoreEmitterV2 is a ScoreEmitter', () {
       expect(const PrintEmitterV2(), isA<ScoreEmitterV2>());
       expect(const PrintEmitterV2(), isA<ScoreEmitter>());
+    });
+
+    test('a ScoreEmitterV2 subclass receives the metric and unit', () {
+      final log = _MetricLog();
+      log.emit('n', 2.5, metric: 'Speed', unit: 'MB/s');
+      expect(log.calls, [('n', 2.5, 'Speed', 'MB/s')]);
     });
   });
 }
