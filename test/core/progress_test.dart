@@ -547,6 +547,28 @@ void main() {
       expect(panel.last, '   +3 more');
     });
 
+    test('fewer benchmarks on a short terminal, so the panel still fits', () {
+      List<String> panel(int lines, int benches) =>
+          (reporter(ProgressMode.rich, StringBuffer(), lines: lines)
+                ..measuring([for (var i = 0; i < benches; i++) 'b$i']))
+              .richPanel(0);
+      // 7 lines before the benchmarks: all 8 fit in 16 lines, but of 10,
+      // 7 do, and the count takes the 8th.
+      expect(panel(16, 8), hasLength(15));
+      expect(panel(16, 10), hasLength(15));
+      expect(panel(16, 10).last, '   +3 more');
+      // Always one benchmark, even when the panel then does not fit.
+      expect(panel(9, 10).where((l) => l.contains('waiting')), hasLength(1));
+      final out = StringBuffer();
+      reporter(ProgressMode.rich, out, lines: 16)
+          .measuring([for (var i = 0; i < 10; i++) 'b$i']);
+      expect(out.toString(), contains('+3 more\n'));
+      final short = StringBuffer();
+      reporter(ProgressMode.rich, short, lines: 9)
+          .measuring([for (var i = 0; i < 10; i++) 'b$i']);
+      expect(short.toString(), isNot(contains('\n')));
+    });
+
     test('draws over itself, and clears when done', () {
       final out = StringBuffer();
       final r = reporter(ProgressMode.rich, out)..startProcess(1);

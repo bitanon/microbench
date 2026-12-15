@@ -1,3 +1,10 @@
+# 0.10.2
+
+- 🐛 **Fixes**
+  - The `rich` progress panel lists fewer benchmarks on a short terminal,
+    with the count of the others, instead of switching to one line when a
+    suite of many benchmarks starts.
+
 # 0.10.1
 
 Restores the README demo and links on pub.dev.

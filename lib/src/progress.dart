@@ -797,12 +797,18 @@ final class ProgressReporter implements Progress {
         ..add(' $where${' ' * pad}$round');
       final nameWidth = math.min(
           24, state.benches.map((b) => b.name.length).reduce(math.max));
-      const shown = 8;
+      // At most 8 benchmarks, and fewer on a short terminal, so the panel
+      // stays shorter than it: the count of the others takes a line too.
+      final room = lines - 1 - rows.length;
+      final count = state.benches.length;
+      final shown = count <= math.min(8, room)
+          ? count
+          : math.max(1, math.min(8, room - 1));
       for (final b in state.benches.take(shown)) {
         rows.add(_benchLine(b, nameWidth));
       }
-      if (state.benches.length > shown) {
-        rows.add(_grey('   +${state.benches.length - shown} more'));
+      if (count > shown) {
+        rows.add(_grey('   +${count - shown} more'));
       }
     }
     return [
