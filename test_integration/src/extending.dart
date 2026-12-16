@@ -123,27 +123,28 @@ Future<void> extending() async {
     '',
   ]);
 
-  // The terminal table: a rounded box, the best cell starred. Without
-  // color it has no escape codes; the default output picks it with color
-  // on a terminal that supports it.
+  // The terminal table: a rounded box, the best cell starred, the others
+  // with how many times slower they are. Without color it has no escape
+  // codes; the default output picks it with color on a terminal that
+  // supports it.
   check(
       'RichRenderer: a box per suite',
       const RichRenderer(color: false).render(known).split('\n').sublist(0, 7),
       [
         'T',
-        '╭──────────────┬────────────────────────╮',
-        '│ hex codec    │ size=64                │',
-        '├──────────────┼────────────────────────┤',
-        '│ encode       │ 21.3 MB/s              │',
-        '│ decode, fast │ 42.7 MB/s  ★ 2× faster │',
-        '╰──────────────┴────────────────────────╯',
+        '╭──────────────┬────────────────╮',
+        '│ hex codec    │ size=64        │',
+        '├──────────────┼────────────────┤',
+        '│ encode       │ 21.3 MB/s  ↓2× │',
+        '│ decode, fast │ 42.7 MB/s    ★ │',
+        '╰──────────────┴────────────────╯',
       ]);
   final hex = known.suites.single;
   checkThat('RichRenderer.color: escape codes',
       const RichRenderer().suite(known, hex).contains('\x1b[1;32m★'), true);
   check('RichRenderer.color', const RichRenderer(color: false).color, false);
   // A table wider than the terminal falls back to the plain layout.
-  check('RichRenderer.width', const RichRenderer(width: 40).suite(known, hex),
+  check('RichRenderer.width', const RichRenderer(width: 33).suite(known, hex),
       const TextRenderer().suite(known, hex));
   check('RichRenderer.margins', const RichRenderer(margins: false).margins,
       false);

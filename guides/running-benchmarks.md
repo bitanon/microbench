@@ -121,18 +121,21 @@ dart run microbench --out=BENCHMARK.md        # also write to a file; the extens
 On a terminal, the tables show in a box, colored like the progress below:
 
 ```
-╭──────────────┬──────────────────────────────┬────────────────────────────╮
-│ Hex encode   │ 64 B                         │ 1 KiB                      │
-├──────────────┼──────────────────────────────┼────────────────────────────┤
-│ convertlib   │ 1.28 GB/s ±0.4%            ★ │ 1.46 GB/s ±0.3%          ★ │
-│ dart:convert │  800 MB/s ±3%    1.6× slower │  731 MB/s ±0.5%  2× slower │
-╰──────────────┴──────────────────────────────┴────────────────────────────╯
+╭──────────────┬────────────────────────┬──────────────────────╮
+│ Hex encode   │ 64 B                   │ 1 KiB                │
+├──────────────┼────────────────────────┼──────────────────────┤
+│ convertlib   │ 1.28 GB/s ±0.4%      ★ │ 1.46 GB/s ±0.3%    ★ │
+│ dart:convert │  800 MB/s ±3%    ↓1.6× │  731 MB/s ±0.5%  ↓2× │
+╰──────────────┴────────────────────────┴──────────────────────╯
 ```
 
-Numbers are bold and their units grey, a margin above 2% is yellow, a
-ratio is green when faster and red when slower, and a star marks the best
-cell. This `rich` format is the default when standard output is a terminal
-with ANSI escapes, `TERM` is not `dumb`, the `CI` variable is not set, and
+A green star marks the best cell of each column, and every other cell
+shows how many times slower it is than that one, in red after a down
+arrow. Numbers are bold and their units grey, and a margin above 2% is
+yellow. The boxes of a table follow each other with no blank line between
+them, and when rows appear in two or more suites, a `Geomean` line after
+the last one stars the row closest to the best overall. This `rich` format
+is the default when standard output is a terminal with ANSI escapes, `TERM` is not `dumb`, the `CI` variable is not set, and
 neither `--format` nor `--out` names a format. Elsewhere, such as in a
 file, a pipe or CI, the default is `text`, the same table without the box.
 `NO_COLOR` keeps the box without colors, and a table wider than the

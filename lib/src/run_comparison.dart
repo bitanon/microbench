@@ -46,7 +46,8 @@ import 'settings.dart';
 /// - [metric]: what the cells rank by, written in the units of
 ///   [RunSettings.units] and [RunSettings.timeUnit] (see
 ///   [Metric.inUnits]).
-/// - [baseline]: row index others are compared with; `null` for no ratios.
+/// - [baseline]: row index others are compared with in Markdown, HTML and
+///   CSV (see [Comparison.baseline]); `null` for no ratios.
 /// - [alpha]: the significance level that sets
 ///   [ComparisonCell.isSimilar]; `null` for no test.
 /// - [options]: timing parameters for every benchmark.

@@ -112,14 +112,14 @@ The runner discovers `*_benchmark.dart` files under `benchmark/` and compiles
 them to native executables. To run just this file, add
 `benchmark/string_benchmark.dart` to the command.
 
-The first row is the baseline. In this example, the ratios show how much
-faster each variant ran than `+ operator` on one machine.
+`[best]` marks the fastest variant, and the others show how many times
+slower they ran than it, here on one machine.
 
 ```text
 Repeat one char, 1000 times  Rate
-  + operator                 8.57 kops/s
-  StringBuffer               57.8 kops/s (6.74x faster)
-  * operator                 684 kops/s [best] (79.82x faster)
+  + operator                 8.57 kops/s (79.82x slower)
+  StringBuffer               57.8 kops/s (11.84x slower)
+  * operator                 684 kops/s [best]
 ```
 
 `benchmark` also takes `size` (units processed per run, to show
@@ -161,30 +161,30 @@ in matching suites and writes a Markdown report from one benchmark file.
 dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchmark.dart
 ```
 
-| Option                         | Effect                                                                             |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| `-q, --quick` / `--full`       | short trial runs / long runs for close calls                                       |
-| `-p, --processes=N`            | pool N processes (default 3 with `--full`, else 1)                                 |
-| `--samples=N`                  | timed batches per benchmark, over all processes                                    |
-| `--warmup=MS`                  | the least warmup per benchmark, in milliseconds                                    |
-| `--statistic=NAME`             | `trimmed-mean` (default) or another summary, see the guide                         |
-| `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                       |
-| `-l, --list`                   | print the `title / suite / row` of each row `--filter` matches; measure none       |
-| `--verify`                     | fail if the rows of a suite return different results                               |
-| `-b, --baseline=FILE`          | compare with this program's tables in FILE; exit code 1 on a regression            |
-| `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                                   |
-| `--fail-on-warning`            | exit code 1 when a table has a warning, such as a busy machine                     |
-| `-s, --save=FILE`              | save every result as JSON lines                                                    |
-| `--update=FILE`                | measure again only some suites of a saved run; report and save them all            |
-| `--force`                      | let `--update` use a file saved in another environment                             |
-| `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable       |
-| `--format=FORMAT`              | `text`, `rich`, `md`, `html`, `json`, `csv`, `gobench`, or a name you registered   |
-| `--units=UNITS`                | byte rates in `si` (`MB/s`, default), `iec` (`MiB/s`) or `bits` (`Mbit/s`)         |
-| `--time-unit=UNIT`             | times in `auto` (default), `ns`, `us`, `ms` or `s`                                 |
-| `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                         |
-| `-t, --target=LIST`            | runner only: `jit`, `aot`, `js`, `wasm` or `all` (default `aot`)                   |
-| `--out-dir=DIR`                | runner only: where compiled files go (default `build/microbench`)                  |
-| `-h, --help` / `-V, --version` | the help / the version                                                             |
+| Option                         | Effect                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `-q, --quick` / `--full`       | short trial runs / long runs for close calls                                     |
+| `-p, --processes=N`            | pool N processes (default 3 with `--full`, else 1)                               |
+| `--samples=N`                  | timed batches per benchmark, over all processes                                  |
+| `--warmup=MS`                  | the least warmup per benchmark, in milliseconds                                  |
+| `--statistic=NAME`             | `trimmed-mean` (default) or another summary, see the guide                       |
+| `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                     |
+| `-l, --list`                   | print the `title / suite / row` of each row `--filter` matches; measure none     |
+| `--verify`                     | fail if the rows of a suite return different results                             |
+| `-b, --baseline=FILE`          | compare with this program's tables in FILE; exit code 1 on a regression          |
+| `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                                 |
+| `--fail-on-warning`            | exit code 1 when a table has a warning, such as a busy machine                   |
+| `-s, --save=FILE`              | save every result as JSON lines                                                  |
+| `--update=FILE`                | measure again only some suites of a saved run; report and save them all          |
+| `--force`                      | let `--update` use a file saved in another environment                           |
+| `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable     |
+| `--format=FORMAT`              | `text`, `rich`, `md`, `html`, `json`, `csv`, `gobench`, or a name you registered |
+| `--units=UNITS`                | byte rates in `si` (`MB/s`, default), `iec` (`MiB/s`) or `bits` (`Mbit/s`)       |
+| `--time-unit=UNIT`             | times in `auto` (default), `ns`, `us`, `ms` or `s`                               |
+| `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                       |
+| `-t, --target=LIST`            | runner only: `jit`, `aot`, `js`, `wasm` or `all` (default `aot`)                 |
+| `--out-dir=DIR`                | runner only: where compiled files go (default `build/microbench`)                |
+| `-h, --help` / `-V, --version` | the help / the version                                                           |
 
 A value follows `=` or a space, so `-p3`, `-p 3`, `--processes 3` and
 `--processes=3` are the same, and short flags combine, as in `-qp3`.
@@ -226,13 +226,14 @@ them, so one lucky or unlucky process cannot decide the result, and shows
 each time with its 95% confidence margin, such as `±0.5%`.
 
 `[best]` marks the best measured score in a column. Every other row shows
-how many times faster or slower it is than the baseline, even `1x` when
-the two are equal to two decimals. A small ratio can still be noise:
-compare it with the margins. Check that both variants do equivalent work
-with `--verify`, and repeat close comparisons on representative inputs.
-When a row appears in two or more suites, the table ends with its
-geometric mean over all of them, such as
-`Geomean vs baseline: crypto 1.75x slower (14 cells)`.
+how many times slower it is than that one, even `1x` when the two are
+equal to two decimals. A small ratio can still be noise: compare it with
+the margins. Check that both variants do equivalent work with `--verify`,
+and repeat close comparisons on representative inputs. When rows appear
+in two or more suites, the table ends with a `Geomean` line that marks the
+one closest to the best overall and shows how many times slower each other
+is, such as `Geomean: crypto 1.75x slower · hashlib [best]`. Markdown and
+HTML reports compare each row with a baseline row instead.
 [Reading the results][reading-results] ·
 [How microbench measures][how-it-works]
 

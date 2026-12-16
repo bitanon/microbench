@@ -297,9 +297,9 @@ void main() {
         '=====\n'
         '\n'
         'Hash  small${' ' * 17}large\n'
-        '  A   1 GB/s [best]${' ' * 9}250 MB/s\n'
-        '  B   500 MB/s (2x slower)  1 GB/s [best] (4x faster)\n'
-        '  C   -${' ' * 21}500 MB/s (2x faster)\n'
+        '  A   1 GB/s [best]${' ' * 9}250 MB/s (4x slower)\n'
+        '  B   500 MB/s (2x slower)  1 GB/s [best]\n'
+        '  C   -${' ' * 21}500 MB/s (2x slower)\n'
         '\n'
         'Solo  small${' ' * 10}large\n'
         '  X   1 GB/s [best]  -\n'
@@ -310,6 +310,26 @@ void main() {
     test('a custom separator and no title', () {
       final text = const TextRenderer(separator: ' | ').render(untitled());
       expect(text, startsWith('Hash | small'));
+    });
+
+    test('a cell just below the best shows 1x slower; a tie, [best]', () {
+      final text = const TextRenderer().render(oneColumn(null, {
+        'a': fixed(1),
+        'b': fixed(1.001),
+        'c': fixed(1),
+      }));
+      expect(text, contains('  a  1 GB/s [best]\n'));
+      expect(text, matches(RegExp(r'  b  \S+ MB/s \(1x slower\)\n')));
+      expect(text, contains('  c  1 GB/s [best]\n'));
+      expect(text, isNot(contains('≈')));
+    });
+
+    test('no slowdown against a time of 0', () {
+      // The best score is infinite: the other cells show none.
+      final text = const TextRenderer()
+          .render(oneColumn(null, {'zero': fixed(0), 'one': fixed(1)}));
+      expect(text, contains('  one   1 GB/s\n'));
+      expect(text, isNot(contains('slower')));
     });
   });
 
@@ -322,22 +342,22 @@ void main() {
       String rule(String left, String middle, String right, List<int> widths) =>
           '$left${[for (final w in widths) '─' * (w + 2)].join(middle)}'
           '$right\n';
-      // Hash: its names 4 wide; small 19 (values 8, two spaces, ranks 9);
-      // large 21 (values 8, two spaces, ranks 11).
-      const hash = [4, 19, 21];
+      // Hash: its names 4 wide; small and large 13 (values 8, two spaces,
+      // ranks 3).
+      const hash = [4, 13, 13];
       // Solo: small 9 (value 6, two spaces, a star); large 5 (its header).
       const solo = [4, 9, 5];
       expect(
         const RichRenderer(color: false).render(table),
         'Speed\n'
         '${rule('╭', '┬', '╮', hash)}'
-        '│ Hash │ small${' ' * 14} │ large${' ' * 16} │\n'
+        '│ Hash │ small${' ' * 8} │ large${' ' * 8} │\n'
         '${rule('├', '┼', '┤', hash)}'
-        '│ A    │   1 GB/s${' ' * 10}★ │ 250 MB/s${' ' * 13} │\n'
-        '│ B    │ 500 MB/s  2× slower │   1 GB/s  ★ 4× faster │\n'
-        '│ C    │ ${' ' * 7}-${' ' * 11} │ 500 MB/s    2× faster │\n'
+        '│ A    │   1 GB/s    ★ │ 250 MB/s  ↓4× │\n'
+        '│ B    │ 500 MB/s  ↓2× │   1 GB/s    ★ │\n'
+        '│ C    │ ${' ' * 7}-${' ' * 5} │ 500 MB/s  ↓2× │\n'
         '${rule('╰', '┴', '╯', hash)}'
-        '\n'
+        // No blank line between the boxes; one after the last.
         '${rule('╭', '┬', '╮', solo)}'
         '│ Solo │ small     │ large │\n'
         '${rule('├', '┼', '┤', solo)}'
@@ -357,9 +377,9 @@ void main() {
       // A number in bold and its unit grey; a skipped cell's dash grey.
       expect(text, contains('\x1b[1m500\x1b[0m\x1b[90m MB/s\x1b[0m'));
       expect(text, contains('\x1b[90m-\x1b[0m'));
-      // Slower red, faster green, the best a green star.
-      expect(text, contains('\x1b[31m2× slower\x1b[0m'));
-      expect(text, contains('\x1b[1;32m★\x1b[0m \x1b[32m4× faster\x1b[0m'));
+      // A slowdown red, the best a green star.
+      expect(text, contains('\x1b[31m↓2×\x1b[0m'));
+      expect(text, contains('   \x1b[1;32m★\x1b[0m '));
       // No title, no heading.
       expect(const RichRenderer().header(untitled()), '');
     });
@@ -391,17 +411,30 @@ void main() {
           contains(' \x1b[1m7\x1b[0m  \x1b[1;32m★\x1b[0m '));
     });
 
-    test('equal cells show 1×', () {
-      expect(const RichRenderer(color: false).render(similarRows()),
-          matches(RegExp(r'│ B │ +100 MB/s +1× faster │\n')));
+    test('a cell just below the best shows ↓1×; a tie, a star', () {
+      final text = const RichRenderer(color: false).render(oneColumn(null, {
+        'a': fixed(1),
+        'b': fixed(1.001),
+        'c': fixed(1),
+      }));
+      expect(text, contains('│ a │   1 GB/s    ★ │\n'));
+      expect(text, matches(RegExp(r'│ b │ +\S+ MB/s  ↓1× │\n')));
+      expect(text, contains('│ c │   1 GB/s    ★ │\n'));
+    });
+
+    test('no slowdown against a time of 0', () {
+      final text = const RichRenderer(color: false)
+          .render(oneColumn(null, {'zero': fixed(0), 'one': fixed(1)}));
+      expect(text, matches(RegExp(r'│ one  │ +1 GB/s    │\n')));
+      expect(text, isNot(contains('×')));
     });
 
     test('a suite wider than the terminal is plain text', () {
-      // The Hash box is 54 characters wide.
+      // The Hash box is 40 characters wide.
       final hash = table.suites.first;
-      expect(const RichRenderer(width: 54).suite(table, hash),
+      expect(const RichRenderer(width: 40).suite(table, hash),
           const TextRenderer().suite(table, hash));
-      expect(const RichRenderer(width: 55).suite(table, hash),
+      expect(const RichRenderer(width: 41).suite(table, hash),
           startsWith('\x1b[90m╭'));
       // Plain text with the renderer's options.
       final margined = withMargin(0.03);
@@ -414,19 +447,20 @@ void main() {
       expect(narrow, isNot(contains('±')));
     });
 
-    test('the footer: geomeans, then warnings', () {
+    test('the footer: a blank line, the geomeans, then warnings', () {
       final t = geomeanTable();
       final w = t.warnings.single;
-      const line = 'crypto 1.41× slower (4 cells) · z 1× faster (2 cells)';
+      const line = 'base ↓1.26× · crypto ↓1.59× · z ★';
       expect(const RichRenderer(color: false).footer(t),
-          'Geomean vs baseline: $line\n\nWarning: $w\n\n');
+          '\nGeomean: $line\n\nWarning: $w\n\n');
       final painted = const RichRenderer().footer(t);
-      expect(plain(painted), 'Geomean vs baseline: $line\n\nWarning: $w\n\n');
-      expect(painted, contains('\x1b[31m1.41× slower\x1b[0m'));
+      expect(plain(painted), '\nGeomean: $line\n\nWarning: $w\n\n');
+      expect(painted, contains('\x1b[31m↓1.26×\x1b[0m'));
+      expect(painted, contains('z \x1b[1;32m★\x1b[0m'));
       expect(painted, contains('\x1b[33mWarning:\x1b[0m $w'));
       expect(const RichRenderer(color: false, showWarnings: false).footer(t),
-          'Geomean vs baseline: $line\n\n');
-      expect(const RichRenderer(showWarnings: false).footer(warned()), '');
+          '\nGeomean: $line\n\n');
+      expect(const RichRenderer(showWarnings: false).footer(warned()), '\n');
     });
 
     test('notes on lines of their own, and no trailer', () {
@@ -496,16 +530,13 @@ void main() {
   });
 
   group('equal cells', () {
-    test('show 1x in every format', () {
+    test('show 1x in Markdown and HTML', () {
       final t = similarRows();
       // 10 us per run, from one process: no confidence margin.
       expect(const MarkdownRenderer().render(t),
           contains('| B | `██░░░░░░░░░░░░░░` <br> 100 MB/s 🔺1x |'));
       expect(const HtmlRenderer().render(t),
           contains('<small>100 MB/s &#128314;1x</small>'));
-      final text = const TextRenderer().render(t);
-      expect(text, contains('  B  100 MB/s (1x faster)\n'));
-      expect(text, isNot(contains('≈')));
     });
   });
 
@@ -568,12 +599,57 @@ void main() {
           '> **Warning:** $w\n\n');
       expect(const MarkdownRenderer().footer(t),
           '\n> **Geomean vs baseline:** $line\n\n> **Warning:** $w\n\n');
-      expect(const TextRenderer().footer(t),
-          'Geomean vs baseline: $line\n\nWarning: $w\n\n');
+      // Text: against the best of each column. A best cell counts as 1;
+      // base: 1, 1 and 2; crypto: 4, 1 and 1; z: best in every cell it
+      // has, so the winner. The cells against the best of md5 a, a time of
+      // 0, are left out; solo is in one suite only.
+      const best = 'base 1.26x slower · crypto 1.59x slower · z [best]';
+      expect(
+          const TextRenderer().footer(t), 'Geomean: $best\n\nWarning: $w\n\n');
       expect(
           const TextRenderer().render(t),
-          endsWith(' -\n\nGeomean vs baseline: $line\n\n'
+          endsWith(' -\n\nGeomean: $best\n\n'
               'Warning: $w\n\n'));
+    });
+
+    test('text and terminal: the winner need not be best in any one cell', () {
+      // x is 1 and 4 times slower than the best, 2 on geometric mean; y
+      // is 2 and 1 times slower, 1.41 on geometric mean, so x is 1.41
+      // times slower than y.
+      final t = Comparison(columns: [
+        'c'
+      ], suites: [
+        ComparisonSuite('A', [
+          ComparisonRow('x', [fixed(1)]),
+          ComparisonRow('y', [fixed(2)]),
+        ]),
+        ComparisonSuite('B', [
+          ComparisonRow('x', [fixed(4)]),
+          ComparisonRow('y', [fixed(1)]),
+        ]),
+      ]);
+      expect(const TextRenderer().footer(t),
+          'Geomean: x 1.41x slower · y [best]\n\n');
+      expect(const RichRenderer(color: false).footer(t),
+          '\nGeomean: x ↓1.41× · y ★\n\n');
+    });
+
+    test('text and terminal: none for fewer than two rows to compare', () {
+      // Only x is in both suites.
+      final t = Comparison(columns: [
+        'c'
+      ], suites: [
+        ComparisonSuite('A', [
+          ComparisonRow('x', [fixed(1)]),
+          ComparisonRow('y', [fixed(2)]),
+        ]),
+        ComparisonSuite('B', [
+          ComparisonRow('x', [fixed(4)]),
+          ComparisonRow('z', [fixed(1)]),
+        ]),
+      ]);
+      expect(const TextRenderer().footer(t), '');
+      expect(const RichRenderer(color: false).footer(t), '\n');
     });
 
     test('left out of Markdown and HTML when cells show no ratios', () {

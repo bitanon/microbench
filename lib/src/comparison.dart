@@ -124,9 +124,11 @@ final class Comparison {
   /// What the cells rank by.
   final Metric metric;
 
-  /// The index of the row within each suite that others are compared with,
-  /// or `null` to show no ratios. A suite can override it (see
-  /// [ComparisonSuite.baseline]).
+  /// The index of the row within each suite that others are compared with
+  /// (see [ComparisonCell.ratio]), or `null` for no ratios. A suite can
+  /// override it (see [ComparisonSuite.baseline]). Markdown, HTML and CSV
+  /// show the ratios; the text and terminal tables compare each cell with
+  /// the best of its column instead.
   final int? baseline;
 
   /// The significance level: a difference from the baseline with a p-value
@@ -221,8 +223,9 @@ final class Comparison {
   /// the order the rows first appear. A ratio that is 0 or not finite, from
   /// a time of 0, is left out.
   ///
-  /// The built-in text, Markdown and HTML renderers show them below the
-  /// table: `Geomean vs baseline: crypto 1.75x slower (14 cells)`.
+  /// The Markdown and HTML renderers show them below the table:
+  /// `Geomean vs baseline: crypto 1.75x slower (14 cells)`. The text and
+  /// terminal tables compare with the best of each column instead.
   List<({String row, double ratio, int cells})> get geomeans {
     final logs = <String, double>{};
     final cells = <String, int>{};
@@ -456,8 +459,8 @@ final class ComparisonCell {
   final double? pValue;
 
   /// Whether the difference from the baseline is not significant, so the
-  /// [ratio] is likely noise. The built-in renderers show the [ratio]
-  /// regardless; a custom one can use this.
+  /// [ratio] is likely noise. The Markdown and HTML renderers show the
+  /// [ratio] regardless; a custom one can use this.
   final bool isSimilar;
 
   /// Whether this cell was skipped.

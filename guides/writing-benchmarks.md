@@ -221,8 +221,9 @@ see [Custom tables and reports](custom-reports.md).
 
 ## Compare with another package
 
-Put both in one suite, yours first so the others are compared with it, and
-add the other package as a dev dependency (`dart pub add dev:name`):
+Put both in one suite, yours first so Markdown and HTML reports compare the
+others with it, and add the other package as a dev dependency
+(`dart pub add dev:name`):
 
 ```dart
 suite('Base64 encode 1 KiB', () {

@@ -52,7 +52,7 @@ What each part does:
 - `benchmark(name, function)` declares one thing to measure, like `test`
   declares one test. microbench calls the function many times.
 - `suite(name, ...)` collects benchmarks that compete with each other. They
-  are printed together and compared with the **first** one in the suite.
+  are printed together and compared with the **fastest** one in the suite.
 - Nothing is measured while `main` declares things. Once `main` returns,
   microbench measures every benchmark and prints a table.
 - `words` is built **once, outside the benchmarks**, so building it is not
@@ -73,19 +73,18 @@ second. Your numbers will differ:
 
 ```text
 Join 1000 words  Rate
-  StringBuffer   49.2 kops/s
-  join           109 kops/s [best] (2.22x faster)
-  + operator     3.58 kops/s (13.74x slower)
+  StringBuffer   49.2 kops/s (2.22x slower)
+  join           109 kops/s [best]
+  + operator     3.58 kops/s (30.5x slower)
 ```
 
 ## 4. Read the result
 
 - **Rate** is how many times per second each benchmark ran: higher is
   better. `49.2 kops/s` is about 49,200 runs per second.
-- The **first row is the baseline**. The others say how they compare with
-  it: `join` is 2.22 times faster than `StringBuffer`, and `+ operator` is
-  13.74 times slower.
 - **`[best]`** marks the fastest row.
+- The others say how many times slower they ran than it: `StringBuffer`
+  2.22 times, and `+ operator` 30.5 times.
 
 So for this job `join` wins, and building a string with `+` in a loop is
 far slower. [Reading the results](reading-results.md) explains every mark

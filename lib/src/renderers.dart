@@ -55,7 +55,7 @@ String _warnings(Comparison table, bool show, String prefix) =>
 
 /// [Comparison.geomeans] in one line after [prefix], then a blank line:
 /// `crypto 1.75x slower (14 cells) · pc 3.2x slower (14 cells)`; nothing
-/// when there are none or not [show]n.
+/// when there are none or not [show]n. For Markdown and HTML.
 String _geomeans(Comparison table, bool show, String prefix) {
   if (!show) return '';
   final geomeans = table.geomeans;
@@ -65,6 +65,56 @@ String _geomeans(Comparison table, bool show, String prefix) {
       '$row ${formatRatio(ratio, 1)} ($cells cells)',
   ];
   return '$prefix${parts.join(' · ')}\n\n';
+}
+
+/// How many times slower [cell] is than the best cell of its column: the
+/// best score over its own, above 1. `null` for a skipped cell, for the
+/// best itself, and when there is no finite ratio: a score of 0, or a best
+/// that is infinite (a time of 0).
+double? _slowdown(ComparisonCell cell) {
+  if (cell.isSkipped || cell.isBest) return null;
+  final best = cell.best;
+  return cell.score > 0 && best.isFinite ? best / cell.score : null;
+}
+
+/// The overall standing of the rows of [table] in two or more suites, in
+/// the order they first appear; none unless there are two such rows.
+///
+/// Each row's score is the geometric mean of its [_slowdown]s over its
+/// cells, counting each best cell as 1 and leaving out a cell with no
+/// finite slowdown. The row with the lowest score is the winner, with a
+/// slowdown of exactly 1; every other row gets its score over the
+/// winner's.
+List<({String row, double slowdown})> _overallSlowdowns(Comparison table) {
+  final logs = <String, double>{};
+  final cells = <String, int>{};
+  final suiteCounts = <String, int>{};
+  for (final suite in table.suites) {
+    final seen = <String>{};
+    for (var r = 0; r < suite.rows.length; r++) {
+      final name = suite.rows[r].name;
+      for (var c = 0; c < table.columns.length; c++) {
+        final cell = table.cell(suite, r, c);
+        final slowdown = cell.isBest ? 1.0 : _slowdown(cell);
+        if (slowdown == null) continue;
+        logs[name] = (logs[name] ?? 0) + math.log(slowdown);
+        cells[name] = (cells[name] ?? 0) + 1;
+        if (seen.add(name)) {
+          suiteCounts[name] = (suiteCounts[name] ?? 0) + 1;
+        }
+      }
+    }
+  }
+  final means = {
+    for (final MapEntry(key: row, value: sum) in logs.entries)
+      if (suiteCounts[row]! >= 2) row: sum / cells[row]!,
+  };
+  if (means.length < 2) return const [];
+  final winner = means.values.reduce(math.min);
+  return [
+    for (final MapEntry(key: row, value: mean) in means.entries)
+      (row: row, slowdown: mean == winner ? 1.0 : math.exp(mean - winner)),
+  ];
 }
 
 /// Each of [lines] after [prefix], then a blank line; nothing for none.
@@ -384,7 +434,9 @@ class HtmlRenderer extends Renderer {
 }
 
 /// Renders aligned plain text for a terminal. Each suite is a small table
-/// of its own, headed by the suite name and the column headers.
+/// of its own, headed by the suite name and the column headers. The best
+/// cell of each column is marked `[best]`, and each other cell shows how
+/// many times slower it is than that one: `500 MB/s (2x slower)`.
 ///
 /// {@category Reporting}
 class TextRenderer extends Renderer {
@@ -446,18 +498,31 @@ class TextRenderer extends Renderer {
     if (m == null) return '-';
     var text = table.metric.format(m);
     if (margins) text += _margin(m);
-    if (cell.isBest) text += ' [best]';
-    final ratio = cell.ratio;
-    if (ratio != null) text += formatRatio(ratio, 1, ' (', ')');
+    if (cell.isBest) return '$text [best]';
+    final slowdown = _slowdown(cell);
+    if (slowdown != null) text += ' (${formatDecimal(slowdown)}x slower)';
     return text;
   }
 
-  /// The geomeans (see [Comparison.geomeans]), then the warnings when
+  /// When two or more rows are in two or more suites, the overall winner
+  /// among them as `[best]`: the row whose cells are, on geometric mean,
+  /// the fewest times slower than the best of their columns. Each other
+  /// row shows how many times its geometric mean is the winner's, as
+  /// `Geomean: pc [best] · crypto 1.75x slower`. Then the warnings when
   /// [showWarnings].
   @override
-  String footer(Comparison table) =>
-      _geomeans(table, true, 'Geomean vs baseline: ') +
-      _warnings(table, showWarnings, 'Warning: ');
+  String footer(Comparison table) {
+    final geomeans = _overallSlowdowns(table);
+    final line = geomeans.isEmpty
+        ? ''
+        : 'Geomean: ${[
+            for (final (:row, :slowdown) in geomeans)
+              slowdown == 1
+                  ? '$row [best]'
+                  : '$row ${formatDecimal(slowdown)}x slower',
+          ].join(' · ')}\n\n';
+    return line + _warnings(table, showWarnings, 'Warning: ');
+  }
 
   /// Each note as `Note: `, unless not [showWarnings].
   @override
@@ -466,10 +531,11 @@ class TextRenderer extends Renderer {
 }
 
 /// Renders each suite as a table drawn with box characters, for a terminal.
-/// With [color], ANSI escapes show the suite name and the column headers in
-/// bold, each number in bold with its unit grey, the margins grey (yellow
-/// above 2%), ratios to the baseline green when faster and red when slower,
-/// and a green star on the best cell of each column.
+/// The best cell of each column has a star, and each other cell shows how
+/// many times slower it is than that one: `500 MB/s  ↓2×`. With [color],
+/// ANSI escapes show the suite name and the column headers in bold, each
+/// number in bold with its unit grey, the margins grey (yellow above 2%),
+/// the star green and the slowdowns red.
 ///
 /// `microbench` writes its tables with this renderer when they go to a
 /// terminal that shows ANSI escapes and no option picks another format: as
@@ -565,9 +631,9 @@ class RichRenderer extends Renderer {
         for (var c = 0; c < count; c++) _cell(rows[r][c], layouts[c]),
       ]));
     }
-    out
-      ..writeln(rule('╰', '┴', '╯'))
-      ..writeln();
+    // The next suite's box follows with no blank line; the footer starts
+    // with one.
+    out.writeln(rule('╰', '┴', '╯'));
     return out.toString();
   }
 
@@ -580,7 +646,7 @@ class RichRenderer extends Renderer {
         margin: '',
         wide: false,
         best: false,
-        ratio: null
+        slowdown: null
       );
     }
     return (
@@ -588,13 +654,13 @@ class RichRenderer extends Renderer {
       margin: margins ? _margin(m).trimLeft() : '',
       wide: m.relativeMargin > 0.02,
       best: cell.isBest,
-      ratio: cell.ratio,
+      slowdown: _slowdown(cell),
     );
   }
 
   /// [parts] laid out in a column of [layout], painted.
   String _cell(_Parts parts, _Layout layout) {
-    final (:value, :margin, :wide, :best, :ratio) = parts;
+    final (:value, :margin, :wide, :best, :slowdown) = parts;
     // The number in bold and its unit grey; a skipped cell's dash grey.
     final space = value.indexOf(' ');
     final painted = value == '-'
@@ -612,34 +678,37 @@ class RichRenderer extends Renderer {
         ..write(
             _pad(margin, _paint(wide ? '33' : '90', margin), layout.margin));
     }
-    if (layout.ratio > 0) {
-      final ratioText = _ratioText(ratio);
-      final plain = _rank(best, ratioText);
-      final shown = [
-        if (best) _paint('1;32', '★'),
-        if (ratioText != null) _paint(ratio! >= 1 ? '32' : '31', ratioText),
-      ].join(' ');
+    if (layout.rank > 0) {
+      final plain = _rank(best, slowdown);
       text
         ..write('  ')
-        ..write(' ' * (layout.ratio - _length(plain)))
-        ..write(shown);
+        ..write(' ' * (layout.rank - _length(plain)))
+        ..write(_paintRank(plain, best));
     }
     return '$text${' ' * (layout.width - layout.plainWidth())}';
   }
 
-  /// The geomeans (see [Comparison.geomeans]), then the warnings when
-  /// [showWarnings].
+  /// [rank], the end of a cell (see [_rank]): a green star when [best],
+  /// else a slowdown in red.
+  String _paintRank(String rank, bool best) =>
+      _paint(best ? '1;32' : '31', rank);
+
+  /// A blank line after the last suite. When two or more rows are in two
+  /// or more suites, a star on the overall winner among them: the row
+  /// whose cells are, on geometric mean, the fewest times slower than the
+  /// best of their columns. Each other row shows how many times its
+  /// geometric mean is the winner's, as `Geomean: pc ★ · crypto ↓1.75×`.
+  /// Then the warnings when [showWarnings].
   @override
   String footer(Comparison table) {
-    final out = StringBuffer();
-    final geomeans = table.geomeans;
+    final out = StringBuffer('\n');
+    final geomeans = _overallSlowdowns(table);
     if (geomeans.isNotEmpty) {
       out
-        ..write(_grey('Geomean vs baseline: '))
+        ..write(_grey('Geomean: '))
         ..write([
-          for (final (:row, :ratio, :cells) in geomeans)
-            '$row ${_paint(ratio >= 1 ? '32' : '31', _ratioText(ratio) ?? '')}'
-                ' ${_grey('($cells cells)')}',
+          for (final (:row, :slowdown) in geomeans)
+            '$row ${_paintRank(_rank(slowdown == 1, slowdown), slowdown == 1)}',
         ].join(_grey(' · ')))
         ..write('\n\n');
     }
@@ -661,39 +730,33 @@ class RichRenderer extends Renderer {
 
 /// The parts of a cell of a [RichRenderer] table, in plain text: its value,
 /// its margin and whether that is wide (above 2%), whether it is the best
-/// of its column, and its ratio to the baseline.
+/// of its column, and how many times slower than the best it is.
 typedef _Parts = ({
   String value,
   String margin,
   bool wide,
   bool best,
-  double? ratio,
+  double? slowdown,
 });
 
-/// `6.74× faster` or `2.5× slower` for [ratio], a score over the
-/// baseline's, even `1×` when they are equal to two decimals; `null` with
-/// none, or when it is not positive.
-String? _ratioText(double? ratio) {
-  if (ratio == null || ratio <= 0) return null;
-  final faster = ratio >= 1;
-  return '${formatDecimal(faster ? ratio : 1 / ratio)}× '
-      '${faster ? 'faster' : 'slower'}';
-}
-
-/// The end of a cell in plain text: a star when [best], then [ratio].
-String _rank(bool best, String? ratio) =>
-    [if (best) '★', if (ratio != null) ratio].join(' ');
+/// The end of a cell in plain text: a star when [best], else [slowdown]
+/// after a down arrow, as `↓2.5×`, even `↓1×` when it rounds to 1, or
+/// nothing without one.
+String _rank(bool best, double? slowdown) => best
+    ? '★'
+    : slowdown == null
+        ? ''
+        : '↓${formatDecimal(slowdown)}×';
 
 /// How the cells of one column of a [RichRenderer] table line up: the
-/// widths of their [value], [margin] and [ratio] parts, and of the column.
+/// widths of their [value], [margin] and [rank] parts, and of the column.
 final class _Layout {
   _Layout(this.header, List<List<_Parts>> rows, int column) {
     for (final row in rows) {
       final p = row[column];
       value = math.max(value, RichRenderer._length(p.value));
       margin = math.max(margin, RichRenderer._length(p.margin));
-      ratio = math.max(
-          ratio, RichRenderer._length(_rank(p.best, _ratioText(p.ratio))));
+      rank = math.max(rank, RichRenderer._length(_rank(p.best, p.slowdown)));
     }
     width = math.max(RichRenderer._length(header), plainWidth());
   }
@@ -702,15 +765,15 @@ final class _Layout {
   final String header;
 
   /// The width of the widest part of its kind.
-  var value = 0, margin = 0, ratio = 0;
+  var value = 0, margin = 0, rank = 0;
 
   /// The width of the column.
   late final int width;
 
   /// The width of a cell's parts laid out: a space before the margin, two
-  /// before the ratio.
+  /// before the rank.
   int plainWidth() =>
-      value + (margin > 0 ? 1 + margin : 0) + (ratio > 0 ? 2 + ratio : 0);
+      value + (margin > 0 ? 1 + margin : 0) + (rank > 0 ? 2 + rank : 0);
 }
 
 /// Renders each table as one line of JSON (see [Comparison.toJson]), so a

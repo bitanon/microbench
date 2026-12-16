@@ -23,7 +23,7 @@ check their pages for the current state.
 | Runner targets           | JIT, AOT, JS, Wasm                                 | JIT, AOT, JS, Wasm (`bench --flavor`)          | JIT, AOT, JS, Wasm                                                       |
 | Declaring benchmarks     | `suite` and `benchmark` functions, or classes      | classes: `BenchmarkBase`, `AsyncBenchmarkBase` | classes: `Benchmark`, `AsyncBenchmark`; `Benchmark.compare` and `matrix` |
 | Result of a benchmark    | trimmed mean per run, with a 95% margin (`--full`) | average time of one `exercise()`               | median per operation, its spread (MAD), and ratio intervals              |
-| Side-by-side table       | yes, with ratios to a baseline                     | no: one line per benchmark                     | yes, in Markdown                                                         |
+| Side-by-side table       | yes, with ratios to the best or a baseline         | no: one line per benchmark                     | yes, in Markdown                                                         |
 | Output formats           | text, Markdown, HTML, JSON, CSV, Go `testing`      | a line: `Name(RunTime): 12.3 us.`              | console, Markdown, JSON                                                  |
 | Compare with a saved run | `--baseline`, `microbench diff`                    | no                                             | `--diff` with a file or a Git ref, `bench_press diff`                    |
 | Several processes        | `--processes=N`, pooled                            | no                                             | runs each target in its own process or isolate                           |
@@ -65,7 +65,8 @@ require Dart 3.13 and seven dependencies in native code.
 
 A harness for tables of variants. Benchmarks are declared with `suite` and
 `benchmark`, like tests, or as classes, and each table compares its rows
-with a baseline: `57.8 kops/s (6.74x faster)`. With `--full`, each cell is
+with the best: `57.8 kops/s (11.84x slower)`, or in Markdown with a
+baseline row. With `--full`, each cell is
 measured in 3 processes and pooled, and shows a 95% confidence margin.
 `--baseline` and `microbench diff` flag a change only when it passes the
 threshold and, given enough samples, a rank test on them. Tables write text, Markdown, HTML,

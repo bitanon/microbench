@@ -1,3 +1,22 @@
+# _next_
+
+- 💥 **Breaking Changes**
+  - The text table compares each cell with the best of its column instead
+    of the baseline row: the best shows only `[best]`, and every other cell
+    how many times slower it is, as `(2x slower)`; no cell says "faster".
+    Its footer ranks the rows in two or more suites by the geometric mean
+    of those slowdowns: the lowest gets `[best]`, and each other row how
+    many times higher its mean is, as
+    `Geomean: crypto 1.75x slower · pc [best]`, without a cell count.
+    Markdown, HTML, CSV and `Comparison.geomeans` still compare with the
+    baseline.
+- 🔧 **Improvements**
+  - The terminal tables (`RichRenderer`) compare with the best the same
+    way: a green star on the best cell, and on the others how many times
+    slower they are, in red after a down arrow instead of a word, such as
+    `↓2×`, so the columns are narrower. The boxes of a table follow each
+    other with no blank line between them.
+
 # 0.10.3
 
 On a terminal, tables show in a colored box; `--processes` and `--baseline`

@@ -145,17 +145,25 @@ Future<void> comparisons() async {
   check('compareTable best',
       [0, 1].any((r) => suites.cell(suites.suites[0], r, 0).isBest), true);
   // fold has a ratio to the baseline loop in both suites: in three cells,
-  // as one is skipped. The text footer shows it.
+  // as one is skipped. Markdown and HTML show it.
   final geomeans = suites.geomeans;
   check('Comparison.geomeans',
       [for (final g in geomeans) '${g.row} ${g.cells}'], ['fold 3']);
   checkThat('Comparison.geomeans ratio', geomeans.single.ratio > 0,
       geomeans.single.ratio);
   checkThat(
-      'the text footer shows the geomean',
+      'the Markdown footer shows the geomean',
+      const MarkdownRenderer()
+          .footer(suites)
+          .startsWith('\n> **Geomean vs baseline:** fold '),
+      const MarkdownRenderer().footer(suites));
+  // The text footer ranks both rows by their slowdowns against the best of
+  // each column.
+  checkThat(
+      'the text footer shows the geomeans',
       const TextRenderer()
           .footer(suites)
-          .startsWith('Geomean vs baseline: fold '),
+          .startsWith(RegExp(r'Geomean: loop .+ · fold ')),
       const TextRenderer().footer(suites));
 
   // A progress callback sees every cell as it finishes.

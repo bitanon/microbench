@@ -1,23 +1,28 @@
 # Reading the results
 
 Read down a column to compare implementations on the same input. Start with
-the metric and baseline, then check the spread before acting on a small lead.
+the metric and the best cell, then check the spread before acting on a
+small lead.
 
 ## The text table
 
 ```text
 Join 1000 words  Rate
-  StringBuffer   49.3 kops/s
-  join           110 kops/s [best] (2.22x faster)
-  + operator     3.62 kops/s (13.63x slower)
+  StringBuffer   49.3 kops/s (2.22x slower)
+  join           110 kops/s [best]
+  + operator     3.62 kops/s (30.26x slower)
 ```
 
 - **Top-left** is the suite name: the name you gave `suite`.
 - **The column header** is the metric (here `Rate`), or the input of that
   column when you gave `benchmark` a `column`.
-- **The first row is the default baseline.** Other rows show how much faster or
-  slower they are than it, _in the same column_.
 - **`[best]`** marks the best score in a column (lowest time for runtime).
+- **Every other row** shows how many times slower it is than that one,
+  _in the same column_.
+
+On a terminal, the same table shows in a box (see
+[Output](running-benchmarks.md#output)): a green ★ marks the best cell, and
+the others show their ratio in red after a down arrow, such as `↓2.22×`.
 
 ## Metrics: what the numbers mean
 
@@ -60,31 +65,42 @@ printed.
 
 ```text
 Same work twice  Rate
-  first          110 kops/s
-  second         110 kops/s (1x faster)
-  third          111 kops/s [best] (1.01x faster)
+  first          111 kops/s (1x slower)
+  second         111 kops/s [best]
+  third          110 kops/s (1.01x slower)
 ```
 
-A row always shows its ratio to the baseline, even `1x` when the two are
-equal to two decimals, as for `second`. A small ratio such as `1.01x` can
-be noise: with `--full`, compare it with the `±` margins, and if the
+A row other than the best always shows its ratio, even `1x` when the two
+are equal to two decimals, as for `first`. A small ratio such as `1.01x`
+can be noise: with `--full`, compare it with the `±` margins, and if the
 difference matters, repeat the run on representative inputs.
 
 ## The geomean line
 
-When a row appears in two or more suites, such as libraries compared over
-several algorithms, the table ends with one summary for each such row:
+When two or more rows appear in two or more suites, such as libraries
+compared over several algorithms, the table ends with one line that ranks
+them overall:
 
 ```text
-Geomean vs baseline: crypto 1.75x slower (14 cells) · pointycastle 3.2x slower (14 cells)
+Geomean: crypto 1.75x slower · pointycastle 3.2x slower · hashlib [best]
 ```
 
-It is the geometric mean of the row's ratios to the baseline, over every
-cell that has one: a row 2x faster in one cell and 2x slower in another
-comes out at 1x. One number hides where a row wins and loses, so read the
-cells before acting on it. Markdown and HTML tables write it as a quote,
-and leave it out when `CellStyle(ratios: false)` hides the ratios. In code,
-`Comparison.geomeans` gives each row's ratio and cell count.
+Each row first gets the geometric mean of how many times slower it is than
+the best of each column, over every cell it has, a best cell counting as
+1: a row best in one cell and 4x slower in another comes out at 2x. The
+row with the lowest mean is the winner and shows `[best]` (★ on a
+terminal), even if it is not the best of any one column. Every other row
+shows how many times its mean is the winner's; over the same cells, that
+is the geometric mean of how many times slower it is than the winner, cell
+by cell. One number hides where a row wins and loses, so read the cells
+before acting on it.
+
+Markdown and HTML tables compare with the baseline row instead, and write
+the geometric mean of each row's ratios to it as a quote:
+`Geomean vs baseline: crypto 1.75x slower (14 cells)`. They leave it out
+when `CellStyle(ratios: false)` hides the ratios. In code,
+`Comparison.geomeans` gives each row's ratio to the baseline and cell
+count.
 
 ## Markdown and HTML tables
 
@@ -101,7 +117,8 @@ With `--format=md` (or `html`), cells get a bar and marks:
 - **The bar** shows each value next to the best one; a full bar is the
   best.
 - **Bold** is the best value in the column.
-- **🔺2.21x**: that many times faster than the baseline row; **🔻**: slower.
+- **🔺2.21x**: that many times faster than the baseline row, the first by
+  default; **🔻**: slower.
 - **🌟** marks the baseline row when it is the best. The other rows always
   show their ratio, so a row that wins shows 🔺, never 🌟.
 

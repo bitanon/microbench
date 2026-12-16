@@ -55,7 +55,9 @@ Future<void> main(List<String> args) => microbench(args, () async {
   come from the first column. A `SkippedBenchmark` keeps a row aligned.
 - The rows of one column are measured together, taking turns (see
   [How microbench measures](how-it-works.md)), and each column ranks its own
-  cells. The first row is the baseline; `baseline: null` shows no ratios.
+  cells. The first row is the baseline that Markdown, HTML and CSV
+  compare the others with; `baseline: null` shows no ratios there. Text
+  and terminal tables compare each cell with the best of its column.
 - `metric:` picks what the cells show: `Metric.throughput` (the default,
   from `size`), `Metric.rate`, `Metric.runtime`, or
   `Metric.perSecond('items')`.
@@ -170,9 +172,12 @@ all its tables once each (`Note: ...` in text, `> **Note:** ...` in
 Markdown and HTML, nothing by default), then its `trailer`, given one line
 describing the machine (`describeEnvironment`): nothing by default, and
 `> Measured on ...` in Markdown and HTML. The built-in `footer`s show the
-table's `geomeans` and `warnings`, which a renderer of your own can show
-too. The [TSV renderer example](../example/custom_renderer_example.dart)
-is a complete one.
+table's `warnings`, and a geometric mean per row: the Markdown and HTML
+ones the table's `geomeans`, against the baseline, and the text and
+terminal ones against the row closest to the best overall. A renderer of
+your own can show them too. The
+[TSV renderer example](../example/custom_renderer_example.dart) is a
+complete one.
 
 To reach it from the command line, register it under a name:
 

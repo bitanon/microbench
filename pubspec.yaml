@@ -18,9 +18,9 @@ screenshots:
   - description: A run in the terminal, with the live progress panel and
       then the comparison table it prints.
     path: screenshots/demo.gif
-  - description: Comparison tables in the terminal, drawn in a box with
-      colors, with throughput, 95% confidence margins and ratios to the
-      baseline.
+  - description: Comparison tables in the terminal, in a colored box, with
+      throughput, 95% confidence margins, a star on the best cell and how
+      many times slower the others are.
     path: screenshots/terminal.png
   - description: The same run as an HTML report, with a bar per cell, as
       GitHub shows BENCHMARK.md.
