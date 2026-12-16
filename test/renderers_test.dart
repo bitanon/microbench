@@ -313,6 +313,132 @@ void main() {
     });
   });
 
+  group('RichRenderer', () {
+    /// [text] without its color escapes.
+    String plain(String text) => text.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '');
+
+    test('the full table, without colors: a box per suite, aligned', () {
+      /// A border of columns [widths] wide, with a space on either side.
+      String rule(String left, String middle, String right, List<int> widths) =>
+          '$left${[for (final w in widths) '─' * (w + 2)].join(middle)}'
+          '$right\n';
+      // Hash: its names 4 wide; small 19 (values 8, two spaces, ranks 9);
+      // large 21 (values 8, two spaces, ranks 11).
+      const hash = [4, 19, 21];
+      // Solo: small 9 (value 6, two spaces, a star); large 5 (its header).
+      const solo = [4, 9, 5];
+      expect(
+        const RichRenderer(color: false).render(table),
+        'Speed\n'
+        '${rule('╭', '┬', '╮', hash)}'
+        '│ Hash │ small${' ' * 14} │ large${' ' * 16} │\n'
+        '${rule('├', '┼', '┤', hash)}'
+        '│ A    │   1 GB/s${' ' * 10}★ │ 250 MB/s${' ' * 13} │\n'
+        '│ B    │ 500 MB/s  2× slower │   1 GB/s  ★ 4× faster │\n'
+        '│ C    │ ${' ' * 7}-${' ' * 11} │ 500 MB/s    2× faster │\n'
+        '${rule('╰', '┴', '╯', hash)}'
+        '\n'
+        '${rule('╭', '┬', '╮', solo)}'
+        '│ Solo │ small     │ large │\n'
+        '${rule('├', '┼', '┤', solo)}'
+        '│ X    │ 1 GB/s  ★ │ -     │\n'
+        '${rule('╰', '┴', '╯', solo)}'
+        '\n',
+      );
+    });
+
+    test('colors: the same text, painted', () {
+      final text = const RichRenderer().render(table);
+      expect(plain(text), const RichRenderer(color: false).render(table));
+      // The title, the suite and the headers in bold; the borders grey.
+      expect(text, startsWith('\x1b[1mSpeed\x1b[0m\n\x1b[90m╭'));
+      expect(text, contains('\x1b[1mHash\x1b[0m'));
+      expect(text, contains('\x1b[1msmall\x1b[0m'));
+      // A number in bold and its unit grey; a skipped cell's dash grey.
+      expect(text, contains('\x1b[1m500\x1b[0m\x1b[90m MB/s\x1b[0m'));
+      expect(text, contains('\x1b[90m-\x1b[0m'));
+      // Slower red, faster green, the best a green star.
+      expect(text, contains('\x1b[31m2× slower\x1b[0m'));
+      expect(text, contains('\x1b[1;32m★\x1b[0m \x1b[32m4× faster\x1b[0m'));
+      // No title, no heading.
+      expect(const RichRenderer().header(untitled()), '');
+    });
+
+    test('margins: grey, yellow above 2%, or left out', () {
+      final narrow = withMargin(0.03); // 1.5%
+      expect(const RichRenderer(color: false).render(narrow),
+          contains('│ r │ 500 MB/s ±1.5%  ★ │'));
+      expect(const RichRenderer().render(narrow),
+          contains('\x1b[90m±1.5%\x1b[0m'));
+      expect(
+          const RichRenderer().render(withMargin(0.05)), // 2.5%
+          contains('\x1b[33m±2.5%\x1b[0m'));
+      expect(const RichRenderer(margins: false).render(narrow),
+          isNot(contains('±')));
+    });
+
+    test('a value without a unit is bold whole', () {
+      final own = Comparison(
+        columns: ['c'],
+        metric: Metric(name: 'own', score: (m) => 1, format: (m) => '7'),
+        suites: [
+          ComparisonSuite('g', [
+            ComparisonRow('r', [fixed(1)])
+          ]),
+        ],
+      );
+      expect(const RichRenderer().suite(own, own.suites.single),
+          contains(' \x1b[1m7\x1b[0m  \x1b[1;32m★\x1b[0m '));
+    });
+
+    test('equal cells show 1×', () {
+      expect(const RichRenderer(color: false).render(similarRows()),
+          matches(RegExp(r'│ B │ +100 MB/s +1× faster │\n')));
+    });
+
+    test('a suite wider than the terminal is plain text', () {
+      // The Hash box is 54 characters wide.
+      final hash = table.suites.first;
+      expect(const RichRenderer(width: 54).suite(table, hash),
+          const TextRenderer().suite(table, hash));
+      expect(const RichRenderer(width: 55).suite(table, hash),
+          startsWith('\x1b[90m╭'));
+      // Plain text with the renderer's options.
+      final margined = withMargin(0.03);
+      final narrow = const RichRenderer(width: 10, margins: false)
+          .suite(margined, margined.suites.single);
+      expect(
+          narrow,
+          const TextRenderer(margins: false)
+              .suite(margined, margined.suites.single));
+      expect(narrow, isNot(contains('±')));
+    });
+
+    test('the footer: geomeans, then warnings', () {
+      final t = geomeanTable();
+      final w = t.warnings.single;
+      const line = 'crypto 1.41× slower (4 cells) · z 1× faster (2 cells)';
+      expect(const RichRenderer(color: false).footer(t),
+          'Geomean vs baseline: $line\n\nWarning: $w\n\n');
+      final painted = const RichRenderer().footer(t);
+      expect(plain(painted), 'Geomean vs baseline: $line\n\nWarning: $w\n\n');
+      expect(painted, contains('\x1b[31m1.41× slower\x1b[0m'));
+      expect(painted, contains('\x1b[33mWarning:\x1b[0m $w'));
+      expect(const RichRenderer(color: false, showWarnings: false).footer(t),
+          'Geomean vs baseline: $line\n\n');
+      expect(const RichRenderer(showWarnings: false).footer(warned()), '');
+    });
+
+    test('notes on lines of their own, and no trailer', () {
+      expect(const RichRenderer(color: false).notes(['a', 'b']),
+          'Note: a\nNote: b\n\n');
+      expect(const RichRenderer().notes(['a']), '\x1b[90mNote:\x1b[0m a\n\n');
+      expect(const RichRenderer().notes([]), '');
+      expect(const RichRenderer(showWarnings: false).notes(['a']), '');
+      expect(const RichRenderer().trailer('x'), '');
+    });
+  });
+
   group('JsonRenderer', () {
     test('writes the table as one line of JSON, nothing per suite', () {
       final t = similarRows();

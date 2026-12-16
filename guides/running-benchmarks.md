@@ -114,9 +114,30 @@ the program prints between its tables.
 ## Output
 
 ```sh
-dart run microbench --format=md               # text (default), md, html or json
+dart run microbench --format=md               # rich or text (the default), md, html or json
 dart run microbench --out=BENCHMARK.md        # also write to a file; the extension picks the format
 ```
+
+On a terminal, the tables show in a box, colored like the progress below:
+
+```
+╭──────────────┬──────────────────────────────┬────────────────────────────╮
+│ Hex encode   │ 64 B                         │ 1 KiB                      │
+├──────────────┼──────────────────────────────┼────────────────────────────┤
+│ convertlib   │ 1.28 GB/s ±0.4%            ★ │ 1.46 GB/s ±0.3%          ★ │
+│ dart:convert │  800 MB/s ±3%    1.6× slower │  731 MB/s ±0.5%  2× slower │
+╰──────────────┴──────────────────────────────┴────────────────────────────╯
+```
+
+Numbers are bold and their units grey, a margin above 2% is yellow, a
+ratio is green when faster and red when slower, and a star marks the best
+cell. This `rich` format is the default when standard output is a terminal
+with ANSI escapes, `TERM` is not `dumb`, the `CI` variable is not set, and
+neither `--format` nor `--out` names a format. Elsewhere, such as in a
+file, a pipe or CI, the default is `text`, the same table without the box.
+`NO_COLOR` keeps the box without colors, and a table wider than the
+terminal is written as text. On the `js` and `wasm` targets, the runner
+passes its terminal's width and `NO_COLOR` to the program.
 
 ### Progress
 
@@ -231,7 +252,7 @@ void main(List<String> args) => microbench(args, () {
 | `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, report them all, and save them with FILE's tables of other programs to FILE, or to `--save` ([more](#updating-part-of-a-report)) |
 | `--force`                | let `--update` use a file saved with another runtime, Dart version, microbench version (major.minor), operating system or processor count                                                                                   |
 | `-o, --out=FILE`         | also write the tables to FILE, in the format `--format` or its extension names; Markdown and HTML end with the machine they ran on. Repeat it for more files: the first is written as the run goes, the others when it ends |
-| `--format=FORMAT`        | `text`, `md`, `html`, `json`, `csv`, `gobench`, or a name you registered (default: from the first `--out`, else `text`)                                                                                                     |
+| `--format=FORMAT`        | `text`, `rich`, `md`, `html`, `json`, `csv`, `gobench`, or a name you registered (default: from the first `--out`, else `rich` on a terminal and `text` elsewhere, [more](#output))                                         |
 | `--units=UNITS`          | byte rates in `si` (`852 MB/s`, the default), `iec` (`813 MiB/s`) or `bits` (`6.82 Gbit/s`); saved runs keep bytes per second ([units](reading-results.md#units))                                                           |
 | `--time-unit=UNIT`       | times in `auto` (the largest unit that fits, the default), `ns`, `us` (written `µs`), `ms` or `s`                                                                                                                           |
 | `--progress=MODE`        | how progress shows on standard error: `auto` (default), `rich`, `plain` or `off` ([more](#progress))                                                                                                                        |

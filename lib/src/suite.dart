@@ -361,7 +361,11 @@ Future<List<Comparison>> runDeclared() async {
           },
           metric: metric,
           out: settings.sink,
-          renderer: settings.renderer ?? const TextRenderer(),
+          // Rich on a terminal that shows ANSI escapes, when nothing picks
+          // a format and the tables go to standard output.
+          renderer: settings.renderer ??
+              (settings.out == null ? terminalRenderer() : null) ??
+              const TextRenderer(),
         ),
     ];
   } finally {

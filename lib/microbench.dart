@@ -52,6 +52,7 @@ export 'src/renderers.dart'
         JsonRenderer,
         MarkdownRenderer,
         Renderer,
+        RichRenderer,
         TextRenderer;
 export 'src/run_comparison.dart' show compareTable;
 export 'src/run_main.dart' show microbench;

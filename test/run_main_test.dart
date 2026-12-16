@@ -5,6 +5,8 @@
 // (--processes, --progress, --out, --save, exit codes) are in
 // run_main_io_test.dart.
 
+import 'dart:async';
+
 import 'package:microbench/microbench.dart';
 import 'package:microbench/src/args.dart';
 import 'package:microbench/src/run_main.dart';
@@ -356,8 +358,10 @@ void main() {
     ]);
     final text = '\nCompared with a.jsonl:\n\n${diff.render()}';
 
-    test('follows a text or Markdown report, in its format', () {
+    test('follows a text, rich or Markdown report, in its format', () {
       expect(baselineComparison(diff, 'a.jsonl', const TextRenderer()),
+          (text: text, aside: false));
+      expect(baselineComparison(diff, 'a.jsonl', const RichRenderer()),
           (text: text, aside: false));
       expect(baselineComparison(diff, 'a.jsonl', const MarkdownRenderer()), (
         text: '\nCompared with `a.jsonl`:\n\n${diff.renderMarkdown()}',
@@ -383,7 +387,88 @@ void main() {
     test('builtInRenderer names only the built-in formats', () {
       expect(builtInRenderer('md'), isA<MarkdownRenderer>());
       expect(builtInRenderer('json'), isA<JsonRenderer>());
+      expect(builtInRenderer('rich'), isA<RichRenderer>());
       expect(builtInRenderer('tsv'), isNull);
+    });
+  });
+
+  group('rich tables on a terminal', () {
+    /// Standard output on a terminal of 120 columns, by default one that
+    /// shows colors.
+    OutputTerminal terminal({
+      bool terminal = true,
+      bool ansi = true,
+      String? term = 'xterm-256color',
+      bool ci = false,
+      bool color = true,
+    }) =>
+        (
+          terminal: terminal,
+          ansi: ansi,
+          columns: 120,
+          term: term,
+          ci: ci,
+          color: color,
+        );
+
+    /// [body] with standard output on [t].
+    T on<T>(OutputTerminal t, T Function() body) =>
+        runZoned(body, zoneValues: {outputTerminalZoneKey: t});
+
+    Matcher rich({required bool color, int? width = 120}) => isA<RichRenderer>()
+        .having((r) => r.color, 'color', color)
+        .having((r) => r.width, 'width', width);
+
+    test('on a terminal that shows colors, sized to it', () {
+      expect(on(terminal(), terminalRenderer), rich(color: true));
+      // NO_COLOR keeps the layout.
+      expect(on(terminal(color: false), terminalRenderer), rich(color: false));
+    });
+
+    test('not when piped, without ANSI, on a dumb terminal or in CI', () {
+      for (final t in [
+        terminal(terminal: false),
+        terminal(ansi: false),
+        terminal(term: 'dumb'),
+        terminal(ci: true),
+      ]) {
+        expect(on(t, terminalRenderer), isNull, reason: '$t');
+      }
+    });
+
+    test('--format=rich forces it, sized only on a terminal', () {
+      expect(on(terminal(), () => rendererNamed('rich', const {})),
+          rich(color: true));
+      expect(
+          on(terminal(terminal: false, color: false),
+              () => rendererNamed('rich', const {})),
+          rich(color: false, width: null));
+      // A format of the program's own of that name comes first.
+      expect(rendererNamed('rich', const {'rich': TsvRenderer()}),
+          isA<TsvRenderer>());
+    });
+
+    test('microbench picks it when nothing else picks a format', () async {
+      final t = terminal();
+      expect((await on(t, () => settingsFor(['--quick']))).renderer,
+          rich(color: true));
+      expect((await on(t, () => settingsFor(['--format=text']))).renderer,
+          isA<TextRenderer>());
+      expect((await on(t, () => settingsFor(['--format=md']))).renderer,
+          isA<MarkdownRenderer>());
+      // Tables written elsewhere than standard output stay plain.
+      expect(
+          (await on(t, () => settingsFor([], RunSettings(out: StringBuffer()))))
+              .renderer,
+          isNull);
+      // A renderer the program picks comes first.
+      expect(
+          (await on(
+                  t,
+                  () => settingsFor(
+                      [], const RunSettings(renderer: JsonRenderer()))))
+              .renderer,
+          isA<JsonRenderer>());
     });
   });
 

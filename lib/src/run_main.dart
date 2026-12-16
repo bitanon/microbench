@@ -113,8 +113,9 @@ const programOptions = <OptionSpec>[
   OptionSpec('format',
       valueName: 'FORMAT',
       section: _output,
-      help: 'text, markdown, html, json, csv, gobench, or a name registered '
-          'in RunSettings.formats (default: from the first --out, else text)'),
+      help: 'text, rich, markdown, html, json, csv, gobench, or a name '
+          'registered in RunSettings.formats (default: from the first --out, '
+          'else rich on a terminal, else text)'),
   OptionSpec('units',
       valueName: 'UNITS',
       allowed: ['si', 'iec', 'bits'],
@@ -184,6 +185,7 @@ List<String> _jsonList(String json) => switch (jsonDecode(json)) {
 
 const _renderers = <String, Renderer>{
   'text': TextRenderer(),
+  'rich': RichRenderer(),
   'markdown': MarkdownRenderer(),
   'md': MarkdownRenderer(),
   'html': HtmlRenderer(),
@@ -208,17 +210,60 @@ String formatOfPath(String path, Map<String, Renderer> formats) {
   };
 }
 
-/// The renderer named [format]: one of [formats], else a built-in one.
+/// The renderer named [format]: one of [formats], else a built-in one. The
+/// built-in `rich` is colored unless `NO_COLOR` is set, and as wide as the
+/// terminal when standard output goes to one (see [outputTerminal]).
 ///
 /// Throws:
 /// - [FormatException] if neither names it.
 Renderer rendererNamed(String format, Map<String, Renderer> formats) =>
     formats[format] ??
-    builtInRenderer(format) ??
+    (format == 'rich' ? _richRenderer() : builtInRenderer(format)) ??
     (throw FormatException('unknown --format', format));
 
 /// The built-in renderer named [format]; `null` if none is.
 Renderer? builtInRenderer(String format) => _renderers[format];
+
+/// Where standard output goes, for choosing how tables look: whether to a
+/// terminal, whether that shows ANSI escapes, its width in columns and its
+/// `TERM`; whether the run is in CI; and whether colors are allowed, as
+/// `NO_COLOR` says.
+typedef OutputTerminal = ({
+  bool terminal,
+  bool ansi,
+  int columns,
+  String? term,
+  bool ci,
+  bool color,
+});
+
+/// The zone key of an [OutputTerminal] that replaces the one standard
+/// output goes to, for tests.
+const outputTerminalZoneKey = #microbench.outputTerminal;
+
+/// The terminal standard output goes to (see `outputTerminal` in
+/// `platform_io.dart`), or the one a test gives [outputTerminalZoneKey].
+OutputTerminal outputTerminal() =>
+    Zone.current[outputTerminalZoneKey] as OutputTerminal? ??
+    platform.outputTerminal();
+
+/// The renderer of tables on standard output when no option or setting
+/// picks one: a [RichRenderer] when it goes to a terminal that shows ANSI
+/// escapes, is not `dumb` and is not in CI, as wide as the terminal and
+/// colored unless `NO_COLOR` is set; `null` otherwise, for plain text.
+RichRenderer? terminalRenderer() {
+  final t = outputTerminal();
+  return t.terminal && t.ansi && t.term != 'dumb' && !t.ci
+      ? RichRenderer(color: t.color, width: t.columns)
+      : null;
+}
+
+/// The renderer of `--format=rich`: colored unless `NO_COLOR` is set, and
+/// as wide as the terminal when standard output goes to one.
+RichRenderer _richRenderer() {
+  final t = outputTerminal();
+  return RichRenderer(color: t.color, width: t.terminal ? t.columns : null);
+}
 
 /// How a run shows [diff], its comparison with the `--baseline` file at
 /// [path], after a report that [renderer] writes. A text or Markdown
@@ -234,7 +279,7 @@ Renderer? builtInRenderer(String format) => _renderers[format];
           text: '\nCompared with `$path`:\n\n${diff.renderMarkdown()}',
           aside: false,
         ),
-      TextRenderer() => (
+      TextRenderer() || RichRenderer() => (
           text: '\nCompared with $path:\n\n${diff.render()}',
           aside: false,
         ),
@@ -900,7 +945,11 @@ Future<void> microbench(
   final settings = RunSettings(
     options: shared,
     filter: parsed.filter ?? outer.filter,
-    renderer: parsed.renderer ?? outer.renderer,
+    // Rich on a terminal that shows ANSI escapes, when nothing picks a
+    // format and the tables go to standard output.
+    renderer: parsed.renderer ??
+        outer.renderer ??
+        (outer.out == null ? terminalRenderer() : null),
     formats: outer.formats,
     out: out,
     verify: parsed.verify || outer.verify,

@@ -7,16 +7,24 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/microbench.dart'
-    show Comparison, ComparisonRow, ComparisonSuite, Measurement, Statistic;
+    show
+        Comparison,
+        ComparisonRow,
+        ComparisonSuite,
+        Measurement,
+        RichRenderer,
+        Statistic;
 import 'package:microbench/src/args.dart';
 import 'package:microbench/src/cli/runner.dart';
 import 'package:microbench/src/frames.dart';
 import 'package:microbench/src/progress.dart';
-import 'package:microbench/src/run_main.dart' show otherOptions, programOptions;
+import 'package:microbench/src/run_main.dart'
+    show otherOptions, outputTerminalZoneKey, programOptions;
 import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
@@ -153,6 +161,26 @@ void main() {
             ['-Dmicrobench.share=3', '-Dmicrobench.progress=true']);
         expect((planRun('x.dart', target)[1] as RunCommand).arguments,
             isNot(contains(predicate<String>(pooling))));
+      }
+    });
+
+    test('js and wasm: the runner tells the program of its terminal', () {
+      bool told(String a) =>
+          a.contains('microbench.columns') || a.contains('microbench.color');
+      for (final target in ['js', 'wasm']) {
+        List<String> defines({int? columns, bool color = true}) =>
+            (planRun('x.dart', target, columns: columns, color: color)[1]
+                    as RunCommand)
+                .arguments
+                .where(told)
+                .toList();
+        expect(defines(columns: 100), ['-Dmicrobench.columns=100']);
+        expect(defines(columns: 80, color: false),
+            ['-Dmicrobench.columns=80', '-Dmicrobench.color=false']);
+        // NO_COLOR goes without a terminal too, for --format=rich.
+        expect(defines(color: false), ['-Dmicrobench.color=false']);
+        // Without a terminal, nothing.
+        expect(defines(), isEmpty);
       }
     });
 
@@ -314,6 +342,22 @@ void main() {
           [_table(cell)], _options(['--format=md', '-o', md]), lines.add);
       expect(lines.last, contains('| g | r |'));
       expect(File(md).readAsStringSync(), contains('| g | r |'));
+    });
+
+    test('on a terminal that shows colors, rich unless a format is picked', () {
+      final lines = <String>[];
+      const terminal = RichRenderer(color: false);
+      reportPooled([_table(cell)], _options([]), lines.add, terminal: terminal);
+      expect(lines.single, contains('╭'));
+      final md = pathIn(temp(), 'r.md');
+      for (final picked in [
+        ['--format=text'],
+        ['-o', md],
+      ]) {
+        reportPooled([_table(cell)], _options(picked), lines.add,
+            terminal: terminal);
+        expect(lines.last, isNot(contains('╭')), reason: '$picked');
+      }
     });
 
     test('--fail-on-warning: a message when a table has a warning', () {
@@ -842,6 +886,51 @@ void main(List<String> args) => microbench(args, () async {
       },
           skip: _hasNode ? false : 'node is not installed',
           timeout: const Timeout(Duration(minutes: 4)));
+    });
+
+    group('on the web, a terminal', () {
+      // Under build/, so the program resolves package:microbench.
+      final build = buildDirPerTest('terminal_');
+
+      test('is told to the program, which shows rich tables', () async {
+        final script = writeIn(build(), 'rich_benchmark.dart', '''
+import 'package:microbench/microbench.dart';
+
+void main(List<String> args) => microbench(args, () {
+      suite('s', () => benchmark('r', () => 1));
+    });
+''');
+        final lines = <String>[];
+        // The runner's standard output on a terminal without colors.
+        final code = await runZoned(
+            () => runBenchmarks([
+                  script
+                ], targets: [
+                  'js'
+                ], arguments: [
+                  '--quick',
+                  '--samples=2',
+                  '--warmup=1',
+                  '--progress=off',
+                ], outputDir: pathIn(build(), 'out'), log: lines.add),
+            zoneValues: {
+              outputTerminalZoneKey: (
+                terminal: true,
+                ansi: true,
+                columns: 120,
+                term: 'xterm',
+                ci: false,
+                color: false,
+              ),
+            });
+        final output = lines.join('\n');
+        expect(code, 0, reason: output);
+        expect(output, contains('╭'));
+        expect(output, contains('│ s │'));
+        expect(output, isNot(contains('\x1b[')));
+      },
+          skip: _hasNode ? false : 'node is not installed',
+          timeout: const Timeout(Duration(minutes: 3)));
     });
 
     test('runs each program in order and reports failures', () async {

@@ -81,10 +81,24 @@ from a release build, such as running on the JIT.
 
 ## Choose the output
 
-The built-in renderers are `TextRenderer` (the default),
-`MarkdownRenderer`, `HtmlRenderer`, `JsonRenderer`, and for other tools
-`CsvRenderer` and `GoBenchRenderer`. Pass one as `renderer:`, or choose it
-on the command line with `--format` or the `--out` file's extension.
+The built-in renderers are `TextRenderer` (the default), `RichRenderer`
+(the default on a terminal), `MarkdownRenderer`, `HtmlRenderer`,
+`JsonRenderer`, and for other tools `CsvRenderer` and `GoBenchRenderer`.
+Pass one as `renderer:`, or choose it on the command line with `--format`
+or the `--out` file's extension.
+
+`RichRenderer` draws each suite in a box, with colors, for a terminal
+([what it shows](running-benchmarks.md#output)). `microbench` picks it only
+for its own output on a terminal: a `compareTable` writing to an `out:` of
+yours gets text unless you pass `renderer:`. Its options:
+
+```dart
+const RichRenderer(
+  color: false, // the box without ANSI colors, as with NO_COLOR
+  width: 100,   // a suite wider than 100 columns is written as text
+  margins: false,
+);
+```
 
 Markdown and HTML cells show a bar and marks. `CellStyle` changes them:
 

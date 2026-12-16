@@ -103,6 +103,31 @@ void main() {
       expect(runtime.toJson()['metric'], 'Runtime');
     });
 
+    test("the run's terminal table goes only to the run's output", () async {
+      final run = StringBuffer(),
+          mine = StringBuffer(),
+          chosen = StringBuffer();
+      final settings =
+          RunSettings(out: run, renderer: const RichRenderer(color: false));
+      await settings.apply(() async {
+        await compareTable(columns: ['x'], suites: oneRow(2));
+        await compareTable(columns: ['x'], suites: oneRow(2), out: mine);
+        await compareTable(
+            columns: ['x'],
+            suites: oneRow(2),
+            out: chosen,
+            renderer: const RichRenderer(color: false));
+      });
+      expect(run.toString(), startsWith('╭'));
+      expect(mine.toString(), contains('  r  500 MB/s [best]'));
+      expect(chosen.toString(), startsWith('╭'));
+      // Other formats of the settings still reach the caller's out.
+      final md = StringBuffer();
+      await const RunSettings(renderer: MarkdownRenderer()).apply(
+          () => compareTable(columns: ['x'], suites: oneRow(2), out: md));
+      expect(md.toString(), contains('| r '));
+    });
+
     test('without unit settings, the metric as given', () async {
       final table = await compareTable(columns: ['x'], suites: oneRow(2));
       expect(table.metric, same(Metric.throughput));

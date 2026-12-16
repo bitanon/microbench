@@ -50,6 +50,13 @@ void main() {
       expect(currentEnvironment(), isNot(contains('commit')));
     });
 
+    test('no terminal unless the runner names one', () {
+      final t = stub.outputTerminal();
+      expect(t.terminal, isFalse);
+      expect(t.columns, 0);
+      expect(t.color, isTrue);
+    });
+
     test('no standard error: its lines are printed', () async {
       expect(await printed(() async => stub.standardError().write('a\nb\n')),
           ['a', 'b']);

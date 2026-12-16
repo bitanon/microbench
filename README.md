@@ -178,7 +178,7 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `--update=FILE`                | measure again only some suites of a saved run; report and save them all            |
 | `--force`                      | let `--update` use a file saved in another environment                             |
 | `-o, --out=FILE`               | also write the tables to FILE, in the format its extension names; repeatable       |
-| `--format=FORMAT`              | `text` (default), `md`, `html`, `json`, `csv`, `gobench`, or a name you registered |
+| `--format=FORMAT`              | `text`, `rich`, `md`, `html`, `json`, `csv`, `gobench`, or a name you registered   |
 | `--units=UNITS`                | byte rates in `si` (`MB/s`, default), `iec` (`MiB/s`) or `bits` (`Mbit/s`)         |
 | `--time-unit=UNIT`             | times in `auto` (default), `ns`, `us`, `ms` or `s`                                 |
 | `--progress=MODE`              | progress on standard error: `auto`, `rich`, `plain`, `off`                         |
@@ -199,6 +199,8 @@ lists everything.
 In a terminal, a live panel on standard error shows each variant warming
 up, its time per run, spread and ratio as samples arrive, and the time
 left. Logs and CI get a plain line per finished cell instead (`--progress=`).
+The tables, too, show in a box with colors on a terminal, and as plain text
+in a file, a pipe or CI (`--format=rich` or `text` picks one).
 [Running benchmarks][running-benchmarks]
 
 ## 🎯 Trusting the numbers

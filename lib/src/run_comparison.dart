@@ -53,7 +53,9 @@ import 'settings.dart';
 /// - [verify]: check that the rows of each suite and column return equal
 ///   results before measuring them.
 /// - [out]: where to stream the rendered table.
-/// - [renderer]: the output format for [out]; text by default.
+/// - [renderer]: the output format for [out]; by default the one of
+///   [RunSettings.renderer], else text. A [RichRenderer] from the settings
+///   writes only to [RunSettings.out]: an [out] of the caller's gets text.
 /// - [onMeasure]: called after each cell, for progress reporting.
 ///
 /// Throws:
@@ -81,7 +83,13 @@ Future<Comparison> compareTable({
   final opts = options ?? settings.options ?? MeasureOptions.standard;
   final check = verify ?? settings.verify;
   final sink = out ?? settings.out;
-  final format = renderer ?? settings.renderer ?? const TextRenderer();
+  final format = renderer ??
+      switch (settings.renderer) {
+        // A terminal's table goes only to the run's own output, not to a
+        // sink of the caller's, which may be a file.
+        RichRenderer() when out != null => const TextRenderer(),
+        final settled => settled ?? const TextRenderer(),
+      };
   final table = Comparison(
     columns: columns,
     title: title,

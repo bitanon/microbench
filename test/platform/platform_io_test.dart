@@ -84,6 +84,12 @@ void main() => print(detectRuntime());
       expect(t.lines, greaterThan(0));
     });
 
+    test('standard output: some size, and NO_COLOR read', () {
+      final t = io.outputTerminal();
+      expect(t.columns, greaterThan(0));
+      expect(t.color, (Platform.environment['NO_COLOR'] ?? '').isEmpty);
+    });
+
     test('not a child process; progress goes to standard error', () {
       expect(io.isProgressChild(), isFalse);
       expect(io.progressSink(), same(stderr));

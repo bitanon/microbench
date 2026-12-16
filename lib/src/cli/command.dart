@@ -236,14 +236,20 @@ int _report(List<String> args, void Function(String line) log) {
     final environment = measuredOn(tables);
     final outs = parsed.all('out');
     final format = parsed['format'];
-    String render(String name) =>
-        renderReport(tables, rendererNamed(name, const {}), environment);
+    String render(Renderer renderer) =>
+        renderReport(tables, renderer, environment);
+    Renderer named(String name) => rendererNamed(name, const {});
+    // Rich on a terminal that shows ANSI escapes, when nothing picks a
+    // format.
     _logText(
         log,
-        render(format ??
-            (outs.isEmpty ? 'text' : formatOfPath(outs.first, const {}))));
+        render(switch ((format, outs)) {
+          (final f?, _) => named(f),
+          (null, [final first, ...]) => named(formatOfPath(first, const {})),
+          (null, _) => terminalRenderer() ?? const TextRenderer(),
+        }));
     for (final out in outs) {
-      _write(out, render(format ?? formatOfPath(out, const {})));
+      _write(out, render(named(format ?? formatOfPath(out, const {}))));
     }
     return parsed.has('fail-on-warning') &&
             tables.any((t) => t.warnings.isNotEmpty)

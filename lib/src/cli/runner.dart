@@ -174,7 +174,12 @@ String _baseName(String script) {
 /// measure together, which the runner starts and pools since a program on
 /// the web cannot start itself again (see [poolProcesses]):
 /// `microbench.share` gives it its share of each measurement, and
-/// `microbench.progress` has it print its progress for the runner.
+/// `microbench.progress` has it print its progress for the runner. Nor can
+/// it see the terminal or the environment, so [columns], the width of the
+/// terminal that shows rich tables (see [terminalRenderer]), goes as
+/// `microbench.columns`, and without [color] (see `NO_COLOR`),
+/// `microbench.color` is false: the program then shows its tables as a
+/// native program does there.
 ///
 /// Throws:
 /// - [ArgumentError] for an unknown [target].
@@ -186,6 +191,8 @@ List<RunStep> planRun(
   String? commit,
   String? program,
   int? share,
+  int? columns,
+  bool color = true,
 }) {
   final dart = Platform.resolvedExecutable;
   final name = _baseName(script);
@@ -198,6 +205,8 @@ List<RunStep> planRun(
       '-Dmicrobench.share=$share',
       '-Dmicrobench.progress=true',
     ],
+    if (columns != null) '-Dmicrobench.columns=$columns',
+    if (!color) '-Dmicrobench.color=false',
   ];
   final exe = Platform.isWindows ? '$base.exe' : base;
   return switch (target) {
@@ -382,6 +391,8 @@ Future<int> runBenchmarks(
     }
   }
   final baseline = targets.any(_onWeb) ? _Baseline.of(arguments) : null;
+  // How the runner shows tables, and tells a program on the web to.
+  final terminal = terminalRenderer();
   final scripts = findBenchmarks(paths);
   if (scripts.isEmpty) {
     log('No benchmark programs found in ${paths.join(', ')}');
@@ -420,6 +431,7 @@ Future<int> runBenchmarks(
       final failure = switch (_pooledRun(target, args)) {
         final pooled? => await _measurePooled(script, target, pooled,
             baseline: compared,
+            terminal: terminal,
             outputDir: outputDir,
             commit: commit,
             program: program,
@@ -428,6 +440,7 @@ Future<int> runBenchmarks(
             log: log),
         null => await _measureOnce(script, target, args,
             baseline: compared,
+            terminal: terminal,
             outputDir: outputDir,
             commit: commit,
             program: program,
@@ -651,13 +664,15 @@ final class _Baseline {
 /// Measures [script] on [target] in one process (see [planRun]), passing it
 /// [arguments], and compares its tables with [baseline], when given (see
 /// [_Baseline.compare]): it then saves them to the file of `--save`, or
-/// else to one in [outputDir]. A message if a step failed or a cell
-/// regressed, else `null`.
+/// else to one in [outputDir]. A program on the web shows its tables as
+/// [terminal] says, when given (see [planRun]). A message if a step failed
+/// or a cell regressed, else `null`.
 Future<String?> _measureOnce(
   String script,
   String target,
   List<String> arguments, {
   required _Baseline? baseline,
+  required RichRenderer? terminal,
   required String outputDir,
   required String? commit,
   required String program,
@@ -674,7 +689,9 @@ Future<String?> _measureOnce(
       arguments: run?.arguments ?? arguments,
       outputDir: outputDir,
       commit: commit,
-      program: program)) {
+      program: program,
+      columns: terminal?.width,
+      color: outputTerminal().color)) {
     final failure = await runStep(step,
         environment: environment,
         label: label,
@@ -792,15 +809,16 @@ void _checkPooled(ParsedArgs options) {
 /// Measures [script] on [target], a web one, in the processes [pooled]
 /// asks for: compiles it once as one of them (see [planRun]), runs it in
 /// each (see [poolProcesses]) with the display `--progress` asks for,
-/// reports their pooled tables (see [reportPooled]) and compares them with
-/// [baseline], when given (see [_Baseline.compare]). A message if a step
-/// failed, a cell regressed or `--fail-on-warning` found a warning, else
-/// `null`.
+/// reports their pooled tables (see [reportPooled]), with [terminal] when
+/// nothing else picks the format, and compares them with [baseline], when
+/// given (see [_Baseline.compare]). A message if a step failed, a cell
+/// regressed or `--fail-on-warning` found a warning, else `null`.
 Future<String?> _measurePooled(
   String script,
   String target,
   ({ParsedArgs options, int processes}) pooled, {
   required _Baseline? baseline,
+  required RichRenderer? terminal,
   required String outputDir,
   required String? commit,
   required String program,
@@ -829,7 +847,7 @@ Future<String?> _measurePooled(
   await progress?.finish(summary: failure == null);
   if (failure != null) return failure;
   final tables = poolRuns(runs);
-  final warned = reportPooled(tables, options, log);
+  final warned = reportPooled(tables, options, log, terminal: terminal);
   return baseline?.compare(tables, program, options, log) ?? warned;
 }
 
@@ -919,15 +937,18 @@ Future<String?> _runProcess(
 /// Reports [tables], pooled from the processes of a program on the web
 /// (see [poolProcesses]), as the program reports its tables with
 /// `--processes` on the VM, for the options in [options]: on [log] in the
-/// format `--format` or the first `--out` names, else text; to the file of
-/// `--save`; and to each `--out`, in the format `--format` or its extension
-/// names. Each report ends with the notes and the machine. A message when
-/// `--fail-on-warning` finds a warning, else `null`.
+/// format `--format` or the first `--out` names, else with [terminal], the
+/// renderer of a terminal that shows ANSI escapes (see
+/// [terminalRenderer]), else text; to the file of `--save`; and to each
+/// `--out`, in the format `--format` or its extension names. Each report
+/// ends with the notes and the machine. A message when `--fail-on-warning`
+/// finds a warning, else `null`.
 String? reportPooled(
   List<Comparison> tables,
   ParsedArgs options,
-  void Function(String line) log,
-) {
+  void Function(String line) log, {
+  RichRenderer? terminal,
+}) {
   final (:bytes, :time) = unitsOf(options);
   final shown = [
     for (final t in tables) t.inUnits(bytes: bytes, time: time),
@@ -936,10 +957,12 @@ String? reportPooled(
   final outs = options.all('out');
   String report(String? path) => renderReport(
       shown,
-      rendererNamed(
-          options['format'] ??
-              (path == null ? 'text' : formatOfPath(path, const {})),
-          const {}),
+      switch ((options['format'], path)) {
+        (final format?, _) => rendererNamed(format, const {}),
+        (null, final path?) =>
+          rendererNamed(formatOfPath(path, const {}), const {}),
+        (null, null) => terminal ?? const TextRenderer(),
+      },
       environment);
   final text = report(outs.isEmpty ? null : outs.first).trimRight();
   if (text.isNotEmpty) log(text);

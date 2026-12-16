@@ -2,6 +2,7 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'comparison.dart';
 import 'format.dart';
@@ -462,6 +463,254 @@ class TextRenderer extends Renderer {
   @override
   String notes(List<String> notes) =>
       showWarnings ? _lines(notes, 'Note: ') : '';
+}
+
+/// Renders each suite as a table drawn with box characters, for a terminal.
+/// With [color], ANSI escapes show the suite name and the column headers in
+/// bold, each number in bold with its unit grey, the margins grey (yellow
+/// above 2%), ratios to the baseline green when faster and red when slower,
+/// and a green star on the best cell of each column.
+///
+/// `microbench` writes its tables with this renderer when they go to a
+/// terminal that shows ANSI escapes and no option picks another format: as
+/// wide as the terminal, and without colors when the `NO_COLOR`
+/// environment variable is set.
+///
+/// {@category Reporting}
+class RichRenderer extends Renderer {
+  /// Creates a renderer.
+  const RichRenderer({
+    this.color = true,
+    this.width,
+    this.margins = true,
+    this.showWarnings = true,
+  });
+
+  /// Whether to color the text with ANSI escapes.
+  final bool color;
+
+  /// The width of the terminal in characters, or `null` for no limit. A
+  /// suite whose table would not fit is written in plain text instead, as
+  /// [TextRenderer] writes it.
+  final int? width;
+
+  /// Whether cells show the 95% confidence margin of their time, such as
+  /// `±0.4%` (see [Measurement.relativeMargin]).
+  final bool margins;
+
+  /// Whether to list [Comparison.warnings] after the table, and a
+  /// report's notes (see [notes]) at its end.
+  final bool showWarnings;
+
+  String _paint(String code, String text) =>
+      color && text.isNotEmpty ? '\x1b[${code}m$text\x1b[0m' : text;
+
+  String _grey(String text) => _paint('90', text);
+
+  /// [text] and spaces after it to fill [width] characters on screen.
+  static String _pad(String text, String painted, int width) =>
+      '$painted${' ' * (width - _length(text))}';
+
+  /// The characters [text] takes on screen.
+  static int _length(String text) => text.runes.length;
+
+  /// The title in bold, on a line of its own; nothing without one.
+  @override
+  String header(Comparison table) {
+    final title = table.title;
+    return title == null ? '' : '${_paint('1', title)}\n';
+  }
+
+  @override
+  String suite(Comparison table, ComparisonSuite suite) {
+    final count = table.columns.length;
+    final rows = [
+      for (var r = 0; r < suite.rows.length; r++)
+        [
+          for (var c = 0; c < count; c++) _parts(table, table.cell(suite, r, c))
+        ],
+    ];
+    // Within a column: numbers right-aligned, margins after them, ratios
+    // right-aligned at its end.
+    final layouts = [
+      for (var c = 0; c < count; c++) _Layout(table.columns[c], rows, c),
+    ];
+    var nameWidth = _length(suite.name);
+    for (final row in suite.rows) {
+      nameWidth = math.max(nameWidth, _length(row.name));
+    }
+    final widths = [nameWidth, for (final l in layouts) l.width];
+    // Each column takes its width, a space on either side and a border.
+    final total = widths.fold(1, (sum, w) => sum + w + 3);
+    if (width case final limit? when total >= limit) {
+      return TextRenderer(margins: margins, showWarnings: showWarnings)
+          .suite(table, suite);
+    }
+    final segments = [for (final w in widths) '─' * (w + 2)];
+    String rule(String left, String middle, String right) =>
+        _grey('$left${segments.join(middle)}$right');
+    final bar = _grey('│');
+    String line(List<String> cells) => '$bar ${cells.join(' $bar ')} $bar';
+    final out = StringBuffer()
+      ..writeln(rule('╭', '┬', '╮'))
+      ..writeln(line([
+        _pad(suite.name, _paint('1', suite.name), nameWidth),
+        for (final l in layouts) _pad(l.header, _paint('1', l.header), l.width),
+      ]))
+      ..writeln(rule('├', '┼', '┤'));
+    for (var r = 0; r < rows.length; r++) {
+      final name = suite.rows[r].name;
+      out.writeln(line([
+        _pad(name, name, nameWidth),
+        for (var c = 0; c < count; c++) _cell(rows[r][c], layouts[c]),
+      ]));
+    }
+    out
+      ..writeln(rule('╰', '┴', '╯'))
+      ..writeln();
+    return out.toString();
+  }
+
+  /// The parts of [cell], in plain text, for [_Layout] and [_cell].
+  _Parts _parts(Comparison table, ComparisonCell cell) {
+    final m = cell.measurement;
+    if (m == null) {
+      return const (
+        value: '-',
+        margin: '',
+        wide: false,
+        best: false,
+        ratio: null
+      );
+    }
+    return (
+      value: table.metric.format(m),
+      margin: margins ? _margin(m).trimLeft() : '',
+      wide: m.relativeMargin > 0.02,
+      best: cell.isBest,
+      ratio: cell.ratio,
+    );
+  }
+
+  /// [parts] laid out in a column of [layout], painted.
+  String _cell(_Parts parts, _Layout layout) {
+    final (:value, :margin, :wide, :best, :ratio) = parts;
+    // The number in bold and its unit grey; a skipped cell's dash grey.
+    final space = value.indexOf(' ');
+    final painted = value == '-'
+        ? _grey(value)
+        : space < 0
+            ? _paint('1', value)
+            : '${_paint('1', value.substring(0, space))}'
+                '${_grey(value.substring(space))}';
+    final text = StringBuffer()
+      ..write(' ' * (layout.value - _length(value)))
+      ..write(painted);
+    if (layout.margin > 0) {
+      text
+        ..write(' ')
+        ..write(
+            _pad(margin, _paint(wide ? '33' : '90', margin), layout.margin));
+    }
+    if (layout.ratio > 0) {
+      final ratioText = _ratioText(ratio);
+      final plain = _rank(best, ratioText);
+      final shown = [
+        if (best) _paint('1;32', '★'),
+        if (ratioText != null) _paint(ratio! >= 1 ? '32' : '31', ratioText),
+      ].join(' ');
+      text
+        ..write('  ')
+        ..write(' ' * (layout.ratio - _length(plain)))
+        ..write(shown);
+    }
+    return '$text${' ' * (layout.width - layout.plainWidth())}';
+  }
+
+  /// The geomeans (see [Comparison.geomeans]), then the warnings when
+  /// [showWarnings].
+  @override
+  String footer(Comparison table) {
+    final out = StringBuffer();
+    final geomeans = table.geomeans;
+    if (geomeans.isNotEmpty) {
+      out
+        ..write(_grey('Geomean vs baseline: '))
+        ..write([
+          for (final (:row, :ratio, :cells) in geomeans)
+            '$row ${_paint(ratio >= 1 ? '32' : '31', _ratioText(ratio) ?? '')}'
+                ' ${_grey('($cells cells)')}',
+        ].join(_grey(' · ')))
+        ..write('\n\n');
+    }
+    if (showWarnings && table.warnings.isNotEmpty) {
+      for (final w in table.warnings) {
+        out.write('${_paint('33', 'Warning:')} $w\n');
+      }
+      out.write('\n');
+    }
+    return out.toString();
+  }
+
+  /// Each note after a grey `Note:`, unless not [showWarnings].
+  @override
+  String notes(List<String> notes) => showWarnings && notes.isNotEmpty
+      ? '${[for (final n in notes) '${_grey('Note:')} $n\n'].join()}\n'
+      : '';
+}
+
+/// The parts of a cell of a [RichRenderer] table, in plain text: its value,
+/// its margin and whether that is wide (above 2%), whether it is the best
+/// of its column, and its ratio to the baseline.
+typedef _Parts = ({
+  String value,
+  String margin,
+  bool wide,
+  bool best,
+  double? ratio,
+});
+
+/// `6.74× faster` or `2.5× slower` for [ratio], a score over the
+/// baseline's, even `1×` when they are equal to two decimals; `null` with
+/// none, or when it is not positive.
+String? _ratioText(double? ratio) {
+  if (ratio == null || ratio <= 0) return null;
+  final faster = ratio >= 1;
+  return '${formatDecimal(faster ? ratio : 1 / ratio)}× '
+      '${faster ? 'faster' : 'slower'}';
+}
+
+/// The end of a cell in plain text: a star when [best], then [ratio].
+String _rank(bool best, String? ratio) =>
+    [if (best) '★', if (ratio != null) ratio].join(' ');
+
+/// How the cells of one column of a [RichRenderer] table line up: the
+/// widths of their [value], [margin] and [ratio] parts, and of the column.
+final class _Layout {
+  _Layout(this.header, List<List<_Parts>> rows, int column) {
+    for (final row in rows) {
+      final p = row[column];
+      value = math.max(value, RichRenderer._length(p.value));
+      margin = math.max(margin, RichRenderer._length(p.margin));
+      ratio = math.max(
+          ratio, RichRenderer._length(_rank(p.best, _ratioText(p.ratio))));
+    }
+    width = math.max(RichRenderer._length(header), plainWidth());
+  }
+
+  /// The column header.
+  final String header;
+
+  /// The width of the widest part of its kind.
+  var value = 0, margin = 0, ratio = 0;
+
+  /// The width of the column.
+  late final int width;
+
+  /// The width of a cell's parts laid out: a space before the margin, two
+  /// before the ratio.
+  int plainWidth() =>
+      value + (margin > 0 ? 1 + margin : 0) + (ratio > 0 ? 2 + ratio : 0);
 }
 
 /// Renders each table as one line of JSON (see [Comparison.toJson]), so a

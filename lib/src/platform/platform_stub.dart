@@ -101,6 +101,33 @@ StringSink progressSink() => _PrintSink();
       color: false,
     );
 
+/// The width of the terminal the `microbench` runner shows this program's
+/// output on, when it shows rich tables; 0 otherwise.
+const _definedColumns = int.fromEnvironment('microbench.columns');
+
+/// Whether the `microbench` runner allows colors, as `NO_COLOR` says.
+const _definedColor =
+    bool.fromEnvironment('microbench.color', defaultValue: true);
+
+/// Where the `microbench` runner shows what this program prints, as it
+/// tells it in the `microbench.columns` and `microbench.color` defines:
+/// a terminal of that many columns that shows ANSI escapes; otherwise none.
+({
+  bool terminal,
+  bool ansi,
+  int columns,
+  String? term,
+  bool ci,
+  bool color,
+}) outputTerminal() => (
+      terminal: _definedColumns > 0,
+      ansi: true,
+      columns: _definedColumns,
+      term: null,
+      ci: false,
+      color: _definedColor,
+    );
+
 /// The microseconds since some fixed moment.
 int Function() progressClock() {
   final watch = Stopwatch()..start();

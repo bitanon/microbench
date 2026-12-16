@@ -21,11 +21,13 @@ import 'package:microbench/src/environment.dart'
 import 'package:microbench/src/run_main.dart'
     show
         ProgressPlatform,
+        outputTerminalZoneKey,
         processShareZoneKey,
         programUsage,
         progressElsewhereZoneKey,
         progressZoneKey,
         runAgainZoneKey;
+import 'package:microbench/src/suite.dart' show runDeclared;
 import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
@@ -795,6 +797,51 @@ Future<void> main(List<String> args) async {
           () => compareTable(columns: ['x'], suites: oneRow(20))));
       expect(exitCode, 1);
       expect(File(out).readAsStringSync(), contains('regression'));
+    });
+
+    test(
+        'declared suites without microbench: rich on a terminal, plain '
+        'elsewhere', () async {
+      /// What [body] writes to standard output on a terminal of 120
+      /// columns that shows colors.
+      Future<String> onTerminal(Future<void> Function() body) =>
+          standardOutputOf(() => runZoned(body, zoneValues: {
+                outputTerminalZoneKey: (
+                  terminal: true,
+                  ansi: true,
+                  columns: 120,
+                  term: 'xterm',
+                  ci: false,
+                  color: true,
+                ),
+              }));
+
+      /// Declares one benchmark and runs it with [settings], which tables go
+      /// to standard output when they name no sink.
+      Future<void> declared([RunSettings settings = const RunSettings()]) =>
+          RunSettings(
+            options: single,
+            out: settings.out,
+            renderer: settings.renderer,
+          ).apply(() {
+            benchmark('r', () => 1);
+            return runDeclared();
+          });
+
+      expect(await onTerminal(declared), contains('\x1b[90m╭'));
+      // With a format picked, written elsewhere or not on a terminal, as
+      // here, they stay plain.
+      final picked = await onTerminal(
+          () => declared(const RunSettings(renderer: TextRenderer())));
+      expect(picked, isNotEmpty);
+      expect(picked, isNot(contains('╭')));
+      final out = StringBuffer();
+      expect(await onTerminal(() => declared(RunSettings(out: out))), '');
+      expect(out.toString(), isNotEmpty);
+      expect(out.toString(), isNot(contains('╭')));
+      final plain = await standardOutputOf(declared);
+      expect(plain, isNotEmpty);
+      expect(plain, isNot(contains('╭')));
     });
 
     test('--baseline follows a Markdown report in Markdown', () async {

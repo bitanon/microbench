@@ -190,6 +190,28 @@ StringSink progressSink() => stderr;
   );
 }
 
+/// Where standard output goes, for choosing how tables look.
+({
+  bool terminal,
+  bool ansi,
+  int columns,
+  String? term,
+  bool ci,
+  bool color,
+}) outputTerminal() {
+  final env = Platform.environment;
+  final terminal = stdout.hasTerminal;
+  return (
+    terminal: terminal,
+    ansi: stdout.supportsAnsiEscapes,
+    // Tests never run on a terminal.
+    columns: terminal ? stdout.terminalColumns : 80, // coverage:ignore-line
+    term: env['TERM'],
+    ci: !const {null, '', 'false'}.contains(env['CI']),
+    color: (env['NO_COLOR'] ?? '').isEmpty,
+  );
+}
+
 /// The microseconds since some fixed moment.
 int Function() progressClock() {
   final watch = Stopwatch()..start();

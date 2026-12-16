@@ -1,10 +1,23 @@
 # _next_
 
 A run of several programs keeps every program's results in `--save`,
-`--update` and `--out`, `--baseline` compares each program with its own, and
-`--processes` and `--baseline` work on the `js` and `wasm` targets.
+`--update` and `--out`, `--baseline` compares each program with its own,
+`--processes` and `--baseline` work on the `js` and `wasm` targets, and a
+terminal shows the tables in a box with colors.
 
 - 🔧 **Improvements**
+  - On a terminal, the tables show in a box with colors, like the progress
+    panel: bold numbers with grey units, margins yellow above 2%, green and
+    red ratios and a star on the best cell. `RichRenderer` draws them, and
+    `--format=rich` picks it. It is the default when standard output is a
+    terminal with ANSI escapes, `TERM` is not `dumb`, the `CI` variable is
+    not set, and neither `--format` nor `--out` names a format; elsewhere
+    the default stays `text`, which `--format=text` also picks. `NO_COLOR`
+    keeps the box without colors, and a table wider than the terminal is
+    written as text. The runner passes its terminal's width and `NO_COLOR`
+    to a program on the `js` and `wasm` targets. A `compareTable` that
+    writes to an `out:` of its caller's gets text unless it is given
+    `renderer:`.
   - `--processes` (and `--full`, which measures in 3) works on the `js` and
     `wasm` targets. A program on the web cannot start itself again, so it
     measured in one process, and V8 can run a whole process in a slower

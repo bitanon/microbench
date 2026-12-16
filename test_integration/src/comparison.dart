@@ -191,6 +191,7 @@ Future<void> comparisons() async {
   section('Renderers');
   for (final renderer in <Renderer>[
     const TextRenderer(),
+    const RichRenderer(color: false),
     const MarkdownRenderer(),
     const HtmlRenderer(),
     const JsonRenderer(),
