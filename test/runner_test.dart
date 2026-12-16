@@ -7,16 +7,45 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:microbench/microbench.dart' show Comparison;
+import 'package:microbench/microbench.dart'
+    show Comparison, ComparisonRow, ComparisonSuite, Measurement, Statistic;
+import 'package:microbench/src/args.dart';
 import 'package:microbench/src/cli/runner.dart';
 import 'package:microbench/src/frames.dart';
+import 'package:microbench/src/progress.dart';
+import 'package:microbench/src/run_main.dart' show otherOptions, programOptions;
 import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
 
 import 'io_utils.dart';
 import 'utils.dart';
+
+/// Whether `node` runs here, for the tests of the web targets.
+final _hasNode = () {
+  try {
+    return Process.runSync('node', const ['--version']).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
+}();
+
+/// [args] parsed as a program's options.
+ParsedArgs _options(List<String> args) =>
+    parseArgs(args, const [...programOptions, ...otherOptions]);
+
+/// A table titled `T` with one cell, `g / r` in column `x`, of [cell].
+Comparison _table(Measurement cell) => Comparison(
+      title: 'T',
+      columns: ['x'],
+      suites: [
+        ComparisonSuite('g', [
+          ComparisonRow('r', [cell]),
+        ]),
+      ],
+    );
 
 void main() {
   final temp = tempDirPerTest();
@@ -115,6 +144,18 @@ void main() {
       }
     });
 
+    test('js and wasm: a share compiles a process the runner pools', () {
+      bool pooling(String a) =>
+          a.contains('microbench.share') || a.contains('microbench.progress');
+      for (final target in ['js', 'wasm']) {
+        final compile = planRun('x.dart', target, share: 3)[1] as RunCommand;
+        expect(compile.arguments.where(pooling),
+            ['-Dmicrobench.share=3', '-Dmicrobench.progress=true']);
+        expect((planRun('x.dart', target)[1] as RunCommand).arguments,
+            isNot(contains(predicate<String>(pooling))));
+      }
+    });
+
     test('rejects an unknown target', () {
       expect(
           () => planRun('x.dart', 'native'),
@@ -157,6 +198,138 @@ void main() {
               RunCommand(Platform.resolvedExecutable, [script], files: {}),
               output: (_) {}),
           startsWith('Failed with exit code 3: '));
+    });
+  });
+
+  group('poolProcesses', () {
+    /// A stand-in for a program on node: prints the lines of [path].
+    RunCommand printing(String path, Set<String> files) => RunCommand(
+        Platform.resolvedExecutable,
+        [
+          writeIn(
+              temp(),
+              'print.dart',
+              'import "dart:io";\nvoid main(List<String> a) => '
+                  'File(a.single).readAsLinesSync().forEach(print);\n'),
+          path,
+        ],
+        files: files);
+
+    test('runs each process, keeping the tables it saves and its progress',
+        () async {
+      final save = pathIn(temp(), 'process.jsonl');
+      final output = writeIn(
+          temp(),
+          'output.txt',
+          [
+            'the tables, as the program prints them',
+            '$childLinePrefix{"b":[],"r":0,"R":0,"q":0,"v":false,"n":1,'
+                '"d":"T / g / r"}',
+            ...frame(save,
+                '${jsonEncode(_table(Measurement.fromSamples([1, 2])))}\n'),
+          ].join('\n'));
+      final shown = StringBuffer();
+      final (:runs, :failure) = await poolProcesses(printing(output, {save}), 2,
+          progress: ProgressReporter(
+              mode: ProgressMode.plain,
+              out: shown,
+              state: ProgressState('t', 2),
+              statistic: Statistic.trimmedMean,
+              clock: () => 0));
+      expect(failure, isNull);
+      expect([
+        for (final run in runs)
+          run.single.suites.single.rows.single.cells.single!.sampleMicros,
+      ], [
+        [1, 2],
+        [1, 2],
+      ]);
+      // Kept, not written.
+      expect(File(save).existsSync(), isFalse);
+      expect('$shown', contains('[1/2] 1 T / g / r'));
+      expect('$shown', contains('[2/2] process done: 1 cells'));
+    });
+
+    test('a process that fails stops the run, with its standard error',
+        () async {
+      final script = writeIn(
+          temp(),
+          'fail.dart',
+          'import "dart:io";\nvoid main() { stderr.writeln("broken"); '
+              'exitCode = 3; }\n');
+      final node = RunCommand(Platform.resolvedExecutable, [script]);
+      final (:runs, :failure) = await poolProcesses(node, 3);
+      expect(runs, isEmpty);
+      expect(failure, 'Failed with exit code 3: $node\nbroken');
+    });
+
+    test('a process that does not start', () async {
+      final node = RunCommand(pathIn(temp(), 'missing'), const []);
+      final (:runs, :failure) =
+          await poolProcesses(node, 2, label: 'x.dart (js)');
+      expect(runs, isEmpty);
+      expect(failure, startsWith('Failed to start $node for x.dart (js): '));
+    });
+  });
+
+  group('reportPooled', () {
+    final cell = Measurement.fromSamples([1, 1.5, 2]);
+
+    test('shows the tables, saves them and writes each --out', () {
+      final save = pathIn(temp(), 'run.jsonl');
+      final md = pathIn(temp(), 'r.md');
+      final html = pathIn(temp(), 'r.html');
+      final lines = <String>[];
+      expect(
+          reportPooled([_table(cell)],
+              _options(['--save=$save', '--out=$md', '-o', html]), lines.add),
+          isNull);
+      // On the terminal in the format of the first --out.
+      expect(lines.single, contains('| g | r |'));
+      expect(lines.single, isNot(endsWith('\n')));
+      expect(
+          Comparison.parseAll(File(save).readAsStringSync())
+              .single
+              .suites
+              .single
+              .rows
+              .single
+              .cells
+              .single!
+              .sampleMicros,
+          [1, 1.5, 2]);
+      expect(File(md).readAsStringSync(), contains('| g | r |'));
+      expect(File(html).readAsStringSync(), contains('<table'));
+    });
+
+    test('in --format, else text', () {
+      final lines = <String>[];
+      reportPooled([_table(cell)], _options([]), lines.add);
+      expect(lines.single, isNot(contains('| g | r |')));
+      final md = pathIn(temp(), 'r.md');
+      reportPooled(
+          [_table(cell)], _options(['--format=md', '-o', md]), lines.add);
+      expect(lines.last, contains('| g | r |'));
+      expect(File(md).readAsStringSync(), contains('| g | r |'));
+    });
+
+    test('--fail-on-warning: a message when a table has a warning', () {
+      // A run faster than 1 ns: its work was probably optimized away.
+      final warned = _table(fixed(0.0001));
+      expect(warned.warnings, isNotEmpty);
+      expect(reportPooled([warned], _options(['--fail-on-warning']), (_) {}),
+          'A table has a warning, and --fail-on-warning was given');
+      expect(reportPooled([warned], _options([]), (_) {}), isNull);
+      final steady = _table(fixed(1));
+      expect(steady.warnings, isEmpty);
+      expect(reportPooled([steady], _options(['--fail-on-warning']), (_) {}),
+          isNull);
+    });
+
+    test('nothing on the terminal without tables', () {
+      final lines = <String>[];
+      reportPooled(const [], _options([]), lines.add);
+      expect(lines, isEmpty);
     });
   });
 
@@ -434,6 +607,109 @@ void main(List<String> args) =>
               log: (_) {}),
           throwsWith<FormatException>('FormatException: with several '
               'programs, --out takes a built-in --format\ntsv'));
+    });
+
+    test('refuses before anything runs what a run it pools would', () async {
+      final script = writeIn(temp(), 'ok_benchmark.dart', okScript);
+      for (final (arguments, message) in [
+        (
+          ['--processes=2', '--format=tsv'],
+          'with several processes on js or wasm, --format takes a built-in '
+              'format\ntsv'
+        ),
+        (['--full', '--statistic=mode'], 'unknown --statistic\nmode'),
+      ]) {
+        var ran = false;
+        await expectLater(
+            runBenchmarks([script],
+                targets: ['jit', 'wasm'],
+                arguments: arguments,
+                log: (_) => ran = true),
+            throwsWith<FormatException>('FormatException: $message'));
+        expect(ran, isFalse);
+      }
+    });
+
+    group('on the web, several processes', () {
+      // Under build/, so the program resolves package:microbench.
+      final build = buildDirPerTest('pooled_');
+
+      test('are started and pooled by the runner', () async {
+        final script = writeIn(build(), 'pooled_benchmark.dart', '''
+import 'package:microbench/microbench.dart';
+
+void main(List<String> args) => microbench(args, () {
+      print('text between tables');
+      suite('pooled', () => benchmark('r', () => 'pooled'.length));
+    });
+''');
+        final saved = pathIn(build(), 'run.jsonl');
+        final report = pathIn(build(), 'run.md');
+        final lines = <String>[];
+        final code = await runBenchmarks([
+          script
+        ], targets: [
+          'js'
+        ], arguments: [
+          '--quick',
+          '--samples=4',
+          '--warmup=1',
+          '--processes=2',
+          // Shown as lines, since standard error is not a terminal.
+          '--progress=plain',
+          '--save=$saved',
+          '--out=$report',
+        ], outputDir: pathIn(build(), 'out'), log: lines.add);
+        final output = lines.join('\n');
+        expect(code, 0, reason: output);
+        final cell = savedCell(saved);
+        expect(cell.processRounds, hasLength(2));
+        expect(cell.sampleMicros, hasLength(4));
+        expect(File(report).readAsStringSync(), contains('| pooled | r |'));
+        // The pooled tables, in the format of the first --out, and none of
+        // what the processes print.
+        expect(output, contains('| pooled | r |'));
+        expect(output, isNot(contains('text between tables')));
+        expect(output, isNot(contains('#microbench:')));
+        expect(output, isNot(contains(childLinePrefix)));
+      },
+          skip: _hasNode ? false : 'node is not installed',
+          timeout: const Timeout(Duration(minutes: 3)));
+
+      test('are not started when the program does not compile', () async {
+        final script =
+            writeIn(build(), 'broken_benchmark.dart', 'void main( {\n');
+        final lines = <String>[];
+        final code = await runBenchmarks([script],
+            targets: ['js'],
+            arguments: ['--processes=2', '--progress=off'],
+            outputDir: pathIn(build(), 'out'),
+            log: lines.add);
+        expect(code, 1);
+        expect(lines.last, startsWith('Failed with exit code '));
+        expect(lines.last, contains('compile js'));
+      }, timeout: const Timeout(Duration(minutes: 2)));
+
+      test('stop at a process that fails', () async {
+        final script = writeIn(build(), 'throws_benchmark.dart', '''
+import 'package:microbench/microbench.dart';
+
+void main(List<String> args) => microbench(args, () {
+      throw StateError('broken');
+    });
+''');
+        final lines = <String>[];
+        final code = await runBenchmarks([script],
+            targets: ['js'],
+            arguments: ['--quick', '--processes=2', '--progress=off'],
+            outputDir: pathIn(build(), 'out'),
+            log: lines.add);
+        expect(code, 1);
+        expect(lines.last, startsWith('Failed with exit code '));
+        expect(lines.last, contains('broken'));
+      },
+          skip: _hasNode ? false : 'node is not installed',
+          timeout: const Timeout(Duration(minutes: 3)));
     });
 
     test('runs each program in order and reports failures', () async {

@@ -3,7 +3,7 @@
 
 import 'package:microbench/microbench.dart';
 import 'package:microbench/src/pool.dart'
-    show PooledRuns, SavedRun, isProgramTable, replaceProgramTables;
+    show PooledRuns, SavedRun, isProgramTable, poolRuns, replaceProgramTables;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -137,6 +137,67 @@ void main() {
     test('table counts the tables of each title', () {
       final runs = PooledRuns(const []);
       expect([runs.table('T'), runs.table(null), runs.table('T')], [0, 0, 1]);
+    });
+  });
+
+  group('poolRuns', () {
+    test(
+        "the last run's tables, each cell pooled with the others' at its "
+        'place', () {
+      final pooled = poolRuns([
+        [_table('T', 10), _table('T', 100)],
+        [_table('T', 20), _table('T', 200)],
+        [_table('T', 30), _table('T', 300)],
+      ]);
+      expect(pooled, hasLength(2));
+      final [first, second] = pooled;
+      List<double> samples(Comparison t, int row, int column) =>
+          t.suites.single.rows[row].cells[column]!.sampleMicros;
+      // The last run first, as the last process of --processes pools them.
+      expect(samples(first, 0, 0), [30, 31, 10, 11, 20, 21]);
+      expect(samples(first, 1, 0), [33, 13, 23]);
+      expect(samples(second, 0, 1), [302, 102, 202]);
+      expect(first.suites.single.rows[1].cells[1], isNull);
+    });
+
+    test('keeps what each table and suite says of itself', () {
+      final last = Comparison(
+        title: 'T',
+        columns: ['x'],
+        suiteHeader: 'S',
+        rowHeader: 'R',
+        metric: Metric.runtime,
+        baseline: 1,
+        alpha: 0.01,
+        environment: const {'runtime': 'js'},
+        suites: [
+          ComparisonSuite(
+              'g',
+              [
+                ComparisonRow('a', [
+                  _m(const [5])
+                ]),
+              ],
+              baseline: -1),
+        ],
+      );
+      final [table] = poolRuns([
+        [last],
+      ]);
+      expect(table.title, 'T');
+      expect(table.columns, ['x']);
+      expect(table.suiteHeader, 'S');
+      expect(table.rowHeader, 'R');
+      expect(table.metric, Metric.runtime);
+      expect(table.baseline, 1);
+      expect(table.alpha, 0.01);
+      expect(table.environment, {'runtime': 'js'});
+      expect(table.suites.single.baseline, -1);
+      expect(table.suites.single.rows.single.cells.single!.sampleMicros, [5]);
+    });
+
+    test('none from no runs', () {
+      expect(poolRuns(const []), isEmpty);
     });
   });
 

@@ -281,6 +281,8 @@ The JS and Wasm targets run on Node.js. Wasm requires a Dart SDK with
 write files, so it prints them, and the runner writes the files `--save`
 and `--out` name. `--baseline` and `--update` read a file, so they need a
 native runtime: save each web run and compare them with `microbench diff`.
+With `--processes` or `--full`, the runner starts each process of a web
+program and pools their samples, since the program cannot start itself.
 
 ## 📝 Report files
 

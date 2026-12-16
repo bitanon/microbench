@@ -269,6 +269,23 @@ void main() {
     final step = await _savedTimer(webSaved);
     checkThat('the js target times in steps under 1 ms',
         step != null && step < 1000000);
+
+    // A program on node cannot start itself again: with --processes, the
+    // runner starts each process and pools their samples.
+    final pooledSaved = path('pooled.jsonl');
+    final pooled = await _microbench([
+      '--quick',
+      '--processes=2',
+      '--target=js',
+      '--out-dir=${path('js')}',
+      '--save=$pooledSaved',
+      script.path,
+    ]);
+    check('the js target pools --processes', pooled.exitCode, 0);
+    check('the js target saved cells of 2 processes',
+        await _savedProcesses(pooledSaved), 2);
+    checkThat('the runner showed the pooled tables',
+        '${pooled.stdout}'.contains('Strings'));
   } else {
     print('js target => SKIPPED: node is not installed');
   }
@@ -380,6 +397,14 @@ Future<String?> _savedTitle(String path) async {
   if (!File(path).existsSync()) return null;
   final tables = Comparison.parseAll(File(path).readAsStringSync());
   return tables.isEmpty ? null : tables.first.suites.single.name;
+}
+
+/// The processes the first cell saved in [path] was measured in.
+Future<int?> _savedProcesses(String path) async {
+  if (!File(path).existsSync()) return null;
+  final tables = Comparison.parseAll(File(path).readAsStringSync());
+  if (tables.isEmpty) return null;
+  return tables.first.suites.first.rows.first.cells.first?.processRounds.length;
 }
 
 /// The timer step, in nanoseconds, saved with the first table in [path].

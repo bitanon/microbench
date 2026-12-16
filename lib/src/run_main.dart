@@ -287,6 +287,13 @@ RunSettings _settings(
   );
 }
 
+/// Checks the options of [args] that a program checks before it measures,
+/// with the built-in formats only.
+///
+/// Throws:
+/// - [FormatException] if one is invalid.
+void checkProgramArgs(ParsedArgs args) => _settings(args, const {});
+
 /// The units that `--units` and `--time-unit` in [args] name; `null` for
 /// each not given.
 ({ByteUnits? bytes, TimeUnit? time}) unitsOf(ParsedArgs args) => (
@@ -320,16 +327,27 @@ void checkReadable(ParsedArgs args, {required bool readsFiles}) {
 /// measures, as the text of `MICROBENCH_PROCESS_SHARE`, for tests.
 const processShareZoneKey = #microbench.processShare;
 
+/// `MICROBENCH_PROCESS_SHARE` for programs compiled for the web, which read
+/// no environment variables and cannot start themselves again: set by the
+/// `microbench` runner, which starts and pools their processes with
+/// `--processes` (see `runBenchmarks`).
+const _definedShare = String.fromEnvironment('microbench.share');
+
+/// `MICROBENCH_PROGRESS` for programs compiled for the web: set with
+/// [_definedShare], so that each process reports its progress to the runner.
+const _definedProgress = bool.fromEnvironment('microbench.progress');
+
 /// How many processes this one splits each measurement with: the share a
 /// process of `--processes` gets from its parent in the
-/// `MICROBENCH_PROCESS_SHARE` environment variable; `null` in any other
-/// process.
+/// `MICROBENCH_PROCESS_SHARE` environment variable, or on the web from the
+/// runner; `null` in any other process.
 ///
 /// Throws:
 /// - [FormatException] if it is not a whole number of at least 1.
 int? _processShare() {
-  final text =
-      Zone.current[processShareZoneKey] as String? ?? platform.processShare();
+  final text = Zone.current[processShareZoneKey] as String? ??
+      platform.processShare() ??
+      (_definedShare.isEmpty ? null : _definedShare);
   if (text == null) return null;
   final n = int.tryParse(text);
   if (n == null || n < 1) {
@@ -369,14 +387,24 @@ const _reportOnly = {
 };
 
 /// The arguments for another process of `--processes`: the options of
-/// [args] but [_reportOnly], measuring in one process, then the program's
-/// own arguments.
-List<String> _otherProcessArgs(ParsedArgs args) => [
+/// [args] but [_reportOnly], measuring in one process, saving to [save]
+/// when given, then the program's own arguments.
+List<String> otherProcessArgs(ParsedArgs args, {String? save}) => [
       ...args.canonical(except: _reportOnly),
       '--processes=1',
       '--format=json',
+      if (save != null) '--save=$save',
       ...args.rest,
     ];
+
+/// The processes a run of [args] measures in: `--processes`, else 3 with
+/// `--full`, else 1.
+///
+/// Throws:
+/// - [FormatException] if `--processes` is not a whole number of at least
+///   1.
+int processesOf(ParsedArgs args) =>
+    _positive(args, 'processes') ?? (args.has('full') ? 3 : 1);
 
 /// The zone key of a function that replaces starting this program again
 /// for `--processes` (see `runAgain` in `platform_io.dart`), for tests. It
@@ -412,7 +440,7 @@ typedef ProgressPlatform = ({
 });
 
 /// The cells in [tables]: rows times columns, per suite.
-int _cellCount(List<Comparison> tables) => [
+int cellCount(List<Comparison> tables) => [
       for (final t in tables)
         for (final g in t.suites) g.rows.length * t.columns.length,
     ].fold(0, (a, b) => a + b);
@@ -508,7 +536,7 @@ Future<Progress?> _progress(
         terminal: platform.progressTerminal(),
         sink: platform.progressSink(),
         clock: platform.progressClock(),
-        child: platform.isProgressChild(),
+        child: platform.isProgressChild() || _definedProgress,
       );
   // coverage:ignore-end
   final t = io.terminal;
@@ -566,6 +594,17 @@ Future<Progress?> _progress(
   return reporter;
 }
 
+/// The display `--progress` in [args] asks for while the `microbench`
+/// runner measures a program on the web in [processes] processes and pools
+/// them (see `runBenchmarks`); `null` for none.
+///
+/// Throws:
+/// - [FormatException] if an option of [args] is invalid.
+Future<Progress?> pooledProgress(ParsedArgs args, int processes) => _progress(
+    args,
+    _settings(args, const {}).options ?? MeasureOptions.standard,
+    processes);
+
 /// The cells of the other processes of `--processes`, measured one after
 /// another before this one, and the most memory any of them held; `null`
 /// with one process, or on the web, where a program cannot start itself
@@ -600,7 +639,7 @@ Future<({PooledRuns runs, int? peak})?> _otherProcesses(
   // coverage:ignore-end
   final runs = <List<Comparison>>[];
   int? peak;
-  final other = _otherProcessArgs(args);
+  final other = otherProcessArgs(args);
   final stop =
       progress == null ? null : platform.everyQuarterSecond(progress.tick);
   try {
@@ -608,7 +647,7 @@ Future<({PooledRuns runs, int? peak})?> _otherProcesses(
       progress?.startProcess(i);
       final (:tables, peak: own) =
           _sent(await runAgain(other, processes, progress?.childLine));
-      progress?.endProcess(_cellCount(tables));
+      progress?.endProcess(cellCount(tables));
       runs.add(tables);
       peak = _larger(peak, own);
     }
@@ -723,8 +762,9 @@ RunSettings environmentSettings([List<String>? args]) {
 /// `--filter` matches is written instead, one per line.
 ///
 /// On the web, `--out` and `--save` print their files between marker lines
-/// for the `microbench` runner to write (see `frame`), and `--baseline`,
-/// `--update` and `--processes` need `dart:io`. An invalid option prints
+/// for the `microbench` runner to write (see `frame`), `--baseline` and
+/// `--update` need `dart:io`, and `--processes` needs the runner, which
+/// starts the processes and pools them itself. An invalid option prints
 /// the usage and sets exit code 64; a regression against `--baseline` sets
 /// exit code 1.
 ///
@@ -751,8 +791,7 @@ Future<void> microbench(
     }
     checkReadable(command, readsFiles: platform.readsFiles());
     parsed = _settings(command, outer.formats, base: outer.options);
-    processes =
-        _positive(command, 'processes') ?? (command.has('full') ? 3 : 1);
+    processes = processesOf(command);
     share = _processShare();
     progress = command.has('list')
         ? null
@@ -857,7 +896,7 @@ Future<void> microbench(
         if (progress != null) runObserverKey: progress,
       },
     );
-    progress?.endProcess(saved?.measuredCells ?? _cellCount(tables));
+    progress?.endProcess(saved?.measuredCells ?? cellCount(tables));
     // The most memory the program held, saved with its last table. A
     // process of another's `--processes` sends this one its own.
     final peak = _larger(platform.peakMemory(), othersPeak);

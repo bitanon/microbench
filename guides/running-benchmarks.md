@@ -99,6 +99,13 @@ the rest of its output. `--baseline` and `--update` read a file, so they need
 a native target: save each web run with `--save` and compare them with
 `dart run microbench diff`.
 
+A program on the web cannot start itself again either, so with
+`--processes` or `--full` the runner runs it once per process and pools
+their samples, as a native program does itself. It then shows the pooled
+tables in the format of `--format` or the first `--out`, and writes
+`--save` and `--out` from them, in built-in formats only, without the text
+the program prints between its tables.
+
 ## Output
 
 ```sh

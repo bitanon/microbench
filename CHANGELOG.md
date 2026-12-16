@@ -1,9 +1,19 @@
 # _next_
 
 A run of several programs keeps every program's results in `--save`,
-`--update` and `--out`, and `--baseline` compares each program with its own.
+`--update` and `--out`, `--baseline` compares each program with its own, and
+`--processes` works on the `js` and `wasm` targets.
 
 - 🔧 **Improvements**
+  - `--processes` (and `--full`, which measures in 3) works on the `js` and
+    `wasm` targets. A program on the web cannot start itself again, so it
+    measured in one process, and V8 can run a whole process in a slower
+    mode. The runner now runs the program once per process and pools their
+    samples, as a native program does itself, with the same progress
+    display. It shows the pooled tables in the format of `--format` or the
+    first `--out`, writes `--save` and `--out` from them, in built-in
+    formats only, and leaves out the text the program prints between its
+    tables. `--baseline` and `--update` still need a native target.
   - Every table the runner measures records its program, by its path in
     the project, so `--baseline` and `--update` find a program's own
     tables in a file of several programs. In a file saved before, they use

@@ -69,6 +69,48 @@ final class PooledRuns {
       jsonEncode([title, occurrence, suite, row, column]);
 }
 
+/// The tables of the last of [runs], each the tables one process of the same
+/// program saved, with every cell pooled with the other runs' cells at the
+/// same place (see [PooledRuns.cell]), as the last process of `--processes`
+/// pools them while it measures. Empty when [runs] is.
+List<Comparison> poolRuns(List<List<Comparison>> runs) {
+  if (runs.isEmpty) return const [];
+  final others = PooledRuns(runs.sublist(0, runs.length - 1));
+  return [
+    for (final table in runs.last) _pooledTable(table, others),
+  ];
+}
+
+/// [table] with each cell pooled with those of [others].
+Comparison _pooledTable(Comparison table, PooledRuns others) {
+  final occurrence = others.table(table.title);
+  return Comparison(
+    columns: table.columns,
+    title: table.title,
+    suiteHeader: table.suiteHeader,
+    rowHeader: table.rowHeader,
+    metric: table.metric,
+    baseline: table.baseline,
+    alpha: table.alpha,
+    environment: table.environment,
+    suites: [
+      for (final suite in table.suites)
+        ComparisonSuite(
+          suite.name,
+          [
+            for (final row in suite.rows)
+              ComparisonRow(row.name, [
+                for (var c = 0; c < row.cells.length; c++)
+                  others.cell(table.title, occurrence, suite.name, row.name,
+                      table.columns[c], row.cells[c]),
+              ]),
+          ],
+          baseline: suite.baseline,
+        ),
+    ],
+  );
+}
+
 /// Whether [table], from a saved run, was measured by [program], the name
 /// the `microbench` runner gives the program running now (see
 /// `runnerProgram`). When the table or this program has no name, as for a

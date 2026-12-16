@@ -244,8 +244,10 @@ in about the same time. Most of the difference between runs comes from the
 process itself, not from too few samples in one: on a codec library's
 UTF-8 rows, 3 processes of 40 samples drifted between runs as little as 3
 of 120. A pooled cell reports a confidence margin, which widens when the
-processes disagree. `--processes` needs a native runtime: a program on the web measures in one
-process.
+processes disagree. A program on the web cannot start itself again, so on
+the `js` and `wasm` targets the runner starts each process and pools them
+itself; run without the runner, as with `node`, such a program measures in
+one process.
 
 The processes run one after another, never at once, and none is pinned to
 a core. On an 8-core machine, cells that allocate a lot (decoding 1 MB into
