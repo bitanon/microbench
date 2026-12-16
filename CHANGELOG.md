@@ -12,6 +12,11 @@ A run of several programs keeps every program's results in `--save`,
     several programs.
   - `microbench diff` over a file of several programs matches each cell
     within its program, and starts its label with the program's path.
+  - In AOT code, one aligned loop times every batch of a sync benchmark.
+    The compiler had copied it into some callers, so warmup and the rounds
+    timed with different copies, and the time it adds to a run depended on
+    where each copy landed: an empty run took 1.35-1.54 ns between builds,
+    and now 1.36.
 - 🐛 **Fixes**
   - `dart run microbench --save=FILE` over several programs (several paths,
     or a folder such as the default `benchmark/`) kept only the last

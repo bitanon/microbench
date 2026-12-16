@@ -174,6 +174,14 @@ final class _A4 extends AsyncBenchmark {
 }
 
 /// Times [n] runs of [b] on [watch], in ticks.
+///
+/// One compiled loop for every batch: AOT otherwise inlined it into some
+/// callers, so warmup sized the batches with one copy and the rounds timed
+/// them with another. Its loop starts on an aligned address, so where the
+/// rest of the program lands cannot change the time it adds to a run: out
+/// of line and unaligned, an empty run took 1.54 ns instead of 1.36.
+@pragma('vm:never-inline')
+@pragma('vm:align-loops')
 int _timeSync(SyncBenchmark b, int n, Stopwatch watch) {
   watch.reset();
   for (var i = 0; i < n; i++) {
