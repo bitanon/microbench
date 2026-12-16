@@ -19,7 +19,9 @@
   - The progress panel lists as many benchmarks as the terminal has room
     for, no longer at most 8, and sums up the others in one line by what
     they are doing: `+3 more: 1 warming up · 2 warmed up`. It follows the
-    terminal as it is resized.
+    terminal as it is resized. Like the tables, it stars the fastest
+    benchmark of the cell so far and shows `↓1.41×` on the others, no
+    longer `1.41× faster` against the first.
 
 # 0.10.3
 

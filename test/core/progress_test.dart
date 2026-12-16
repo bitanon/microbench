@@ -459,51 +459,80 @@ void main() {
           ..sample(0, 2)
           ..sample(1, 1)
           ..sample(2, i.isEven ? 3.9 : 4.1)
-          ..sample(3, 2.001);
+          ..sample(3, 1.001);
       }
       return r;
     }
 
     String plain(String line) => line.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '');
 
-    test('the spread, the ratio to the first, and when the run ends', () {
+    test('the spread, a star on the fastest, and when the run ends', () {
       final panel = measured(80).richPanel(600000000);
       final text = panel.map(plain).toList();
       expect(text[4], ' 10:00 elapsed · about 10 min left · done at 00:00');
-      expect(text, contains('   ○ a  ██████████      8/8  2 µs/run     ±0%'));
+      // As in the tables: the others show how many times slower they are
+      // than the fastest so far, b.
+      expect(text,
+          contains('   ○ a  ██████████      8/8  2 µs/run     ±0%    ↓2×'));
       expect(
-          text,
-          contains(
-              '   ○ b  ██████████      8/8  1 µs/run     ±0%    2× faster'));
-      expect(
-          text,
-          contains(
-              '   ○ c  ██████████      8/8  4 µs/run     ±2.4%  2× slower'));
-      // Equal to two decimals: the ratio still shows, as 1×.
-      expect(
-          text,
-          contains(
-              '   ● d  ██████████      8/8  2 µs/run     ±0%    1× slower'));
+          text, contains('   ○ b  ██████████      8/8  1 µs/run     ±0%    ★'));
+      expect(text,
+          contains('   ○ c  ██████████      8/8  4 µs/run     ±2.4%  ↓4×'));
+      // Equal to two decimals: the slowdown still shows, as 1×.
+      expect(text,
+          contains('   ● d  ██████████      8/8  1 µs/run     ±0%    ↓1×'));
       final colored = panel.join('\n');
-      // Yellow when the samples vary by more than 2%; the ratio colored by
-      // which way it goes.
+      // Yellow when the samples vary by more than 2%; the star green and
+      // the slowdowns red.
       expect(colored, contains('\x1b[33m±2.4%\x1b[0m'));
       expect(colored, contains('\x1b[90m±0%\x1b[0m'));
-      expect(colored, contains('\x1b[32m2× faster\x1b[0m'));
-      expect(colored, contains('\x1b[31m2× slower\x1b[0m'));
-      expect(colored, isNot(contains('≈')));
+      expect(colored, contains('\x1b[1;32m★\x1b[0m'));
+      expect(colored, contains('\x1b[31m↓4×\x1b[0m'));
+      expect(colored, isNot(contains('faster')));
+      expect(colored, isNot(contains('slower')));
     });
 
-    test('on a narrow terminal, the ratio goes first, then the spread', () {
-      final b = [
+    test('on a narrow terminal, the slowdown goes first, then the spread', () {
+      final c = [
         for (final columns in [80, 51, 44])
           measured(columns).richPanel(0).map(plain).firstWhere(
-                (l) => l.startsWith('   ○ b'),
+                (l) => l.startsWith('   ○ c'),
               ),
       ];
-      expect(b[0], endsWith('±0%    2× faster'));
-      expect(b[1], endsWith('1 µs/run     ±0%'));
-      expect(b[2], endsWith('1 µs/run'));
+      expect(c[0], endsWith('±2.4%  ↓4×'));
+      expect(c[1], endsWith('4 µs/run     ±2.4%'));
+      expect(c[2], endsWith('4 µs/run'));
+    });
+
+    test('the star waits for two times, and a time of 0 is the fastest', () {
+      List<String> panel(List<double?> times) {
+        final r = ProgressReporter(
+          mode: ProgressMode.rich,
+          out: StringBuffer(),
+          state: ProgressState('full', 1),
+          statistic: Statistic.median,
+          clock: () => 0,
+          columns: 80,
+        )
+          ..startProcess(1)
+          ..cellsStarting('T', 'g', 'c', ['a', 'b'])
+          ..measuring(['a', 'b'])
+          ..round(0, 1, 1, false);
+        for (var i = 0; i < times.length; i++) {
+          if (times[i] case final time?) r.sample(i, time);
+        }
+        return [
+          for (final line in r.richPanel(0).map(plain))
+            if (line.startsWith('   ○ ') || line.startsWith('   ● ')) line,
+        ];
+      }
+
+      // One time alone: nothing to compare with.
+      expect(panel([2, null]).first, endsWith('2 µs/run'));
+      // A time of 0 is the fastest; there is no finite ratio to it.
+      final zero = panel([0, 2]);
+      expect(zero.first, endsWith('★'));
+      expect(zero.last, endsWith('2 µs/run'));
     });
 
     test('the spread needs four samples, and a child sends it', () {

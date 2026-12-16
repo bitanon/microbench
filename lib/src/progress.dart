@@ -828,8 +828,10 @@ final class ProgressReporter implements Progress {
       final room = lines - 1 - rows.length;
       final count = state.benches.length;
       final shown = count <= room ? count : math.max(1, room - 1);
-      for (final b in state.benches.take(shown)) {
-        rows.add(_benchLine(b, nameWidth));
+      final times = [for (final b in state.benches) b.estimate(statistic)];
+      final best = _fastest(times);
+      for (var i = 0; i < shown; i++) {
+        rows.add(_benchLine(state.benches[i], nameWidth, times[i], best));
       }
       if (count > shown) rows.add(_hidden(state.benches.sublist(shown)));
     }
@@ -896,7 +898,10 @@ final class ProgressReporter implements Progress {
         '${_grey(unit)}${' ' * math.max(0, 11 - text.length - 4)}';
   }
 
-  String _benchLine(BenchProgress b, int nameWidth) {
+  /// The line of [b], whose time per run so far is [time], in a cell whose
+  /// fastest so far is [best] (see [_fastest]).
+  String _benchLine(
+      BenchProgress b, int nameWidth, double? time, double? best) {
     final name = b.name.length > nameWidth
         ? '${b.name.substring(0, nameWidth - 1)}…'
         : b.name.padRight(nameWidth);
@@ -921,7 +926,6 @@ final class ProgressReporter implements Progress {
           '${_grey('${formatDuration(b.firstWarm!)} →')} '
           '${formatDuration(b.bestWarm!)}';
     } else if (sampled) {
-      final estimate = b.estimate(statistic);
       final barCode = switch (b.phase) {
         Phase.done => '32',
         Phase.measuring => '36',
@@ -929,10 +933,10 @@ final class ProgressReporter implements Progress {
       };
       text = '${_bar(b.taken / math.max(of, 1), 10, barCode)}  '
           '${_grey('${b.taken}/$of'.padLeft(7))}'
-          '${estimate == null ? '' : '  ${_perRun(estimate)}'}';
+          '${time == null ? '' : '  ${_perRun(time)}'}';
       extras = [
         if (b.spread() case final spread?) _spread(spread),
-        if (_ratio(b) case final ratio?) ratio,
+        if (_rank(time, best) case final rank?) rank,
       ];
     } else if (b.phase == Phase.paused) {
       text = b.warmMicros > 0
@@ -951,7 +955,7 @@ final class ProgressReporter implements Progress {
       _ => name,
     };
     var line = '   $mark $label  $text';
-    // What does not fit is left out, the ratio first.
+    // What does not fit is left out, the rank first.
     for (final extra in extras) {
       final longer = '$line  $extra';
       if (_visible(longer) >= columns) break;
@@ -960,20 +964,28 @@ final class ProgressReporter implements Progress {
     return line;
   }
 
-  /// How [b] compares with the cell's first benchmark so far:
-  /// `1.41× faster`, even `1× faster` when the two are equal to two
-  /// decimals; `null` for the first, or before both have samples.
-  String? _ratio(BenchProgress b) {
-    final first = state.benches.first;
-    if (identical(b, first)) return null;
-    final base = first.estimate(statistic);
-    final mine = b.estimate(statistic);
-    if (base == null || mine == null || base <= 0 || mine <= 0) return null;
-    final faster = base >= mine;
-    final text = formatDecimal(faster ? base / mine : mine / base);
-    return faster
-        ? _paint('32', '$text× faster')
-        : _paint('31', '$text× slower');
+  /// The lowest of [times] once two or more are known, else `null`.
+  static double? _fastest(List<double?> times) {
+    double? best;
+    var known = 0;
+    for (final time in times) {
+      if (time == null) continue;
+      known++;
+      if (best == null || time < best) best = time;
+    }
+    return known >= 2 ? best : null;
+  }
+
+  /// How a benchmark of [time] per run compares with the [best] of its
+  /// cell so far, as the tables compare with the best of a column: a green
+  /// star on the best, else how many times slower in red, such as `↓1.43×`,
+  /// even `↓1×` when the two are equal to two decimals. `null` without a
+  /// [time] or a [best], and when there is no finite ratio (a best of 0).
+  String? _rank(double? time, double? best) {
+    if (time == null || best == null) return null;
+    if (time <= best) return _paint('1;32', '★');
+    if (best <= 0) return null;
+    return _paint('31', '↓${formatDecimal(time / best)}×');
   }
 
   /// [spread] as `±0.4%`, yellow above 2%, padded so ratios line up.

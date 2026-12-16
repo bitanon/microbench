@@ -156,18 +156,19 @@ doing, and how long is left:
  12:04 elapsed · about 19 min left · done at 23:41
 
  UTF-8 / decode / 1 KiB                                 round 5/8  ▶ B A
-   ✓ base_codecs   ██████████  120/120  2.71 µs/run  ±0.2%
-   ○ convertlib    █████░░░░░   60/120  1.92 µs/run  ±0.4%  1.41× faster
-   ● dart:convert  ████░░░░░░   47/120  2.38 µs/run  ±2.4%  1.14× faster
+   ✓ base_codecs   ██████████  120/120  2.71 µs/run  ±0.2%  ↓1.41×
+   ○ convertlib    █████░░░░░   60/120  1.92 µs/run  ±0.4%  ★
+   ● dart:convert  ████░░░░░░   47/120  2.38 µs/run  ±2.4%  ↓1.24×
    ◐ utf_codec     warming up 3.1 µs → 2.6 µs
    · hex           waiting
 ```
 
 Each benchmark shows its samples so far, its time per run, how much its
 samples vary (`±`: half their middle 50%, relative to their median;
-yellow above 2%) and how it compares with the cell's first benchmark so
-far. That `±` tells a noisy run early; it is not the table's margin,
-which needs every process. The panel lists as many benchmarks as the
+yellow above 2%) and, as in the tables, a star on the fastest benchmark of
+the cell so far or how many times slower than it, such as `↓1.41×`. That
+`±` tells a noisy run early; it is not the table's margin, which needs
+every process. The panel lists as many benchmarks as the
 terminal has room for, and one line counts the others by what they are
 doing, such as `+3 more: 1 warming up · 2 warmed up`. It follows the
 terminal as it is resized. Before measuring, `microbench` runs the program
