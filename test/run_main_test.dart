@@ -323,20 +323,28 @@ void main() {
         parseArgs(args, const [...programOptions, ...otherOptions]);
 
     test('refuses --baseline and --update where files cannot be read', () {
-      for (final name in ['baseline', 'update']) {
+      for (final (name, advice) in [
+        ('baseline', 'run the program with the microbench runner'),
+        ('update', 'measure every suite again with --save'),
+      ]) {
         expect(
             () => checkReadable(parsed(['--$name=a.jsonl']), readsFiles: false),
             throwsA(isA<FormatException>().having(
                 (e) => e.message,
                 'message',
                 startsWith('--$name reads a file, which needs dart:io; on the '
-                    'web, save each run with --save'))));
+                    'web, $advice'))));
       }
     });
 
     test('lets them be where files can be read, and the rest anywhere', () {
       checkReadable(parsed(['--baseline=a', '--update=b']), readsFiles: true);
       checkReadable(parsed(['--save=a', '-o', 'b.md']), readsFiles: false);
+    });
+
+    test('lets them be with --list, which reads neither', () {
+      checkReadable(parsed(['--list', '--baseline=a', '--update=b']),
+          readsFiles: false);
     });
   });
 

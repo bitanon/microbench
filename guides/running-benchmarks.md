@@ -95,9 +95,14 @@ program on the web cannot write files, so it prints each file `--save` and
 `#microbench:end`), and the runner writes it. The runner writes only the
 files it was asked for, and prints any other framed text as it is. Run
 without the runner, as with `node`, the program prints the marker lines with
-the rest of its output. `--baseline` and `--update` read a file, so they need
-a native target: save each web run with `--save` and compare them with
-`dart run microbench diff`.
+the rest of its output.
+
+Nor can a program on the web read a file, so the runner compares its run
+with `--baseline` itself: it reads the file before the program starts,
+has the program save its tables, and shows how they differ from the
+program's tables in the file, failing the run on a regression, as a native
+program does. `--update` needs a native target: on the web, measure every
+suite again with `--save`.
 
 A program on the web cannot start itself again either, so with
 `--processes` or `--full` the runner runs it once per process and pools

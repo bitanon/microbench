@@ -308,18 +308,21 @@ void checkProgramArgs(ParsedArgs args) => _settings(args, const {});
     );
 
 /// Refuses `--baseline` and `--update` where files cannot be read: on the
-/// web, unless [readsFiles].
+/// web, unless [readsFiles]. With `--list`, which measures nothing, neither
+/// reads its file.
 ///
 /// Throws:
 /// - [FormatException] if [args] give either without [readsFiles].
 void checkReadable(ParsedArgs args, {required bool readsFiles}) {
-  if (readsFiles) return;
-  for (final name in const ['baseline', 'update']) {
-    if (args.has(name)) {
-      throw FormatException('--$name reads a file, which needs dart:io; on '
-          'the web, save each run with --save and compare them with '
-          'microbench diff');
-    }
+  if (readsFiles || args.has('list')) return;
+  if (args.has('baseline')) {
+    throw const FormatException('--baseline reads a file, which needs '
+        'dart:io; on the web, run the program with the microbench runner, '
+        'which compares it for the program');
+  }
+  if (args.has('update')) {
+    throw const FormatException('--update reads a file, which needs dart:io; '
+        'on the web, measure every suite again with --save');
   }
 }
 
@@ -762,11 +765,11 @@ RunSettings environmentSettings([List<String>? args]) {
 /// `--filter` matches is written instead, one per line.
 ///
 /// On the web, `--out` and `--save` print their files between marker lines
-/// for the `microbench` runner to write (see `frame`), `--baseline` and
-/// `--update` need `dart:io`, and `--processes` needs the runner, which
-/// starts the processes and pools them itself. An invalid option prints
-/// the usage and sets exit code 64; a regression against `--baseline` sets
-/// exit code 1.
+/// for the `microbench` runner to write (see `frame`), `--update` needs
+/// `dart:io`, and `--baseline` and `--processes` need the runner, which
+/// compares the run, or starts the processes and pools them, itself. An
+/// invalid option prints the usage and sets exit code 64; a regression
+/// against `--baseline` sets exit code 1.
 ///
 /// {@category Measuring}
 Future<void> microbench(

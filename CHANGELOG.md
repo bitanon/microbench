@@ -2,7 +2,7 @@
 
 A run of several programs keeps every program's results in `--save`,
 `--update` and `--out`, `--baseline` compares each program with its own, and
-`--processes` works on the `js` and `wasm` targets.
+`--processes` and `--baseline` work on the `js` and `wasm` targets.
 
 - 🔧 **Improvements**
   - `--processes` (and `--full`, which measures in 3) works on the `js` and
@@ -13,7 +13,15 @@ A run of several programs keeps every program's results in `--save`,
     display. It shows the pooled tables in the format of `--format` or the
     first `--out`, writes `--save` and `--out` from them, in built-in
     formats only, and leaves out the text the program prints between its
-    tables. `--baseline` and `--update` still need a native target.
+    tables.
+  - `--baseline` works on the `js` and `wasm` targets. A program on the web
+    cannot read files, so it refused the option. The runner now reads the
+    file before the program starts, has the program save its tables, and
+    compares them, pooled or not, as a native program does: it shows the
+    changes and fails the run on a regression. A missing or unreadable file
+    stops the run before anything is compiled. `--update` still needs a
+    native target, and `--list` on the web ignores both, as it does on a
+    native one.
   - Every table the runner measures records its program, by its path in
     the project, so `--baseline` and `--update` find a program's own
     tables in a file of several programs. In a file saved before, they use

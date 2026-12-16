@@ -286,6 +286,19 @@ void main() {
         await _savedProcesses(pooledSaved), 2);
     checkThat('the runner showed the pooled tables',
         '${pooled.stdout}'.contains('Strings'));
+
+    // Nor can it read files: the runner compares the run with --baseline.
+    final compared = await _microbench([
+      '--quick',
+      '--target=js',
+      '--out-dir=${path('js')}',
+      '--baseline=$webSaved',
+      '--threshold=1000000',
+      script.path,
+    ]);
+    check('the js target compares with --baseline', compared.exitCode, 0);
+    checkThat('the runner compared the js run',
+        '${compared.stdout}'.contains('Compared with $webSaved:'));
   } else {
     print('js target => SKIPPED: node is not installed');
   }

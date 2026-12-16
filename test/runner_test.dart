@@ -172,6 +172,7 @@ void main() {
       final allowed = pathIn(temp(), 'out/sub/run.jsonl');
       final other = pathIn(temp(), 'other.txt');
       final lines = <String>[];
+      final written = <String, String>{};
       final failed = await runStep(
         RunCommand(Platform.resolvedExecutable, [
           script,
@@ -183,11 +184,13 @@ void main() {
           allowed
         }),
         output: lines.add,
+        onFile: (path, text) => written[path] = text,
       );
       expect(failed, isNull);
       expect(File(allowed).readAsStringSync(), 'a\nb\n');
       expect(File(other).existsSync(), isFalse);
       expect(lines, ['before', ...frame(other, 'c'), 'after']);
+      expect(written, {allowed: 'a\nb\n'});
     });
 
     test('a command with files: its exit code', () async {
@@ -672,9 +675,28 @@ void main(List<String> args) => microbench(args, () {
         expect(output, isNot(contains('text between tables')));
         expect(output, isNot(contains('#microbench:')));
         expect(output, isNot(contains(childLinePrefix)));
+
+        // The pooled tables, compared by the runner.
+        lines.clear();
+        final compared = await runBenchmarks([
+          script
+        ], targets: [
+          'js'
+        ], arguments: [
+          '--quick',
+          '--samples=4',
+          '--warmup=1',
+          '--processes=2',
+          '--progress=off',
+          '--baseline=$saved',
+          '--threshold=1000000',
+        ], outputDir: pathIn(build(), 'out'), log: lines.add);
+        expect(compared, 0, reason: lines.join('\n'));
+        expect(lines.join('\n'), contains('Compared with $saved:'));
+        expect(lines.join('\n'), contains('1 unchanged'));
       },
           skip: _hasNode ? false : 'node is not installed',
-          timeout: const Timeout(Duration(minutes: 3)));
+          timeout: const Timeout(Duration(minutes: 4)));
 
       test('are not started when the program does not compile', () async {
         final script =
@@ -710,6 +732,104 @@ void main(List<String> args) => microbench(args, () {
       },
           skip: _hasNode ? false : 'node is not installed',
           timeout: const Timeout(Duration(minutes: 3)));
+    });
+
+    test('on the web, reads --baseline before anything runs', () async {
+      final script = writeIn(temp(), 'ok_benchmark.dart', okScript);
+      final notSaved = writeIn(temp(), 'not_saved.jsonl', 'not json\n');
+      for (final (arguments, matcher) in [
+        (
+          ['--baseline=${pathIn(temp(), 'missing.jsonl')}'],
+          isA<FileSystemException>(),
+        ),
+        (['--baseline=$notSaved'], isA<FormatException>()),
+        // The program does not get --threshold: the runner compares.
+        (
+          ['--baseline=$notSaved', '--threshold=x'],
+          isA<FormatException>()
+              .having((e) => e.message, 'message', 'invalid --threshold'),
+        ),
+      ]) {
+        var ran = false;
+        await expectLater(
+            runBenchmarks([script],
+                targets: ['jit', 'js'],
+                arguments: arguments,
+                log: (_) => ran = true),
+            throwsA(matcher));
+        expect(ran, isFalse);
+      }
+    });
+
+    group('on the web, --baseline', () {
+      // Under build/, so the program resolves package:microbench.
+      final build = buildDirPerTest('baseline_');
+
+      /// The program fixed_benchmark.dart, whose one cell `T / g / r / x`
+      /// takes [micros] each time.
+      String program(double micros) =>
+          writeIn(build(), 'fixed_benchmark.dart', '''
+import 'package:microbench/microbench.dart';
+
+class Fixed extends Benchmark {
+  Fixed() : super('r', 1000);
+
+  @override
+  Future<Measurement> measure([
+    MeasureOptions options = MeasureOptions.standard,
+  ]) async =>
+      Measurement(
+        runtimeMicros: $micros,
+        bestMicros: $micros,
+        worstMicros: $micros,
+        deviationMicros: 0,
+        runs: 1000,
+        samples: 1,
+        size: 1000,
+      );
+}
+
+void main(List<String> args) => microbench(args, () async {
+      await compareTable(
+          title: 'T', columns: ['x'], suites: {'g': (_) => [Fixed()]});
+    });
+''');
+
+      test('is compared by the runner, before --save writes the same file',
+          () async {
+        final base = pathIn(build(), 'base.jsonl');
+        final lines = <String>[];
+        Future<int> run(String script, List<String> arguments) {
+          lines.clear();
+          return runBenchmarks([script],
+              targets: ['js'],
+              arguments: ['--progress=off', ...arguments],
+              outputDir: pathIn(build(), 'out'),
+              log: lines.add);
+        }
+
+        final script = program(10);
+        expect(await run(script, ['--save=$base']), 0,
+            reason: lines.join('\n'));
+        // Without --save, the program saves its tables for the runner.
+        expect(await run(script, ['--baseline=$base']), 0,
+            reason: lines.join('\n'));
+        expect(lines.join('\n'), contains('Compared with $base:'));
+        expect(lines.join('\n'), contains('1 unchanged'));
+
+        program(20);
+        expect(
+            await run(
+                script, ['--baseline=$base', '--threshold=10', '--save=$base']),
+            1,
+            reason: lines.join('\n'));
+        expect(lines.join('\n'), contains('T / g / r / x'));
+        expect(lines.join('\n'), contains('1 regression'));
+        expect(lines.last, 'A cell regressed against --baseline=$base');
+        expect(savedCell(base).runtimeMicros, 20);
+      },
+          skip: _hasNode ? false : 'node is not installed',
+          timeout: const Timeout(Duration(minutes: 4)));
     });
 
     test('runs each program in order and reports failures', () async {

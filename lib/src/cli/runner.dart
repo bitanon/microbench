@@ -7,9 +7,10 @@ import 'dart:io';
 
 import '../args.dart';
 import '../comparison.dart';
+import '../diff.dart';
 import '../environment.dart';
 import '../frames.dart';
-import '../pool.dart' show poolRuns, replaceProgramTables;
+import '../pool.dart' show isProgramTable, poolRuns, replaceProgramTables;
 import '../progress.dart' show Progress, childLinePrefix;
 import '../renderers.dart';
 import '../run_main.dart';
@@ -317,8 +318,14 @@ String? projectMicrobenchVersion(String directory) {
 /// [arguments] ask for several processes (`--processes`, or `--full`), the
 /// runner starts them and pools them (see [poolProcesses]), and reports the
 /// pooled tables itself (see [reportPooled]), without the text the program
-/// prints between them. Not with `--list`, `--baseline` or `--update`,
-/// which the program handles, or refuses, in one process.
+/// prints between them. Not with `--list` or `--update`, which the program
+/// handles, or refuses, in one process.
+///
+/// Nor can it read files, so the runner compares its run with `--baseline`
+/// itself, as the program does on a native runtime: it reads the file
+/// before anything runs, has the program save its tables instead, and
+/// logs how they differ from those of the program in the file. A cell
+/// slower by more than `--threshold` fails the run.
 ///
 /// Parameters:
 /// - [paths]: files and directories.
@@ -340,9 +347,11 @@ String? projectMicrobenchVersion(String directory) {
 /// - [FormatException] if [arguments] give `--save`, `--update` or `--out`
 ///   with more than one target, since one file holds the tables of one
 ///   runtime, or give several programs `--out` with a `--format` that is not
-///   built in; or, for a run the runner pools, give an invalid option or a
-///   `--format` that is not built in.
-/// - [FileSystemException] if a path does not exist.
+///   built in; or, for a run the runner pools or compares, give an invalid
+///   option, a `--format` that is not built in or a `--baseline` file that
+///   is not a saved run.
+/// - [FileSystemException] if a path, or the file of a `--baseline` the
+///   runner compares, does not exist.
 Future<int> runBenchmarks(
   List<String> paths, {
   List<String> targets = const ['aot'],
@@ -372,6 +381,7 @@ Future<int> runBenchmarks(
       _checkPooled(options);
     }
   }
+  final baseline = targets.any(_onWeb) ? _Baseline.of(arguments) : null;
   final scripts = findBenchmarks(paths);
   if (scripts.isEmpty) {
     log('No benchmark programs found in ${paths.join(', ')}');
@@ -406,32 +416,28 @@ Future<int> runBenchmarks(
     for (final target in targets) {
       final label = '$script ($target)';
       log('== $label ==');
-      if (_pooledRun(target, args) case final pooled?) {
-        final failure = await _measurePooled(script, target, pooled,
+      final compared = _onWeb(target) ? baseline : null;
+      final failure = switch (_pooledRun(target, args)) {
+        final pooled? => await _measurePooled(script, target, pooled,
+            baseline: compared,
             outputDir: outputDir,
             commit: commit,
             program: program,
             environment: environment,
             label: label,
-            log: log);
-        if (failure != null) {
-          log(failure);
-          failed++;
-        }
-        continue;
-      }
-      for (final step in planRun(script, target,
-          arguments: args,
-          outputDir: outputDir,
-          commit: commit,
-          program: program)) {
-        final failure = await runStep(step,
-            environment: environment, label: label, output: log);
-        if (failure != null) {
-          log(failure);
-          failed++;
-          break;
-        }
+            log: log),
+        null => await _measureOnce(script, target, args,
+            baseline: compared,
+            outputDir: outputDir,
+            commit: commit,
+            program: program,
+            environment: environment,
+            label: label,
+            log: log),
+      };
+      if (failure != null) {
+        log(failure);
+        failed++;
       }
     }
     // Saved even when it failed, as on a regression against --baseline.
@@ -543,23 +549,148 @@ void _writeFile(String path, String text) => File(path)
   ..parent.createSync(recursive: true)
   ..writeAsStringSync(text);
 
+/// Whether [target] compiles a program for the web, which cannot read
+/// files or start itself again, so the runner does it for the program.
+bool _onWeb(String target) => target == 'js' || target == 'wasm';
+
+/// The `--baseline` of a run, which the runner compares a program on the
+/// web with itself (see [runBenchmarks]): the program measures without it
+/// and saves its tables, which [compare] takes.
+final class _Baseline {
+  _Baseline._(this.path, this.threshold, this.tables);
+
+  /// The `--baseline` in [arguments], with its file read now, once for
+  /// every program and target: nothing writes the file before the last run
+  /// does, since `--save` and `--update` take a single target, and the
+  /// runner writes the files of several programs after the last. `null`
+  /// without `--baseline`, with `--list`, `--help` or `--version`, which
+  /// measure nothing, and when [arguments] are not a program's options,
+  /// which the program refuses.
+  ///
+  /// Throws:
+  /// - [FormatException] if an option is invalid, such as `--threshold`,
+  ///   which the program does not get, or the file is not a saved run.
+  /// - [FileSystemException] if the file cannot be read.
+  static _Baseline? of(List<String> arguments) {
+    final ParsedArgs options;
+    try {
+      options =
+          parseArgs(arguments, const [...programOptions, ...otherOptions]);
+    } on FormatException {
+      return null;
+    }
+    final path = options['baseline'];
+    if (path == null || const ['list', 'help', 'version'].any(options.has)) {
+      return null;
+    }
+    checkProgramArgs(options);
+    return _Baseline._(path, double.parse(options['threshold'] ?? '5') / 100,
+        Comparison.parseAll(File(path).readAsStringSync()));
+  }
+
+  /// The file.
+  final String path;
+
+  /// The smallest change that counts, as a fraction: 0.05 is 5%.
+  final double threshold;
+
+  /// The tables in [path].
+  final List<Comparison> tables;
+
+  /// [arguments] for a program on the web that measures for [compare]:
+  /// without `--baseline` and `--threshold`, and saving its tables to the
+  /// file of `--save`, or else to [save]. Returns them with the file.
+  static ({List<String> arguments, String save}) programArguments(
+      List<String> arguments, String save) {
+    final options =
+        parseArgs(arguments, const [...programOptions, ...otherOptions]);
+    final path = options['save'] ?? save;
+    return (
+      arguments: [
+        ...options.canonical(except: const {'baseline', 'threshold', 'save'}),
+        '--save=$path',
+        ...options.rest,
+      ],
+      save: path,
+    );
+  }
+
+  /// Compares [measured], the tables [program] measured, with those it
+  /// measured in [path] (see [isProgramTable]), which may hold the tables
+  /// of other programs too, as the program does on a native runtime: logs
+  /// how they differ, and returns a message if a cell got slower by more
+  /// than [threshold], else `null`.
+  String? compare(List<Comparison> measured, String program,
+      void Function(String line) log) {
+    final titles = {for (final t in measured) t.title};
+    final diff = BenchmarkDiff([
+      for (final t in tables)
+        if (isProgramTable(t, program, titles.contains(t.title))) t,
+    ], measured, threshold: threshold);
+    log('\nCompared with $path:\n\n${diff.render().trimRight()}');
+    return diff.regressions.isEmpty
+        ? null
+        : 'A cell regressed against --baseline=$path';
+  }
+}
+
+/// Measures [script] on [target] in one process (see [planRun]), passing it
+/// [arguments], and compares its tables with [baseline], when given (see
+/// [_Baseline.compare]): it then saves them to the file of `--save`, or
+/// else to one in [outputDir]. A message if a step failed or a cell
+/// regressed, else `null`.
+Future<String?> _measureOnce(
+  String script,
+  String target,
+  List<String> arguments, {
+  required _Baseline? baseline,
+  required String outputDir,
+  required String? commit,
+  required String program,
+  required Map<String, String> environment,
+  required String label,
+  required void Function(String line) log,
+}) async {
+  final run = baseline == null
+      ? null
+      : _Baseline.programArguments(
+          arguments, '$outputDir/${_baseName(script)}.run.jsonl');
+  List<Comparison>? measured;
+  for (final step in planRun(script, target,
+      arguments: run?.arguments ?? arguments,
+      outputDir: outputDir,
+      commit: commit,
+      program: program)) {
+    final failure = await runStep(step,
+        environment: environment,
+        label: label,
+        output: log, onFile: (path, text) {
+      if (path == run?.save) measured = Comparison.parseAll(text);
+    });
+    if (failure != null) return failure;
+  }
+  return baseline?.compare(measured ?? const [], program, log);
+}
+
 /// Performs [step] of the run named [label]: a message if it failed, else
 /// `null`.
 ///
 /// A command shares this terminal, except one with [RunCommand.files]:
 /// [output] gets each line of its standard output but the files it frames,
-/// which are written.
+/// which are written, and then given to [onFile].
 ///
 /// Parameters:
 /// - [step]: what to do.
 /// - [environment]: variables added to a command's environment.
 /// - [label]: the run, for a message.
 /// - [output]: where the lines of a [RunCommand.files] command go.
+/// - [onFile]: gets the path and text of each file such a command frames.
 Future<String?> runStep(
   RunStep step, {
   Map<String, String> environment = const {},
   String label = '',
   required void Function(String line) output,
+  void Function(String path, String text)? onFile,
 }) async {
   switch (step) {
     case WriteFile(:final path, :final content):
@@ -579,9 +710,10 @@ Future<String?> runStep(
           final reader = FrameReader(
             files,
             onLine: output,
-            onFile: (path, text) => File(path)
-              ..parent.createSync(recursive: true)
-              ..writeAsStringSync(text),
+            onFile: (path, text) {
+              _writeFile(path, text);
+              onFile?.call(path, text);
+            },
           );
           await Future.wait([
             process.stdout
@@ -604,16 +736,15 @@ Future<String?> runStep(
 /// processes and pools, with how many: on `js` and `wasm`, whose programs
 /// cannot start themselves again, when [arguments] ask for two or more
 /// (see [processesOf]); `null` otherwise, and when [arguments] are invalid
-/// or give `--list`, `--help`, `--version`, `--baseline` or `--update`,
-/// which the program handles, or refuses, in one process.
+/// or give `--list`, `--help`, `--version` or `--update`, which the program
+/// handles, or refuses, in one process.
 ({ParsedArgs options, int processes})? _pooledRun(
     String target, List<String> arguments) {
-  if (target != 'js' && target != 'wasm') return null;
+  if (!_onWeb(target)) return null;
   try {
     final options =
         parseArgs(arguments, const [...programOptions, ...otherOptions]);
-    if (const ['list', 'help', 'version', 'baseline', 'update']
-        .any(options.has)) {
+    if (const ['list', 'help', 'version', 'update'].any(options.has)) {
       return null;
     }
     final processes = processesOf(options);
@@ -645,13 +776,16 @@ void _checkPooled(ParsedArgs options) {
 
 /// Measures [script] on [target], a web one, in the processes [pooled]
 /// asks for: compiles it once as one of them (see [planRun]), runs it in
-/// each (see [poolProcesses]) with the display `--progress` asks for, and
-/// reports their pooled tables (see [reportPooled]). A message if a step
-/// failed, else `null`.
+/// each (see [poolProcesses]) with the display `--progress` asks for,
+/// reports their pooled tables (see [reportPooled]) and compares them with
+/// [baseline], when given (see [_Baseline.compare]). A message if a step
+/// failed, a cell regressed or `--fail-on-warning` found a warning, else
+/// `null`.
 Future<String?> _measurePooled(
   String script,
   String target,
   ({ParsedArgs options, int processes}) pooled, {
+  required _Baseline? baseline,
   required String outputDir,
   required String? commit,
   required String program,
@@ -678,7 +812,10 @@ Future<String?> _measurePooled(
       steps.last as RunCommand, processes,
       environment: environment, label: label, progress: progress);
   await progress?.finish(summary: failure == null);
-  return failure ?? reportPooled(poolRuns(runs), options, log);
+  if (failure != null) return failure;
+  final tables = poolRuns(runs);
+  final warned = reportPooled(tables, options, log);
+  return baseline?.compare(tables, program, log) ?? warned;
 }
 
 /// Runs [node], a program compiled for the web as one of [processes]

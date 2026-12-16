@@ -111,7 +111,14 @@ void main() {
     });
 
     test('--baseline and --update are usage errors', () async {
-      for (final name in ['baseline', 'update']) {
+      for (final (name, advice) in [
+        (
+          'baseline',
+          'run the program with the microbench runner, which compares it for '
+              'the program'
+        ),
+        ('update', 'measure every suite again with --save'),
+      ]) {
         var ran = 0;
         final lines =
             await printed(() => microbench(['--$name=a.jsonl'], () => ran++));
@@ -119,9 +126,15 @@ void main() {
         expect(
             lines.first,
             'microbench: --$name reads a file, which needs dart:io; on the '
-            'web, save each run with --save and compare them with microbench '
-            'diff');
+            'web, $advice');
       }
+    });
+
+    test('--list reads neither file', () async {
+      final lines = await printed(() => microbench(
+          ['--list', '--baseline=a.jsonl', '--update=b.jsonl'],
+          () => closures('t', {'a': () => 1})));
+      expect(lines, contains('t / a'));
     });
   });
 

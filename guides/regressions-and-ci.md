@@ -110,7 +110,9 @@ after you move one.
 
 A file holds the tables of one target. The runner refuses `--save`,
 `--update` and `--out` with several targets: save each target in a run of
-its own.
+its own. On `js` and `wasm`, where a program cannot read files, the runner
+compares the run with `--baseline` itself, the same way, so the check
+works on every target.
 
 ## In GitHub Actions
 

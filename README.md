@@ -279,10 +279,10 @@ dart run microbench --target=jit,aot,js,wasm --quick benchmark/string_benchmark.
 The JS and Wasm targets run on Node.js. Wasm requires a Dart SDK with
 `dart compile wasm` and Node.js 22 or later. A program on the web cannot
 write files, so it prints them, and the runner writes the files `--save`
-and `--out` name. `--baseline` and `--update` read a file, so they need a
-native runtime: save each web run and compare them with `microbench diff`.
-With `--processes` or `--full`, the runner starts each process of a web
-program and pools their samples, since the program cannot start itself.
+and `--out` name. Nor can it read them, so the runner compares a web run
+with `--baseline` itself; `--update` needs a native runtime. With
+`--processes` or `--full`, the runner starts each process of a web program
+and pools their samples, since the program cannot start itself.
 
 ## 📝 Report files
 
