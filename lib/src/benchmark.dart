@@ -166,6 +166,12 @@ final class _FunctionSyncBenchmark extends SyncBenchmark {
   void teardown() => _teardown?.call();
 }
 
+/// The closure that [benchmark] runs, if it is one made by
+/// [SyncBenchmark.from]: the engine calls it directly, one call a run
+/// instead of [SyncBenchmark.run] and then the closure.
+Object? Function()? closureOf(SyncBenchmark benchmark) =>
+    benchmark is _FunctionSyncBenchmark ? benchmark._run : null;
+
 /// A benchmark whose [run] is asynchronous. Every run is awaited before the
 /// next one starts.
 ///

@@ -17,6 +17,11 @@ A run of several programs keeps every program's results in `--save`,
     timed with different copies, and the time it adds to a run depended on
     where each copy landed: an empty run took 1.35-1.54 ns between builds,
     and now 1.36.
+  - A closure benchmark (`benchmark`, `SyncBenchmark.from`) costs one call
+    a run, like a `SyncBenchmark` subclass, instead of two: the closure is
+    called from its own timing loop, not through `run`. An empty closure
+    took 2.42 ns a run in AOT code, and now 1.32, the same as an empty
+    class.
 - 🐛 **Fixes**
   - `dart run microbench --save=FILE` over several programs (several paths,
     or a folder such as the default `benchmark/`) kept only the last

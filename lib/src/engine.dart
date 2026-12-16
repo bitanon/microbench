@@ -14,10 +14,11 @@
 ///    [MeasureOptions.rounds] rounds that visit the benchmarks of one
 ///    comparison in A B, B A order.
 ///
-/// Every benchmark is timed by the same two loops, [_timeSync] and
-/// [_timeAsync], in warmup and in measuring alike, and their calls to `run`
-/// are made megamorphic first (see [_padCallSites]), so the JIT calls every
-/// benchmark the same way.
+/// Every benchmark is timed by one of three loops, in warmup and in
+/// measuring alike: [_timeClosure] for a closure (from `benchmark` or
+/// [SyncBenchmark.from]), [_timeSync] for another [SyncBenchmark], and
+/// [_timeAsync] for the rest. Their calls are made megamorphic first (see
+/// [_padCallSites]), so the JIT calls every benchmark the same way.
 library;
 
 import 'dart:async';
@@ -86,7 +87,7 @@ const _maxBatch = 1 << 30;
 const engineClockKey = #microbench.engineClock;
 
 /// Never measured: timed once each before any benchmark, they give the
-/// calls to `run` in [_timeSync] and [_timeAsync] more receiver classes than
+/// calls in [_timeSync], [_timeClosure] and [_timeAsync] more targets than
 /// the JIT inlines for. Otherwise the JIT inlines one benchmark of a
 /// comparison into the loop and calls the others, which made identical
 /// benchmarks differ by 15-20% depending on their order. Megamorphic, every
@@ -95,12 +96,11 @@ const _syncPads = <SyncBenchmark>[_S0(), _S1(), _S2(), _S3(), _S4()];
 const _asyncPads = <AsyncBenchmark>[_A0(), _A1(), _A2(), _A3(), _A4()];
 
 /// Times every sync pad once, as a class and as a closure (see
-/// [_syncPads]), so the closure call inside `SyncBenchmark.from` is
-/// megamorphic too.
+/// [_syncPads]).
 void _padSyncSites(Stopwatch watch) {
   for (final p in _syncPads) {
     _timeSync(p, 1, watch);
-    _timeSync(SyncBenchmark.from('', p.run), 1, watch);
+    _timeClosure(p.run, 1, watch);
   }
 }
 
@@ -190,6 +190,19 @@ int _timeSync(SyncBenchmark b, int n, Stopwatch watch) {
   return watch.elapsedTicks;
 }
 
+/// Times [n] runs of the closure [run] on [watch], in ticks: one call a
+/// run, where [_timeSync] over a [SyncBenchmark] that calls it makes two.
+/// Kept out of line and aligned, like [_timeSync].
+@pragma('vm:never-inline')
+@pragma('vm:align-loops')
+int _timeClosure(Object? Function() run, int n, Stopwatch watch) {
+  watch.reset();
+  for (var i = 0; i < n; i++) {
+    _blackhole = run();
+  }
+  return watch.elapsedTicks;
+}
+
 /// Times [n] awaited runs of [b] on [watch], in ticks.
 Future<int> _timeAsync(AsyncBenchmark b, int n, Stopwatch watch) async {
   watch.reset();
@@ -219,8 +232,10 @@ class _Session {
     ..start();
   late final double _microsPerTick = 1e6 / _watch.frequency;
 
-  /// The benchmark that is timed: [benchmark] itself, or the sync or async
-  /// form of a closure benchmark, known once its first run returns.
+  /// What is timed: a sync benchmark's closure, if it has one, else the
+  /// [SyncBenchmark]; or the [AsyncBenchmark]. A closure benchmark's is
+  /// known once its first run returns.
+  Object? Function()? _closure;
   SyncBenchmark? _sync;
   AsyncBenchmark? _async;
 
@@ -278,7 +293,7 @@ class _Session {
           case final first:
             _firstRun(_watch.elapsedTicks);
             result = first;
-            _sync = SyncBenchmark.from(name, run);
+            _closure = run;
         }
     }
     _blackhole = result;
@@ -290,6 +305,7 @@ class _Session {
     b.setup();
     _opened = true;
     _sync = b;
+    _closure = closureOf(b);
     _watch.reset();
     result = b.run();
     _firstRun(_watch.elapsedTicks);
@@ -333,12 +349,11 @@ class _Session {
 
   /// Runs batches until the current phase (warmup, or a round) is over.
   Future<void> drive() async {
-    final s = _sync;
-    if (s != null) {
+    final a = _async;
+    if (a == null) {
       driveSync();
       return;
     }
-    final a = _async!;
     for (var n = _next; n > 0; n = _next) {
       _record(n, await _timeAsync(a, n, _watch));
     }
@@ -348,22 +363,23 @@ class _Session {
   Future<bool> step() async {
     final n = _next;
     if (n <= 0) return false;
-    final s = _sync;
-    _record(
-        n,
-        s != null
-            ? _timeSync(s, n, _watch)
-            : await _timeAsync(_async!, n, _watch));
+    final a = _async;
+    _record(n, a == null ? _timeBatch(n) : await _timeAsync(a, n, _watch));
     return true;
   }
 
   /// [drive] for a sync benchmark.
   void driveSync() {
-    final s = _sync!;
     for (var n = _next; n > 0; n = _next) {
-      _record(n, _timeSync(s, n, _watch));
+      _record(n, _timeBatch(n));
     }
   }
+
+  /// Times [n] runs of a sync benchmark: its closure, if it has one.
+  int _timeBatch(int n) => switch (_closure) {
+        final run? => _timeClosure(run, n, _watch),
+        _ => _timeSync(_sync!, n, _watch),
+      };
 
   /// About how long [rounds] rounds of up to [perRound] batches, each
   /// stopping once [budget] is spent, will take once warmed up: batches of
