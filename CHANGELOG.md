@@ -1,27 +1,26 @@
-# _next_
+# 0.10.4
 
-- 💥 **Breaking Changes**
-  - The text table compares each cell with the best of its column instead
-    of the baseline row: the best shows only `[best]`, and every other cell
-    how many times slower it is, as `(2x slower)`; no cell says "faster".
-    Its footer ranks the rows in two or more suites by the geometric mean
-    of those slowdowns: the lowest gets `[best]`, and each other row how
-    many times higher its mean is, as
-    `Geomean: crypto 1.75x slower · pc [best]`, without a cell count.
-    Markdown, HTML, CSV and `Comparison.geomeans` still compare with the
-    baseline.
+Text and terminal tables compare every cell with the best of its column,
+and the progress panel fits the terminal.
+
 - 🔧 **Improvements**
-  - The terminal tables (`RichRenderer`) compare with the best the same
-    way: a green star on the best cell, and on the others how many times
-    slower they are, in red after a down arrow instead of a word, such as
-    `↓2×`, so the columns are narrower. The boxes of a table follow each
-    other with no blank line between them.
+  - The text table compares each cell with the best of its column, not the
+    baseline row: the best shows only `[best]`, every other cell how many
+    times slower it is, as `(2x slower)`, and no cell says "faster". The
+    footer ranks the rows found in two or more suites by the geometric
+    mean of those slowdowns, as `Geomean: crypto 1.75x slower · pc [best]`:
+    the lowest gets `[best]`, each other row how many times higher its mean
+    is. Markdown, HTML, CSV and `Comparison.geomeans` still compare with
+    the baseline.
+  - The terminal table (`RichRenderer`) compares the same way, with a green
+    star on the best cell and a red `↓2×` on the others, so its columns are
+    narrower; its boxes follow each other with no blank line.
   - The progress panel lists as many benchmarks as the terminal has room
-    for, no longer at most 8, and sums up the others in one line by what
-    they are doing: `+3 more: 1 warming up · 2 warmed up`. It follows the
-    terminal as it is resized. Like the tables, it stars the fastest
-    benchmark of the cell so far and shows `↓1.41×` on the others, no
-    longer `1.41× faster` against the first.
+    for, no longer at most 8, sums up the others by what they are doing
+    (`+3 more: 1 warming up · 2 warmed up`), and follows the terminal as it
+    is resized. Like the tables, it stars the fastest benchmark of the cell
+    so far and shows `↓1.41×` on the others, no longer `1.41× faster`
+    against the first.
 
 # 0.10.3
 
