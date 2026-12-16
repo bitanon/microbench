@@ -1,3 +1,36 @@
+# _next_
+
+A run of several programs keeps every program's results in `--save`,
+`--update` and `--out`, and `--baseline` compares each program with its own.
+
+- 🔧 **Improvements**
+  - Every table the runner measures records its program, by its path in
+    the project, so `--baseline` and `--update` find a program's own
+    tables in a file of several programs. In a file saved before, they use
+    the tables of the titles the program measures. A program started
+    without the runner has no name, so it refuses to `--update` a file of
+    several programs.
+  - `microbench diff` over a file of several programs matches each cell
+    within its program, and starts its label with the program's path.
+- 🐛 **Fixes**
+  - `dart run microbench --save=FILE` over several programs (several paths,
+    or a folder such as the default `benchmark/`) kept only the last
+    program's tables, since each program wrote FILE afresh. The runner now
+    saves every program's tables in FILE, in the order they ran.
+    `--update=FILE` likewise kept only the last program's tables: it now
+    keeps the tables of every program, and each program measures and
+    replaces only its own. `--out=FILE` kept only the last program's
+    report: the runner now writes it from all the tables after the last
+    program, in a built-in format, without the text the programs print
+    between their tables. Its `Measured on` line names the largest peak
+    memory of the programs, not the last one's.
+  - `--baseline=FILE` compared each program with every table of FILE, so
+    the rows of the other programs showed as removed and its own as added.
+    Each program now compares only with its own tables.
+  - `--save`, `--update` and `--out` with several targets
+    (`--target=jit,aot`) kept only the last target's tables. The runner now
+    refuses them with exit code 64: save each target in a run of its own.
+
 # 0.10.2
 
 - 🐛 **Fixes**

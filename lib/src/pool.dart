@@ -69,6 +69,38 @@ final class PooledRuns {
       jsonEncode([title, occurrence, suite, row, column]);
 }
 
+/// Whether [table], from a saved run, was measured by [program], the name
+/// the `microbench` runner gives the program running now (see
+/// `runnerProgram`). When the table or this program has no name, as for a
+/// run saved before microbench recorded programs or a program started
+/// without the runner, [otherwise] decides.
+bool isProgramTable(Comparison table, String? program, bool otherwise) =>
+    switch ((table.environment['program'], program)) {
+      (final saved?, final now?) => saved == now,
+      _ => otherwise,
+    };
+
+/// [tables] in place of those of [saved] that the same program measured
+/// (see [isProgramTable]), or else that have one of their titles, where the
+/// first of them was; the other tables of [saved] are kept in their order.
+/// [tables] go last when [saved] has none of theirs.
+List<Comparison> replaceProgramTables(
+    List<Comparison> saved, List<Comparison> tables, String? program) {
+  final titles = {for (final t in tables) t.title};
+  final merged = <Comparison>[];
+  var placed = false;
+  for (final table in saved) {
+    if (!isProgramTable(table, program, titles.contains(table.title))) {
+      merged.add(table);
+    } else if (!placed) {
+      merged.addAll(tables);
+      placed = true;
+    }
+  }
+  if (!placed) merged.addAll(tables);
+  return merged;
+}
+
 /// The zone key under which `microbench --update` puts the [SavedRun] it
 /// brings up to date, for `compareTable` to measure only what it must.
 const savedRunZoneKey = #microbench.update;

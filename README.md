@@ -171,7 +171,7 @@ dart run microbench --quick --verify --out=BENCHMARK.md benchmark/string_benchma
 | `-f, --filter=REGEX`           | only rows whose `title / suite / row` matches, ignoring case                       |
 | `-l, --list`                   | print the `title / suite / row` of each row `--filter` matches; measure none       |
 | `--verify`                     | fail if the rows of a suite return different results                               |
-| `-b, --baseline=FILE`          | compare with saved results; exit code 1 on a regression                            |
+| `-b, --baseline=FILE`          | compare with this program's tables in FILE; exit code 1 on a regression            |
 | `--threshold=PCT`              | smallest change `--baseline` reports (default 5)                                   |
 | `--fail-on-warning`            | exit code 1 when a table has a warning, such as a busy machine                     |
 | `-s, --save=FILE`              | save every result as JSON lines                                                    |
@@ -259,9 +259,10 @@ The summary ends with the geometric mean of the changes, such as
 `geomean -2.1% over 14 cells`. `--format=md` writes the changes as a table
 for a pull request comment, and `--format=json` for other tools.
 
-Give each program and runtime its own report path when saving multiple runs.
-If the two runs used a different runtime, SDK or operating system, the
-diff warns that the times are not comparable.
+One file holds every program of a run, and each program compares only
+with its own tables; give each runtime its own file. If the two runs used
+a different runtime, SDK or operating system, the diff warns that the
+times are not comparable.
 [Regressions and CI][regressions-and-ci]
 
 ## 🌍 Every runtime

@@ -13,6 +13,10 @@ import 'stats.dart';
 /// table title, suite, row and column. Times are compared, so any metric
 /// works.
 ///
+/// When either run holds the tables of several programs, and every table
+/// of both names its program, as the `microbench` runner saves them, cells
+/// match within their program too, and their labels start with it.
+///
 /// {@category Comparing}
 final class BenchmarkDiff {
   /// Compares [before] with [after].
@@ -34,9 +38,15 @@ final class BenchmarkDiff {
     double threshold = 0.05,
     double alpha = 0.05,
   }) {
-    final old = _cells(before);
+    final names = [
+      for (final run in [before, after])
+        {for (final t in run) t.environment['program']},
+    ];
+    final byProgram =
+        names.every((n) => !n.contains(null)) && names.any((n) => n.length > 1);
+    final old = _cells(before, byProgram);
     final changes = <BenchmarkChange>[];
-    final now = _cells(after);
+    final now = _cells(after, byProgram);
     final mismatched = <String>{};
     for (final MapEntry(key: cell, value: a) in now.entries) {
       var b = old[cell];
@@ -308,23 +318,38 @@ String _percent(double? ratio) {
 }
 
 /// Where a cell sits: records compare by value, so this is a map key.
-typedef _Cell = (String title, String suite, String row, String column);
+typedef _Cell = (
+  String program,
+  String title,
+  String suite,
+  String row,
+  String column
+);
 
-/// `title / suite / row / column`, without an empty title.
+/// `program / title / suite / row / column`, without an empty program or
+/// title.
 String _label(_Cell cell) {
-  final (title, suite, row, column) = cell;
-  return [if (title.isNotEmpty) title, suite, row, column].join(' / ');
+  final (program, title, suite, row, column) = cell;
+  return [
+    if (program.isNotEmpty) program,
+    if (title.isNotEmpty) title,
+    suite,
+    row,
+    column,
+  ].join(' / ');
 }
 
-Map<_Cell, Measurement> _cells(List<Comparison> tables) {
+/// The cells of [tables], each under its program when [byProgram].
+Map<_Cell, Measurement> _cells(List<Comparison> tables, bool byProgram) {
   final cells = <_Cell, Measurement>{};
   for (final t in tables) {
+    final program = byProgram ? t.environment['program']! : '';
     for (final g in t.suites) {
       for (final r in g.rows) {
         for (var c = 0; c < r.cells.length; c++) {
           final m = r.cells[c];
           if (m == null) continue;
-          final cell = (t.title ?? '', g.name, r.name, t.columns[c]);
+          final cell = (program, t.title ?? '', g.name, r.name, t.columns[c]);
           if (cells.containsKey(cell)) {
             throw FormatException('Duplicate benchmark cell: ${_label(cell)}');
           }

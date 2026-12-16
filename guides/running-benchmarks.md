@@ -12,6 +12,25 @@ files to run just those, or folders to search them. In a project without
 benchmarks yet, `dart run microbench init` writes a first one,
 `benchmark/example_benchmark.dart`; it never writes over a file.
 
+Every program gets the same options. A program alone writes the files of
+`--save`, `--update` and `--out` itself; with several programs, the runner
+writes them once the last one has run, from the tables of all of them:
+
+- `--save=FILE` holds every program's tables, in the order they ran.
+- `--update=FILE` keeps the tables of the programs that did not run, and
+  each program measures and replaces only its own (see
+  [Updating part of a report](#updating-part-of-a-report)).
+- `--out=FILE` is written from all the tables, in its format, as
+  [`report`](#writing-a-saved-run-again) would write them: one report that
+  ends with one machine line, without the text the programs print between
+  their tables. It takes the built-in formats only.
+
+The runner names each program by its path in the project, in the
+`MICROBENCH_PROGRAM` environment variable, and every table records it, so
+`--baseline` and `--update` find a program's own tables in a file of many.
+One file holds the tables of one target: with several targets, the runner
+refuses these options, so give each target a run of its own.
+
 ## How long to measure
 
 | Option    | Per benchmark                    | Use it for                                    |
@@ -193,11 +212,11 @@ void main(List<String> args) => microbench(args, () {
 | `-f, --filter=REGEX`     | only rows whose `title / suite / row` matches, ignoring case                                                                                                                                                                |
 | `-l, --list`             | print the `title / suite / row` of each row `--filter` matches, one per line, and measure nothing                                                                                                                           |
 | `--verify`               | stop if the rows of a suite return different results                                                                                                                                                                        |
-| `-b, --baseline=FILE`    | compare with saved results; exit code 1 on a regression                                                                                                                                                                     |
+| `-b, --baseline=FILE`    | compare with this program's tables in FILE; exit code 1 on a regression                                                                                                                                                     |
 | `--threshold=PCT`        | smallest change `--baseline` reports (default 5)                                                                                                                                                                            |
 | `--fail-on-warning`      | exit code 1 when a table has a [warning](reading-results.md#warnings), so its numbers cannot be trusted; [notes](reading-results.md#notes) never fail a run                                                                 |
 | `-s, --save=FILE`        | save every result as JSON lines                                                                                                                                                                                             |
-| `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, report them all, and save them to FILE, or to `--save` ([more](#updating-part-of-a-report))                                 |
+| `--update=FILE`          | measure again only the suites `--filter` matches and those FILE lacks, keep FILE's other cells, report them all, and save them with FILE's tables of other programs to FILE, or to `--save` ([more](#updating-part-of-a-report)) |
 | `--force`                | let `--update` use a file saved with another runtime, Dart version, microbench version (major.minor), operating system or processor count                                                                                   |
 | `-o, --out=FILE`         | also write the tables to FILE, in the format `--format` or its extension names; Markdown and HTML end with the machine they ran on. Repeat it for more files: the first is written as the run goes, the others when it ends |
 | `--format=FORMAT`        | `text`, `md`, `html`, `json`, `csv`, `gobench`, or a name you registered (default: from the first `--out`, else `text`)                                                                                                     |
@@ -277,8 +296,16 @@ again". To see what an update changed, compare with the file it updated:
 `--update=all.jsonl --baseline=all.jsonl` reads the baseline before
 saving.
 
-Give each program its own file, as with `--save`. Mixing runs is only
-fair on the same machine and setup. `--update` refuses
+One file can hold several programs. Each program uses and replaces only
+its own tables of FILE, and keeps the others, so
+`dart run microbench --filter=join --update=all.jsonl` updates the
+report of every program in `benchmark/`, and naming one program updates
+only its tables. The tables of a program you moved, renamed or removed
+stay in FILE too, beside those of its new path: save the whole run again
+with `--save` to drop them. A program finds its own tables by the name the
+runner gives it, so started any other way, it refuses to update a file of
+several programs. Mixing runs is only fair on the same machine and setup.
+`--update` refuses
 a file measured with another runtime, Dart version, operating system,
 processor count or microbench major.minor version, such as a file saved
 by 0.9 (`--force` mixes them anyway). It cannot tell other

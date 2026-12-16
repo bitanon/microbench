@@ -244,6 +244,18 @@ void main() {
           'Dart 3.5.0');
     });
 
+    test('the largest peak memory of the programs whose tables they are', () {
+      // Each program saves its peak with its last table.
+      expect(
+          measuredOn([
+            on({'peakRss': '1024'}),
+            on({'peakRss': '4096'}),
+            on({}),
+            on({'summary': 'linux', 'peakRss': '2048'}),
+          ]),
+          'linux; peak memory 4 KiB');
+    });
+
     test('the peak memory the last table saved', () {
       expect(
           measuredOn([

@@ -2,7 +2,8 @@
 // All rights reserved. Check LICENSE file for details.
 
 import 'package:microbench/microbench.dart';
-import 'package:microbench/src/pool.dart' show PooledRuns, SavedRun;
+import 'package:microbench/src/pool.dart'
+    show PooledRuns, SavedRun, isProgramTable, replaceProgramTables;
 import 'package:test/test.dart';
 
 import 'utils.dart';
@@ -32,7 +33,73 @@ Comparison _table(String? title, double base) => Comparison(
       ],
     );
 
+/// An empty table titled [title], saved by [program] when given.
+Comparison _saved(String? title, [String? program]) => Comparison(
+      title: title,
+      columns: const [],
+      environment: {if (program != null) 'program': program},
+    );
+
+/// The titles of [tables], and the program of each that has one.
+List<String> _names(List<Comparison> tables) => [
+      for (final t in tables)
+        [t.title ?? '-', if (t.environment['program'] case final p?) p]
+            .join(' by '),
+    ];
+
 void main() {
+  group('isProgramTable', () {
+    test('a table and a program with names: whether they are the same', () {
+      expect(isProgramTable(_saved(null, 'a.dart'), 'a.dart', false), isTrue);
+      expect(isProgramTable(_saved('T', 'b.dart'), 'a.dart', true), isFalse);
+    });
+
+    test('otherwise when either has no name', () {
+      for (final otherwise in [true, false]) {
+        expect(isProgramTable(_saved('T'), 'a.dart', otherwise), otherwise);
+        expect(
+            isProgramTable(_saved('T', 'a.dart'), null, otherwise), otherwise);
+      }
+    });
+  });
+
+  group('replaceProgramTables', () {
+    test("in place of the program's tables, keeping the others in order", () {
+      final saved = [
+        _saved(null, 'a.dart'),
+        _saved('T', 'b.dart'),
+        _saved(null, 'c.dart'),
+        _saved('U', 'b.dart'),
+      ];
+      final tables = [_saved('T', 'b.dart'), _saved('V', 'b.dart')];
+      expect(_names(replaceProgramTables(saved, tables, 'b.dart')), [
+        '- by a.dart',
+        'T by b.dart',
+        'V by b.dart',
+        '- by c.dart',
+      ]);
+    });
+
+    test('last when the file has none of them', () {
+      expect(
+          _names(replaceProgramTables(
+              [_saved('A', 'a.dart')], [_saved('B', 'b.dart')], 'b.dart')),
+          ['A by a.dart', 'B by b.dart']);
+    });
+
+    test('without names: in place of the tables of the same titles', () {
+      final saved = [_saved('A'), _saved('T'), _saved('B'), _saved('T')];
+      expect(_names(replaceProgramTables(saved, [_saved('T')], null)),
+          ['A', 'T', 'B']);
+      // A program with a name replaces the tables saved without one by
+      // title, as in a file saved before microbench recorded programs.
+      expect(
+          _names(
+              replaceProgramTables(saved, [_saved('T', 'b.dart')], 'b.dart')),
+          ['A', 'T by b.dart', 'B']);
+    });
+  });
+
   group('PooledRuns', () {
     test('pools a cell with the cells at its place in the other runs', () {
       final runs = PooledRuns([

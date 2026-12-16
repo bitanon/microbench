@@ -78,16 +78,20 @@ List<String> notesOf(List<Comparison> tables) =>
 /// the last table saved; for a table saved before 0.10.0, which has none, a
 /// shorter line from its `cpus`, `os`, `dart` and `runtime`; `null` when
 /// the last table names none of them, as on the web. Then the most memory
-/// the program held, when the last table saved it as `peakRss`.
+/// a program held, the largest `peakRss` the tables saved: each program
+/// saves it with its last table.
 String? measuredOn(List<Comparison> tables) {
   if (tables.isEmpty) return null;
   final e = tables.last.environment;
   final line = e['summary'] ?? _savedLine(e);
   if (line == null) return null;
-  return switch (int.tryParse(e['peakRss'] ?? '')) {
-    final peak? => '$line; peak memory ${formatSize(peak)}',
-    _ => line,
-  };
+  final peaks = [
+    for (final t in tables)
+      if (int.tryParse(t.environment['peakRss'] ?? '') case final peak?) peak,
+  ];
+  if (peaks.isEmpty) return line;
+  return '$line; peak memory '
+      '${formatSize(peaks.reduce((a, b) => a > b ? a : b))}';
 }
 
 /// The line of [measuredOn] from the keys of [e] that 0.9 saved.

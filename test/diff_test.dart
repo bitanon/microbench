@@ -119,6 +119,53 @@ void main() {
           throwsWith<FormatException>(
               'FormatException: Duplicate benchmark cell: T / g / r / x'));
     });
+
+    /// Table [title] of one cell `g / r / x` of [micros], saved by
+    /// [program] when given.
+    Comparison saved(String? program, double micros, [String? title]) =>
+        Comparison(
+          title: title,
+          columns: ['x'],
+          environment: {if (program != null) 'program': program},
+          suites: [
+            ComparisonSuite('g', [
+              ComparisonRow('r', [fixed(micros)])
+            ]),
+          ],
+        );
+
+    Map<String, ChangeKind> kinds(BenchmarkDiff diff) =>
+        {for (final c in diff.changes) c.label: c.kind};
+
+    test('with several programs: matches within each, labeled with it', () {
+      // The same cell in two programs, which would otherwise be duplicates.
+      final diff = BenchmarkDiff(
+        [saved('a.dart', 1), saved('b.dart', 10)],
+        [saved('b.dart', 20), saved('a.dart', 1), saved('c.dart', 1)],
+      );
+      expect(kinds(diff), {
+        'b.dart / g / r / x': ChangeKind.regression,
+        'a.dart / g / r / x': ChangeKind.unchanged,
+        'c.dart / g / r / x': ChangeKind.added,
+      });
+    });
+
+    test('one program on each side: matches across their names', () {
+      final diff =
+          BenchmarkDiff([saved('old.dart', 10)], [saved('new.dart', 20)]);
+      expect(kinds(diff), {'g / r / x': ChangeKind.regression});
+    });
+
+    test('a table without a program: matches by title alone', () {
+      final diff = BenchmarkDiff(
+        [saved('a.dart', 1, 'A'), saved('b.dart', 1, 'B')],
+        [saved(null, 1, 'A')],
+      );
+      expect(kinds(diff), {
+        'A / g / r / x': ChangeKind.unchanged,
+        'B / g / r / x': ChangeKind.removed,
+      });
+    });
   });
 
   group('BenchmarkDiff statistics', () {

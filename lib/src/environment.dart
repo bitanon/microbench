@@ -1,6 +1,7 @@
 // Copyright (c) 2026, Sudipto Chandra
 // All rights reserved. Check LICENSE file for details.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'platform/platform_stub.dart'
@@ -14,6 +15,28 @@ const commitVariable = 'MICROBENCH_COMMIT';
 /// [commitVariable] for programs compiled for the web, which read no
 /// environment variables: set by `--target=js,wasm`.
 const _definedCommit = String.fromEnvironment('microbench.commit');
+
+/// The environment variable in which the `microbench` runner names the
+/// program it runs: its path from the project folder, with `/` between
+/// folders, such as `benchmark/string_benchmark.dart`.
+const programVariable = 'MICROBENCH_PROGRAM';
+
+/// [programVariable] for programs compiled for the web: set by
+/// `--target=js,wasm`.
+const _definedProgram = String.fromEnvironment('microbench.program');
+
+/// The zone key of a program name that replaces [programVariable], for
+/// tests.
+const programZoneKey = #microbench.program;
+
+/// The program the `microbench` runner runs, as [programVariable] names it;
+/// `null` for a program started some other way.
+String? runnerProgram() {
+  final name = Zone.current[programZoneKey] as String? ??
+      platform.environmentVariable(programVariable) ??
+      _definedProgram;
+  return name.isEmpty ? null : name;
+}
 
 /// How this code runs: `jit` (`dart run`), `aot` (a compiled executable),
 /// `js` (dart2js) or `wasm` (dart2wasm).
@@ -33,6 +56,9 @@ String detectRuntime() => platform.runtimeName();
 ///   [timerResolution]), when it can be measured;
 /// - `commit`, the commit the `microbench` runner measured, when it ran in
 ///   a git repository (see [commitVariable]);
+/// - `program`, the program the `microbench` runner ran (see
+///   [runnerProgram]), by which `--baseline` and `--update` tell the tables
+///   of several programs in one file apart;
 /// - `summary`, the line that ends a report (see `describeEnvironment`),
 ///   when `dart:io` can tell;
 /// - `time`, the UTC time.
@@ -42,6 +68,7 @@ String detectRuntime() => platform.runtimeName();
 Map<String, String> currentEnvironment() {
   final timer = timerResolution();
   final commit = platform.environmentVariable(commitVariable) ?? _definedCommit;
+  final program = runnerProgram();
   return {
     'runtime': detectRuntime(),
     ...platform.describe(),
@@ -49,6 +76,7 @@ Map<String, String> currentEnvironment() {
     'asserts': assertsEnabled() ? 'on' : 'off',
     if (timer != null) 'timer': '$timer ns',
     if (commit.isNotEmpty) 'commit': commit,
+    if (program != null) 'program': program,
     if (platform.environmentLine() case final line?) 'summary': line,
     'time': DateTime.now().toUtc().toIso8601String(),
   };

@@ -89,9 +89,28 @@ Cells are matched by table title, suite, row and column. Renaming any of
 them shows as one removal and one addition. When the meaning of a benchmark
 changes, rename it on purpose and save a fresh baseline.
 
-Each program writes its own `--save` file. When several programs or targets
-run in one command, give each its own path (for example, run them one at a
-time), or later ones overwrite earlier ones.
+One file holds every program of a run. When `dart run microbench` runs
+several programs, it saves the tables of each in the `--save` file, and
+records with every table the program that measured it, by its path in the
+project. With `--baseline`, each program then compares only with its own
+tables, so another program's rows never show as removed, and a single
+program checked against a file of all of them works too. A file saved by an
+older microbench, or a program started without the runner, has no program
+names: the program then compares with the tables of the titles it measures.
+
+`microbench diff` matches the same way when either file holds the tables
+of several programs, all named: each cell within its program, labeled with
+its path, such as `benchmark/aes.dart / CTR / encode / Rate`. Two files of
+one program each match by title alone, so you can compare two programs on
+purpose.
+
+The program's path is part of its name: moving or renaming a program file
+renames all its cells, which then show as added. Save a fresh baseline
+after you move one.
+
+A file holds the tables of one target. The runner refuses `--save`,
+`--update` and `--out` with several targets: save each target in a run of
+its own.
 
 ## In GitHub Actions
 

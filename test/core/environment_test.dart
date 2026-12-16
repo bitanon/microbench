@@ -4,6 +4,8 @@
 // Where the benchmarks run (lib/src/environment.dart), on every platform.
 // The native keys are checked in platform/platform_io_test.dart.
 
+import 'dart:async';
+
 import 'package:microbench/src/environment.dart';
 import 'package:microbench/src/version.dart';
 import 'package:test/test.dart';
@@ -28,6 +30,23 @@ void main() {
 
     test('no commit unless the runner passes one', () {
       expect(currentEnvironment().containsKey('commit'), isFalse);
+    });
+
+    test('the program the runner names', () {
+      expect(currentEnvironment().containsKey('program'), isFalse);
+      runZoned(
+        () => expect(currentEnvironment()['program'], 'benchmark/a.dart'),
+        zoneValues: {programZoneKey: 'benchmark/a.dart'},
+      );
+    });
+  });
+
+  group('runnerProgram', () {
+    test('null unless the runner names one, or when it names none', () {
+      expect(runnerProgram(), isNull);
+      expect(runZoned(runnerProgram, zoneValues: {programZoneKey: 'x.dart'}),
+          'x.dart');
+      expect(runZoned(runnerProgram, zoneValues: {programZoneKey: ''}), isNull);
     });
   });
 

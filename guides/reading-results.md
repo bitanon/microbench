@@ -152,7 +152,8 @@ microbench --target=aot.
 The "Measured on" line at the end of Markdown and HTML output also names
 the program's peak memory on the VM (the largest of all `--processes`),
 such as `peak memory 41.2 MiB`. It covers the whole program, the benchmarks
-and microbench together, and is never compared.
+and microbench together, and is never compared. A report of several
+programs names the largest of them.
 
 ## The one-line summary
 

@@ -76,7 +76,8 @@ const programOptions = <OptionSpec>[
       abbr: 'b',
       valueName: 'FILE',
       section: _checking,
-      help: 'compare with saved results; exit code 1 on a regression'),
+      help: "compare with this program's tables in FILE; exit code 1 on a "
+          'regression'),
   OptionSpec('threshold',
       valueName: 'PCT',
       section: _checking,
@@ -96,8 +97,9 @@ const programOptions = <OptionSpec>[
       section: _savedRuns,
       help: 'measure again only the suites --filter matches and those FILE '
           "lacks, keep FILE's other cells, report them all, and save them "
-          'to FILE, or to --save; FILE must come from the same runtime, Dart '
-          'version, operating system and processor count'),
+          "with FILE's tables of other programs to FILE, or to --save; FILE "
+          'must come from the same runtime, Dart version, operating system '
+          'and processor count'),
   OptionSpec('force',
       section: _savedRuns,
       help: 'let --update use a FILE from another environment'),
@@ -703,6 +705,12 @@ RunSettings environmentSettings([List<String>? args]) {
 /// system and processor count, unless `--force` is given; otherwise, as
 /// when FILE cannot be read, nothing is measured and the exit code is 1.
 ///
+/// FILE, like the file of `--baseline`, may hold the tables of several
+/// programs, as the `microbench` runner saves them. The program uses only
+/// its own: those saved with its name (see `runnerProgram`), or else those
+/// with the titles it measures. `--update` saves FILE's other tables too,
+/// and refuses a file of several programs when this one has no name.
+///
 /// The tables stream to standard output and the first `--out` as they are
 /// measured; every other `--out` is written when the run ends. When
 /// `--format` or `--out` picks the renderer, each report ends with its
@@ -761,9 +769,10 @@ Future<void> microbench(
     return _listRows(body, parsed.filter ?? outer.filter, outer.out ?? console);
   }
   final child = share != null;
-  final List<Comparison>? savedTables;
+  final program = runnerProgram();
+  final ({List<Comparison> all, List<Comparison> own})? savedTables;
   try {
-    savedTables = _savedTables(command, child);
+    savedTables = _savedTables(command, child, program);
   } on _UpdateRefused catch (e) {
     await progress?.finish(summary: false);
     console.write('${e.message}\n');
@@ -772,7 +781,7 @@ Future<void> microbench(
   }
   // A fresh one for each pass over [body], which counts its tables.
   SavedRun? savedRun() =>
-      savedTables == null ? null : SavedRun(savedTables, keepSaved: !child);
+      savedTables == null ? null : SavedRun(savedTables.own, keepSaved: !child);
 
   // Counted first, the cells give progress a total from the first process
   // on. A process of another's `--processes` has its parent show progress.
@@ -871,15 +880,23 @@ Future<void> microbench(
           : rendererNamed(formatOfPath(path, outer.formats), outer.formats);
       platform.writeText(path, renderReport(tables, format, environment));
     }
-    // Read before `--save` writes, which may be the same file.
+    // Read before `--save` writes, which may be the same file. Only this
+    // program's tables: the file may hold those of others.
     final baseline = command['baseline'];
+    final titles = {for (final t in tables) t.title};
     final before = baseline == null
         ? null
-        : Comparison.parseAll(platform.readText(baseline));
+        : [
+            for (final t in Comparison.parseAll(platform.readText(baseline)))
+              if (isProgramTable(t, program, titles.contains(t.title))) t,
+          ];
     final save = command['save'] ?? command['update'];
     if (save != null) {
+      final saved = savedTables == null
+          ? tables
+          : replaceProgramTables(savedTables.all, tables, program);
       platform.writeText(
-          save, [for (final t in tables) '${jsonEncode(t.toJson())}\n'].join());
+          save, [for (final t in saved) '${jsonEncode(t.toJson())}\n'].join());
     }
     if (before != null) {
       final diff = BenchmarkDiff(
@@ -920,30 +937,49 @@ final class _UpdateRefused implements Exception {
   final String message;
 }
 
-/// The tables of the `--update` file in [args]; `null` without one. Only
-/// the parent of `--processes` checks where they were measured: the
-/// [child] processes run on the same machine.
+/// The tables of the `--update` file in [args]: `all` of them, and the
+/// `own` tables of [program] (see [isProgramTable]); `null` without the
+/// option. Only the parent of `--processes` checks where they were
+/// measured, all of them, since it saves them all: the [child] processes
+/// run on the same machine.
 ///
 /// Throws:
-/// - [_UpdateRefused] if the file cannot be read, or was measured where
+/// - [_UpdateRefused] if the file cannot be read, holds the tables of
+///   several programs while this one has no name, or was measured where
 ///   this run's times are not comparable and `--force` is not given.
-List<Comparison>? _savedTables(ParsedArgs args, bool child) {
+({List<Comparison> all, List<Comparison> own})? _savedTables(
+    ParsedArgs args, bool child, String? program) {
   final path = args['update'];
   if (path == null) return null;
-  final List<Comparison> tables;
+  final List<Comparison> all;
   try {
-    tables = Comparison.parseAll(platform.readText(path));
+    all = Comparison.parseAll(platform.readText(path));
   } on Exception catch (e) {
     throw _UpdateRefused('Cannot read --update=$path: $e');
   }
-  if (child || args.has('force')) return tables;
-  final changes = SavedRun(tables).environmentChanges(currentEnvironment());
+  // Without a name, the tables of other programs with the same titles, or
+  // none, would pass for this one's and be replaced.
+  if (program == null &&
+      {for (final t in all) t.environment['program']}.nonNulls.length > 1) {
+    throw _UpdateRefused('Cannot update $path: it holds the tables of '
+        'several programs, and this one has no name to find its own. Update '
+        'it through the runner: dart run microbench --update=$path PROGRAM');
+  }
+  // Every table without a name may be this program's: its titles are not
+  // known before it measures. Saving and --baseline match those by title
+  // (see replaceProgramTables), once the titles are known.
+  final own = [
+    for (final t in all)
+      if (isProgramTable(t, program, true)) t,
+  ];
+  if (child || args.has('force')) return (all: all, own: own);
+  final changes = SavedRun(all).environmentChanges(currentEnvironment());
   if (changes.isNotEmpty) {
     throw _UpdateRefused('Cannot update $path: the runs differ in '
         '${changes.join(', ')}, so their times are not comparable. Measure '
         'everything again, or pass --force to mix them.');
   }
-  return tables;
+  return (all: all, own: own);
 }
 
 /// Writes to [_sink] with [_progress] cleared first and drawn again after,

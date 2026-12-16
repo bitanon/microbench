@@ -449,6 +449,8 @@ void main(List<String> args) {
       ['--bogus'],
       ['run', '--bogus'],
       ['run', '--target=native', '.'],
+      ['run', '--target=jit,aot', '--save=x.jsonl', '.'],
+      ['--target=all', '--out=x.md', '.'],
       ['--proceses=3'],
       ['run', 'a', '-x'],
       ['diff', 'a'],

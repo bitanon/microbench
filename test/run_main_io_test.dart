@@ -16,7 +16,8 @@ import 'dart:io';
 import 'package:microbench/io.dart';
 import 'package:microbench/src/benchmark.dart' show ClosureBenchmark;
 import 'package:microbench/src/engine.dart' show measureAll;
-import 'package:microbench/src/environment.dart' show currentEnvironment;
+import 'package:microbench/src/environment.dart'
+    show currentEnvironment, programZoneKey;
 import 'package:microbench/src/run_main.dart'
     show
         ProgressPlatform,
@@ -806,6 +807,54 @@ Future<void> main(List<String> args) async {
       expect(exitCode, 1);
       expect(savedCell(file).runtimeMicros, 20);
     });
+
+    /// The text of [run] with `--baseline=FILE --out=...`, where FILE holds
+    /// [saved], as program [program] when given.
+    Future<String> comparedWith(List<Comparison> saved, String? program,
+        Future<void> Function() run) async {
+      final file = writeIn(temp(), 'all.jsonl',
+          [for (final t in saved) '${jsonEncode(t.toJson())}\n'].join());
+      final out = pathIn(temp(), 'compared.txt');
+      await quiet(() => runZoned(
+            () => microbench(['--baseline=$file', '--out=$out'], run),
+            zoneValues: {if (program != null) programZoneKey: program},
+          ));
+      return File(out).readAsStringSync();
+    }
+
+    test("--baseline compares with the program's own tables of the file",
+        () async {
+      // Untitled, as suite() declares them: only the program tells them
+      // apart.
+      Comparison saved(String program, String suite) => Comparison(
+            columns: ['x'],
+            environment: {...currentEnvironment(), 'program': program},
+            suites: [
+              ComparisonSuite(suite, [
+                ComparisonRow('r', [fixed(10)])
+              ]),
+            ],
+          );
+      final text = await comparedWith(
+          [saved('a.dart', 'other'), saved('b.dart', 'g')],
+          'b.dart',
+          () => compareTable(columns: ['x'], suites: oneRow(10)));
+      expect(text, contains('g / r / x'));
+      expect(text, contains('\n1 unchanged\n'));
+      expect(text, isNot(contains('other')));
+    });
+
+    test('--baseline without program names: the tables of its titles',
+        () async {
+      final text = await comparedWith([
+        oneColumn('A', {'r': fixed(10)}),
+        oneColumn('B', {'r': fixed(10)}),
+      ], null,
+          () => compareTable(title: 'B', columns: ['x'], suites: oneRow(10)));
+      expect(text, contains('B / g / r / x'));
+      expect(text, contains('\n1 unchanged\n'));
+      expect(text, isNot(contains('A / g')));
+    });
   });
 
   group('--update', () {
@@ -1004,6 +1053,140 @@ Future<void> main(List<String> args) async {
           contains('the runs differ in microbench (0.9 or older -> '
               '${majorMinor(packageVersion)})'));
       exitCode = 0;
+    });
+
+    /// Table T, suite g, row r of 1 µs, saved by [program] when given.
+    Comparison other(String? program) => Comparison(
+          title: 'T',
+          columns: ['x'],
+          environment: {
+            ...currentEnvironment(),
+            if (program != null) 'program': program,
+          },
+          suites: [
+            ComparisonSuite('g', [
+              ComparisonRow('r', [fixed(1)])
+            ]),
+          ],
+        );
+
+    test("uses and replaces only the program's own tables of the file",
+        () async {
+      final mine = Comparison.parseAll(File(file).readAsStringSync()).single;
+      final named = Comparison(
+        title: mine.title,
+        columns: mine.columns,
+        metric: mine.metric,
+        environment: {...mine.environment, 'program': 'b.dart'},
+        suites: mine.suites,
+      );
+      // Programs a and c saved a table T too, with other cells.
+      writeIn(
+          temp(),
+          'all.jsonl',
+          [
+            for (final t in [other('a.dart'), named, other('c.dart')])
+              '${jsonEncode(t.toJson())}\n',
+          ].join());
+      await quiet(() => runZoned(
+            () => microbench(['--update=$file', '--filter=^T / h'], body),
+            zoneValues: {programZoneKey: 'b.dart'},
+          ));
+      expect(exitCode, 0);
+      final saved = Comparison.parseAll(File(file).readAsStringSync());
+      expect([for (final t in saved) t.environment['program']],
+          ['a.dart', 'b.dart', 'c.dart']);
+      // g kept from this program's table, not from a's.
+      expect([
+        for (final g in saved[1].suites)
+          g.rows.single.cells.single!.sampleMicros
+      ], [
+        [10],
+        [20]
+      ]);
+      expect(saved[0].suites.single.rows.single.cells.single!.runtimeMicros, 1);
+    });
+
+    test("refuses a file whose other programs' tables are from elsewhere",
+        () async {
+      // The file has none of b's tables yet, but it saves a's with them.
+      final elsewhere = Comparison(
+          title: 'A',
+          columns: ['x'],
+          environment: {
+            ...other('a.dart').environment,
+            'dart': '0.0.1',
+          },
+          suites: other(null).suites);
+      writeIn(temp(), 'all.jsonl', '${jsonEncode(elsewhere.toJson())}\n');
+      var runs = 0;
+      final output = await quiet(() => standardOutputOf(() => runZoned(
+            () => microbench(['--update=$file'], () async {
+              runs++;
+              await body();
+            }),
+            zoneValues: {programZoneKey: 'b.dart'},
+          )));
+      expect(runs, 0);
+      expect(exitCode, 1);
+      expect(output, contains('the runs differ in dart (0.0.1 -> '));
+    });
+
+    test('without a name, refuses a file of several programs', () async {
+      final before = [
+        for (final p in ['a.dart', 'b.dart'])
+          '${jsonEncode(other(p).toJson())}\n'
+      ].join();
+      writeIn(temp(), 'all.jsonl', before);
+      var runs = 0;
+      final output = await quiet(() => standardOutputOf(() => microbench(
+            ['--update=$file', '--force'],
+            () async {
+              runs++;
+              await body();
+            },
+          )));
+      expect(runs, 0);
+      expect(exitCode, 1);
+      expect(
+          output,
+          contains('Cannot update $file: it holds the tables of several '
+              'programs, and this one has no name to find its own. Update it '
+              'through the runner: dart run microbench --update=$file '
+              'PROGRAM'));
+      expect(File(file).readAsStringSync(), before);
+    });
+
+    test('without a name, updates a file of one named program', () async {
+      writeIn(temp(), 'all.jsonl', '${jsonEncode(other('a.dart').toJson())}\n');
+      await quiet(() => microbench(['--update=$file'], body));
+      expect(exitCode, 0);
+      // The table of the same title was this program's.
+      final saved = Comparison.parseAll(File(file).readAsStringSync()).single;
+      expect(saved.environment['program'], isNull);
+      expect(saved.suites.map((g) => g.name), ['g', 'h']);
+    });
+
+    test('without program names: keeps the tables of other titles', () async {
+      final mine = File(file).readAsStringSync();
+      final a = Comparison(
+          title: 'A',
+          columns: ['x'],
+          environment: currentEnvironment(),
+          suites: other(null).suites);
+      writeIn(temp(), 'all.jsonl', '${jsonEncode(a.toJson())}\n$mine');
+      await quiet(
+          () => microbench(['--update=$file', '--filter=^T / h'], body));
+      expect(exitCode, 0);
+      final saved = Comparison.parseAll(File(file).readAsStringSync());
+      expect([for (final t in saved) t.title], ['A', 'T']);
+      expect([
+        for (final g in saved[1].suites)
+          g.rows.single.cells.single!.sampleMicros
+      ], [
+        [10],
+        [20]
+      ]);
     });
 
     test('a file that cannot be read sets exit code 1, measuring nothing',

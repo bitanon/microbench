@@ -76,8 +76,9 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   - tables: `comparison.dart` (models, ranking, notes, warnings, JSON
     parsing and its `schema`), `run_comparison.dart`, `renderers.dart`,
     `formats.dart` (the Go benchmark format and CSV), `diff.dart`,
-    `pool.dart` (pooling the cells of the processes of `--processes`, and
-    the saved run `--update` brings up to date);
+    `pool.dart` (pooling the cells of the processes of `--processes`, the
+    saved run `--update` brings up to date, and which tables of a file are
+    a program's own);
   - entry points: `suite.dart` (`benchmark`/`suite` and the suite hooks
     `setup`/`teardown`/`setupAll`/`teardownAll`), `settings.dart`
     (zone-scoped `RunSettings`), `args.dart` (the option parser and help
@@ -88,9 +89,10 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
     Keep both in step;
   - `cli/`: native only. `command.dart` (`run`, `report`, `diff`, `init`,
     `help`, and the runner's own options), `runner.dart` (discover,
-    compile, run targets, write the files a web program prints, refuse a
-    project on another microbench version, and the starter program that
-    `init` writes), `report_file.dart`.
+    compile, run targets, name each program, write the files a web program
+    prints, join the `--save`, `--update` and `--out` files of several
+    programs, refuse a project on another microbench version, and the
+    starter program that `init` writes), `report_file.dart`.
 - `bin/microbench.dart`: the one executable, a thin wrapper over
   `lib/src/cli/command.dart`. Keep logic in `lib/` so it is tested.
 - `guides/`: user guides, beginner to advanced, linked from the README.

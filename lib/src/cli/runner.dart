@@ -5,8 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../args.dart';
+import '../comparison.dart';
 import '../environment.dart';
 import '../frames.dart';
+import '../pool.dart' show replaceProgramTables;
+import '../renderers.dart';
 import '../run_main.dart';
 import '../version.dart';
 
@@ -139,14 +142,31 @@ Future<String?> gitCommit(String project, {String git = 'git'}) async {
   }
 }
 
+/// The name the runner gives the program [script] (see [programVariable]):
+/// its path from the folder [project], with `/` between folders, or its
+/// absolute path when it is outside [project].
+String programName(String script, {String project = '.'}) {
+  final file = File(script).absolute.uri.normalizePath();
+  final root = Directory(project).absolute.uri.normalizePath().path;
+  return file.path.startsWith(root)
+      ? Uri.decodeComponent(file.path.substring(root.length))
+      : file.toFilePath().replaceAll(r'\', '/');
+}
+
+/// The file name of [script] without its folders and `.dart`.
+String _baseName(String script) {
+  final name = script.split(RegExp(r'[\\/]')).last;
+  return name.endsWith('.dart') ? name.substring(0, name.length - 5) : name;
+}
+
 /// The steps that compile (if needed) and run the program [script] on
 /// [target], one of [runTargets], passing it [arguments].
 ///
 /// Compiled files go to [outputDir]. Programs compiled for the web get no
 /// command-line arguments or environment variables, so `js` and `wasm`
-/// pass [arguments] as the `microbench.args` define, and [commit], when
-/// known, as `microbench.commit` (see [commitVariable]); `microbench` reads
-/// them.
+/// pass [arguments] as the `microbench.args` define, [commit], when known,
+/// as `microbench.commit` (see [commitVariable]), and [program] as
+/// `microbench.program` (see [programVariable]); `microbench` reads them.
 ///
 /// Throws:
 /// - [ArgumentError] for an unknown [target].
@@ -156,14 +176,15 @@ List<RunStep> planRun(
   List<String> arguments = const [],
   String outputDir = 'build/microbench',
   String? commit,
+  String? program,
 }) {
   final dart = Platform.resolvedExecutable;
-  var name = script.split(RegExp(r'[\\/]')).last;
-  if (name.endsWith('.dart')) name = name.substring(0, name.length - 5);
+  final name = _baseName(script);
   final base = '$outputDir/$name';
   final defines = [
     '-Dmicrobench.args=${jsonEncode(arguments)}',
     if (commit != null) '-Dmicrobench.commit=$commit',
+    if (program != null) '-Dmicrobench.program=$program',
   ];
   final exe = Platform.isWindows ? '$base.exe' : base;
   return switch (target) {
@@ -264,6 +285,22 @@ String? projectMicrobenchVersion(String directory) {
 /// files it writes, and the runner writes those that [arguments] name (see
 /// [RunCommand.files]).
 ///
+/// Every program gets its name (see [programName]) in the
+/// `MICROBENCH_PROGRAM` environment variable, which `microbench` saves with
+/// its tables, so that `--baseline` and `--update` find a program's own
+/// tables in a file that holds those of several programs.
+///
+/// With several programs, the runner writes the files of `--save`,
+/// `--update` and `--out` itself, since each program would write them
+/// afresh: each program saves its tables to a file of its own in
+/// [outputDir], and after the last one the runner puts each program's
+/// tables in the file of `--save` in the order they ran; with `--update`,
+/// in the file it updates, in place of those the program saved before (see
+/// `replaceProgramTables`). Each `--out` is then written from all the
+/// tables in its format (see [formatOfPath]), with the built-in renderers
+/// only, and without the text the programs print between their tables.
+/// Nothing is written when no program saved its tables.
+///
 /// Parameters:
 /// - [paths]: files and directories.
 /// - [targets]: names from [runTargets].
@@ -272,7 +309,8 @@ String? projectMicrobenchVersion(String directory) {
 ///   which a plain `main` reads.
 /// - [outputDir]: where compiled files go.
 /// - [log]: receives a heading before each program, a line per failure,
-///   and what a program compiled for the web prints but the files it writes.
+///   what a program compiled for the web prints but the files it writes,
+///   and a line for each file the runner writes.
 /// - [project]: the project the programs belong to. When it resolves a
 ///   microbench of another major and minor version than this runner's, the
 ///   two may disagree on options and saved files, so nothing runs and the
@@ -280,6 +318,10 @@ String? projectMicrobenchVersion(String directory) {
 ///
 /// Throws:
 /// - [ArgumentError] for an unknown target.
+/// - [FormatException] if [arguments] give `--save`, `--update` or `--out`
+///   with more than one target, since one file holds the tables of one
+///   runtime, or give several programs `--out` with a `--format` that is not
+///   built in.
 /// - [FileSystemException] if a path does not exist.
 Future<int> runBenchmarks(
   List<String> paths, {
@@ -300,6 +342,11 @@ Future<int> runBenchmarks(
       throw ArgumentError.value(target, 'target', 'not one of $runTargets');
     }
   }
+  final files = _RunFiles.of(arguments);
+  if (files != null && targets.length > 1) {
+    throw const FormatException('a file of --save, --update or --out holds '
+        "one target's tables: run each target with its own file");
+  }
   final scripts = findBenchmarks(paths);
   if (scripts.isEmpty) {
     log('No benchmark programs found in ${paths.join(', ')}');
@@ -313,19 +360,32 @@ Future<int> runBenchmarks(
         : namedProgramHint(others.length, example));
     return 1;
   }
+  // With several programs, each saves its tables for the runner to join.
+  final joined = scripts.length > 1 ? files : null;
+  joined?.checkFormat();
   Directory(outputDir).createSync(recursive: true);
   final commit = await gitCommit(project);
-  final environment = {
-    'MICROBENCH_ARGS': jsonEncode(arguments),
-    if (commit != null) commitVariable: commit,
-  };
   var failed = 0;
-  for (final script in scripts) {
+  for (var i = 0; i < scripts.length; i++) {
+    final script = scripts[i];
+    final program = programName(script, project: project);
+    final part = File('$outputDir/${i + 1}-${_baseName(script)}.jsonl');
+    if (joined != null && part.existsSync()) part.deleteSync();
+    final args =
+        joined == null ? arguments : joined.programArguments(part.path);
+    final environment = {
+      'MICROBENCH_ARGS': jsonEncode(args),
+      programVariable: program,
+      if (commit != null) commitVariable: commit,
+    };
     for (final target in targets) {
       final label = '$script ($target)';
       log('== $label ==');
       for (final step in planRun(script, target,
-          arguments: arguments, outputDir: outputDir, commit: commit)) {
+          arguments: args,
+          outputDir: outputDir,
+          commit: commit,
+          program: program)) {
         final failure = await runStep(step,
             environment: environment, label: label, output: log);
         if (failure != null) {
@@ -335,9 +395,114 @@ Future<int> runBenchmarks(
         }
       }
     }
+    // Saved even when it failed, as on a regression against --baseline.
+    if (joined != null && part.existsSync()) {
+      joined.add(program, part.readAsStringSync());
+    }
   }
+  joined?.write(log);
   return failed == 0 ? 0 : 1;
 }
+
+/// The files of `--save`, `--update` and `--out` in the arguments of a run,
+/// which the runner writes itself when it runs several programs (see
+/// [runBenchmarks]).
+final class _RunFiles {
+  _RunFiles(this._options);
+
+  /// The files [arguments] name; `null` when they name none, or are not a
+  /// program's options, which the programs then refuse themselves.
+  static _RunFiles? of(List<String> arguments) {
+    try {
+      final options =
+          parseArgs(arguments, const [...programOptions, ...otherOptions]);
+      return const ['save', 'update', 'out'].any(options.has)
+          ? _RunFiles(options)
+          : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final ParsedArgs _options;
+
+  /// Each program that saved its tables, with those tables.
+  final _saved = <({String program, List<Comparison> tables})>[];
+
+  List<String> get _outs => _options.all('out');
+
+  /// Refuses a `--format` for `--out` that the runner cannot render.
+  ///
+  /// Throws:
+  /// - [FormatException] if it is not a built-in one.
+  void checkFormat() {
+    final format = _options['format'];
+    if (_outs.isEmpty || format == null) return;
+    try {
+      rendererNamed(format, const {});
+    } on FormatException {
+      throw FormatException(
+          'with several programs, --out takes a built-in --format', format);
+    }
+  }
+
+  /// The arguments of one program: those of the run, but saving its tables
+  /// to [part]. Without `--out`, which the runner writes, the program shows
+  /// its tables in the format the first `--out` picked.
+  List<String> programArguments(String part) => [
+        ..._options.canonical(except: const {'save', 'out'}),
+        '--save=$part',
+        if (_outs.isNotEmpty && !_options.has('format'))
+          '--format=${formatOfPath(_outs.first, const {})}',
+        ..._options.rest,
+      ];
+
+  /// Takes the tables of [program] in [text], what it saved. With
+  /// `--update`, it saved the other tables of the file too.
+  void add(String program, String text) => _saved.add((
+        program: program,
+        tables: [
+          for (final t in Comparison.parseAll(text))
+            if (t.environment['program'] == program) t,
+        ],
+      ));
+
+  /// Writes the files from the tables of each program, and logs each to
+  /// [log]; nothing when no program saved its tables.
+  void write(void Function(String line) log) {
+    if (_saved.isEmpty) return;
+    final update = _options['update'];
+    var all = update == null
+        ? <Comparison>[]
+        : Comparison.parseAll(File(update).readAsStringSync());
+    for (final (:program, :tables) in _saved) {
+      all = replaceProgramTables(all, tables, program);
+    }
+    final from = 'from ${_saved.length} programs';
+    if (_options['save'] ?? update case final path?) {
+      _writeFile(
+          path, [for (final t in all) '${jsonEncode(t.toJson())}\n'].join());
+      log('Wrote $path $from');
+    }
+    if (_outs.isEmpty) return;
+    final (:bytes, :time) = unitsOf(_options);
+    final tables = [
+      for (final t in all) t.inUnits(bytes: bytes, time: time),
+    ];
+    final environment = measuredOn(tables);
+    for (final out in _outs) {
+      final format = _options['format'] ?? formatOfPath(out, const {});
+      _writeFile(out,
+          renderReport(tables, rendererNamed(format, const {}), environment));
+      log('Wrote $out $from');
+    }
+  }
+}
+
+/// Writes [text] to the file at [path], creating its folder.
+void _writeFile(String path, String text) => File(path)
+  ..parent.createSync(recursive: true)
+  ..writeAsStringSync(text);
 
 /// Performs [step] of the run named [label]: a message if it failed, else
 /// `null`.

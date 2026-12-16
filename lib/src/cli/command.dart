@@ -69,7 +69,10 @@ run (the default) compiles and runs benchmark programs: each file given,
 and every *_benchmark.dart file under each directory given, or under
 benchmark/ when no path is given. It passes the options other than its own
 to every program, and everything after -- too, which the program receives
-after a -- that microbench skips.
+after a -- that microbench skips. With several programs, the runner writes
+the files of --save, --update and --out from the tables of all of them,
+and each program compares only with its own tables of --baseline. These
+files take one target at a time.
 
 report writes the tables of a file that --save wrote, without measuring
 again: to standard output and to each --out, in another format or other
