@@ -167,7 +167,10 @@ Each benchmark shows its samples so far, its time per run, how much its
 samples vary (`±`: half their middle 50%, relative to their median;
 yellow above 2%) and how it compares with the cell's first benchmark so
 far. That `±` tells a noisy run early; it is not the table's margin,
-which needs every process. Before measuring, `microbench` runs the program
+which needs every process. The panel lists as many benchmarks as the
+terminal has room for, and one line counts the others by what they are
+doing, such as `+3 more: 1 warming up · 2 warmed up`. It follows the
+terminal as it is resized. Before measuring, `microbench` runs the program
 once without measuring, to count its cells, so the cell count and the bar
 show from the start; code outside the benchmarks runs twice, and its
 prints are dropped the first time. A program that throws then, or that

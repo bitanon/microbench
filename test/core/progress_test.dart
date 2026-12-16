@@ -539,12 +539,12 @@ void main() {
       expect(panel.last, contains('${'a' * 23}…'));
     });
 
-    test('at most 8 benchmarks, then a count', () {
+    test('as many benchmarks as the terminal has room for', () {
       final r = reporter(ProgressMode.rich, StringBuffer())
-        ..measuring([for (var i = 0; i < 11; i++) 'b$i']);
+        ..measuring([for (var i = 0; i < 30; i++) 'b$i']);
       final panel = r.richPanel(0);
-      expect(panel.where((l) => l.contains('waiting')), hasLength(8));
-      expect(panel.last, '   +3 more');
+      expect(panel.where((l) => l.contains('waiting')), hasLength(30));
+      expect(panel.last, isNot(contains('more')));
     });
 
     test('fewer benchmarks on a short terminal, so the panel still fits', () {
@@ -553,20 +553,113 @@ void main() {
                 ..measuring([for (var i = 0; i < benches; i++) 'b$i']))
               .richPanel(0);
       // 7 lines before the benchmarks: all 8 fit in 16 lines, but of 10,
-      // 7 do, and the count takes the 8th.
+      // 7 do, and the line summing up the others takes the 8th.
       expect(panel(16, 8), hasLength(15));
       expect(panel(16, 10), hasLength(15));
-      expect(panel(16, 10).last, '   +3 more');
+      expect(panel(16, 10).last, '   +3 more: 3 waiting');
       // Always one benchmark, even when the panel then does not fit.
-      expect(panel(9, 10).where((l) => l.contains('waiting')), hasLength(1));
+      expect(panel(9, 10).where((l) => l.startsWith('   · ')), hasLength(1));
+      expect(panel(9, 10).last, '   +9 more: 9 waiting');
       final out = StringBuffer();
       reporter(ProgressMode.rich, out, lines: 16)
           .measuring([for (var i = 0; i < 10; i++) 'b$i']);
-      expect(out.toString(), contains('+3 more\n'));
+      expect(out.toString(), contains('+3 more: 3 waiting\n'));
       final short = StringBuffer();
       reporter(ProgressMode.rich, short, lines: 9)
           .measuring([for (var i = 0; i < 10; i++) 'b$i']);
       expect(short.toString(), isNot(contains('\n')));
+    });
+
+    test('the hidden benchmarks: how many are in each state', () {
+      // 7 benchmarks fit in 16 lines; b7 to b11 do not.
+      final r = reporter(ProgressMode.rich, StringBuffer(), lines: 16)
+        ..measuring([for (var i = 0; i < 12; i++) 'b$i'])
+        ..warming(8, 3, 3)
+        ..warmed(9, 1000)
+        ..opening(7);
+      expect(r.richPanel(0).last,
+          '   +5 more: 2 waiting · 1 setting up · 1 warming up · 1 warmed up');
+      r
+        ..round(0, 2, 2, false)
+        ..sample(10, 2)
+        ..sample(11, 2)
+        ..finished(8);
+      // b10 paused part-way through its samples counts as measuring.
+      expect(r.richPanel(0).last,
+          '   +5 more: 1 setting up · 1 warmed up · 2 measuring · 1 done');
+      final colored =
+          reporter(ProgressMode.rich, StringBuffer(), lines: 16, color: true)
+            ..measuring([for (var i = 0; i < 9; i++) 'b$i'])
+            ..warming(8, 3, 3);
+      expect(
+          colored.richPanel(0).last,
+          '   \x1b[90m+2 more:\x1b[0m \x1b[90m1 waiting\x1b[0m'
+          '\x1b[90m · \x1b[0m\x1b[33m1 warming up\x1b[0m');
+    });
+
+    test('follows the terminal as it is resized', () {
+      var size = (columns: 100, lines: 40);
+      final out = StringBuffer();
+      var now = 0;
+      final r = ProgressReporter(
+        mode: ProgressMode.rich,
+        out: out,
+        state: ProgressState('full', 1),
+        statistic: Statistic.median,
+        clock: () => now += 300000,
+        columns: 100,
+        lines: 40,
+        size: () => size,
+        color: false,
+      )..measuring([for (var i = 0; i < 11; i++) 'b$i']);
+      expect(out.toString(), isNot(contains('more')));
+      // Shorter: fewer benchmarks, and a line for the others.
+      size = (columns: 100, lines: 16);
+      r.redraw();
+      expect([r.columns, r.lines], [100, 16]);
+      expect(out.toString(), endsWith('   +4 more: 4 waiting\n'));
+      // Narrower: the lines of 72 characters, the rules and the cell's,
+      // each wrap onto two rows of 40, so clearing moves up over 18 rows
+      // for the 15 lines.
+      size = (columns: 40, lines: 16);
+      final before = out.length;
+      r.redraw();
+      expect(out.toString().substring(before), startsWith('\x1b[18A\r\x1b[J'));
+      // Unknown: the size stays.
+      ({int columns, int lines})? unknown() => null;
+      final kept = ProgressReporter(
+        mode: ProgressMode.rich,
+        out: StringBuffer(),
+        state: ProgressState('full', 1),
+        statistic: Statistic.median,
+        clock: () => 0,
+        columns: 50,
+        lines: 20,
+        size: unknown,
+      )..redraw();
+      expect([kept.columns, kept.lines], [50, 20]);
+    });
+
+    test('the one-line display, wrapped by a narrower terminal, clears', () {
+      var size = (columns: 100, lines: 3);
+      final out = StringBuffer();
+      final r = ProgressReporter(
+        mode: ProgressMode.rich,
+        out: out,
+        state: ProgressState('full', 1),
+        statistic: Statistic.median,
+        clock: () => 0,
+        columns: 100,
+        lines: 3,
+        size: () => size,
+      )..startProcess(1);
+      final line = out.toString();
+      expect(line, isNot(contains('\n')));
+      // On 10 columns, the line takes this many more rows.
+      size = (columns: 10, lines: 3);
+      r.clear();
+      expect(out.toString().substring(line.length),
+          '\x1b[${(line.length - 1) ~/ 10}A\r\x1b[J');
     });
 
     test('draws over itself, and clears when done', () {

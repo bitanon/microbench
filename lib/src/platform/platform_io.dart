@@ -260,6 +260,20 @@ Future<Progress> progressElsewhere({
   });
 }
 
+/// The size of the terminal standard error shows now, so the progress panel
+/// follows it as it is resized; `null` without one.
+({int columns, int lines})? _stderrSize() {
+  if (!stderr.hasTerminal) return null;
+  // coverage:ignore-start
+  // Tests never run on a terminal.
+  try {
+    return (columns: stderr.terminalColumns, lines: stderr.terminalLines);
+  } on StdoutException {
+    return null;
+  }
+  // coverage:ignore-end
+}
+
 /// The other isolate of [progressElsewhere]: draws until told to finish.
 void _drawProgress(
   (SendPort, int, String, int, int, int, int, bool) setup,
@@ -275,6 +289,7 @@ void _drawProgress(
     clock: progressClock(),
     columns: columns,
     lines: lines,
+    size: _stderrSize,
     color: color,
   );
   final port = ReceivePort();

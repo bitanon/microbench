@@ -16,6 +16,10 @@
     slower they are, in red after a down arrow instead of a word, such as
     `↓2×`, so the columns are narrower. The boxes of a table follow each
     other with no blank line between them.
+  - The progress panel lists as many benchmarks as the terminal has room
+    for, no longer at most 8, and sums up the others in one line by what
+    they are doing: `+3 more: 1 warming up · 2 warmed up`. It follows the
+    terminal as it is resized.
 
 # 0.10.3
 

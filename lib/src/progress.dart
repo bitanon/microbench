@@ -397,6 +397,9 @@ final class ProgressReporter implements Progress {
   /// - [statistic]: how samples become the time per run shown.
   /// - [clock]: microseconds since some fixed moment.
   /// - [columns], [lines]: the terminal's size, for [ProgressMode.rich].
+  /// - [size]: reads the terminal's size again before each redraw, so the
+  ///   panel follows the terminal as it is resized; it returns `null` when
+  ///   it cannot tell. Without it, the size stays [columns] by [lines].
   /// - [color]: whether [ProgressMode.rich] may use colors.
   /// - [console]: where [console] text goes, standard output in a real
   ///   run.
@@ -410,10 +413,12 @@ final class ProgressReporter implements Progress {
     required int Function() clock,
     this.columns = 80,
     this.lines = 24,
+    ({int columns, int lines})? Function()? size,
     this.color = true,
     StringSink? console,
     DateTime Function()? wallClock,
   })  : _clock = clock,
+        _size = size,
         _console = console,
         _wallClock = wallClock ?? DateTime.now {
     _start = _processStart = _now;
@@ -432,13 +437,14 @@ final class ProgressReporter implements Progress {
   /// How samples become the time per run shown.
   final Statistic statistic;
 
-  /// The terminal's width and height.
-  final int columns, lines;
+  /// The terminal's width and height, as last read.
+  int columns, lines;
 
   /// Whether [ProgressMode.rich] uses colors.
   final bool color;
 
   final int Function() _clock;
+  final ({int columns, int lines})? Function()? _size;
   final StringSink? _console;
   final DateTime Function() _wallClock;
   late final double _start;
@@ -448,6 +454,9 @@ final class ProgressReporter implements Progress {
   /// Lines of the panel, or characters of the one-line display, on screen
   /// now.
   int _shown = 0;
+
+  /// The characters in each line of the panel on screen now.
+  var _lengths = const <int>[];
 
   /// Whether the one-line display is on screen, rather than the panel.
   bool _shownLine = false;
@@ -685,28 +694,45 @@ final class ProgressReporter implements Progress {
     }
   }
 
-  /// Removes what [redraw] drew.
+  /// Removes what [redraw] drew. A terminal made narrower since wraps its
+  /// longer lines onto more rows, so it moves up over those too.
   @override
   void clear() {
     if (_shown == 0) return;
+    _resize();
     if (_shownLine) {
-      out.write('\r${' ' * _shown}\r');
+      final up = (_shown - 1) ~/ columns;
+      out.write(up == 0 ? '\r${' ' * _shown}\r' : '\x1b[${up}A\r\x1b[J');
     } else {
-      out.write('\x1b[${_shown}A\r\x1b[J');
+      var rows = 0;
+      for (final length in _lengths) {
+        rows += length == 0 ? 1 : (length - 1) ~/ columns + 1;
+      }
+      out.write('\x1b[${rows}A\r\x1b[J');
     }
     _shown = 0;
   }
 
-  /// Draws the display again, now.
+  /// Reads the terminal's size again, when it can.
+  void _resize() {
+    if (_size?.call() case final size?) {
+      columns = size.columns;
+      lines = size.lines;
+    }
+  }
+
+  /// Draws the display again, now, to fit the terminal as it is.
   @override
   void redraw() {
     if (!redraws) return;
+    _resize();
     final now = _now;
     final rich = richPanel(now);
     if (rich.length < lines) {
       clear();
       out.write('${rich.join('\n')}\n');
       _shown = rich.length;
+      _lengths = [for (final line in rich) _visible(line)];
       _shownLine = false;
     } else {
       final text = _fit(progressLine(now));
@@ -797,19 +823,15 @@ final class ProgressReporter implements Progress {
         ..add(' $where${' ' * pad}$round');
       final nameWidth = math.min(
           24, state.benches.map((b) => b.name.length).reduce(math.max));
-      // At most 8 benchmarks, and fewer on a short terminal, so the panel
-      // stays shorter than it: the count of the others takes a line too.
+      // As many benchmarks as fit, so the panel stays shorter than the
+      // terminal: a line summing up the others takes one too.
       final room = lines - 1 - rows.length;
       final count = state.benches.length;
-      final shown = count <= math.min(8, room)
-          ? count
-          : math.max(1, math.min(8, room - 1));
+      final shown = count <= room ? count : math.max(1, room - 1);
       for (final b in state.benches.take(shown)) {
         rows.add(_benchLine(b, nameWidth));
       }
-      if (count > shown) {
-        rows.add(_grey('   +${count - shown} more'));
-      }
+      if (count > shown) rows.add(_hidden(state.benches.sublist(shown)));
     }
     return [
       for (final line in rows) _cut(line, columns - 1).trimRight(),
@@ -817,6 +839,47 @@ final class ProgressReporter implements Progress {
   }
 
   String _grey(String text) => _paint('90', text);
+
+  /// The states a benchmark of the panel can be in, as [_hidden] counts
+  /// them: the words of its line, and their color, if any.
+  static const _states = [
+    ('waiting', '90'),
+    ('setting up', null),
+    ('warming up', '33'),
+    ('warmed up', '90'),
+    ('measuring', '36'),
+    ('done', '32'),
+  ];
+
+  /// The index in [_states] of the state of [b].
+  int _stateOf(BenchProgress b) => switch (b.phase) {
+        Phase.waiting => 0,
+        Phase.opening => 1,
+        Phase.warming => 2,
+        // Paused part-way through its samples, it shows them.
+        Phase.paused when b.taken > 0 && state.rounds > 0 => 4,
+        Phase.paused => b.warmMicros > 0 ? 3 : 0,
+        Phase.measuring => 4,
+        Phase.done => 5,
+      };
+
+  /// The benchmarks the panel has no room for, in one line: how many are
+  /// in each state, as `+3 more: 1 warming up · 2 warmed up`.
+  String _hidden(List<BenchProgress> hidden) {
+    final counts = List.filled(_states.length, 0);
+    for (final b in hidden) {
+      counts[_stateOf(b)]++;
+    }
+    final parts = [
+      for (final (i, (words, code)) in _states.indexed)
+        if (counts[i] > 0)
+          code == null
+              ? '${counts[i]} $words'
+              : _paint(code, '${counts[i]} $words'),
+    ];
+    return '   ${_grey('+${hidden.length} more:')} '
+        '${parts.join(_grey(' · '))}';
+  }
 
   /// A bar of [width] cells, [fraction] of them filled in color [code].
   String _bar(double fraction, int width, String code) {
