@@ -1,81 +1,55 @@
-# _next_
+# 0.10.3
 
-A run of several programs keeps every program's results in `--save`,
-`--update` and `--out`, `--baseline` compares each program with its own,
-`--processes` and `--baseline` work on the `js` and `wasm` targets, and a
-terminal shows the tables in a box with colors.
+On a terminal, tables show in a colored box; `--processes` and `--baseline`
+work on the `js` and `wasm` targets; and a run of several programs keeps
+every program's results.
 
-- 🔧 **Improvements**
-  - On a terminal, the tables show in a box with colors, like the progress
+- ✨ **New**
+  - On a terminal, tables show in a box with colors, like the progress
     panel: bold numbers with grey units, margins yellow above 2%, green and
-    red ratios and a star on the best cell. `RichRenderer` draws them, and
-    `--format=rich` picks it. It is the default when standard output is a
-    terminal with ANSI escapes, `TERM` is not `dumb`, the `CI` variable is
-    not set, and neither `--format` nor `--out` names a format; elsewhere
-    the default stays `text`, which `--format=text` also picks. `NO_COLOR`
-    keeps the box without colors, and a table wider than the terminal is
-    written as text. The runner passes its terminal's width and `NO_COLOR`
-    to a program on the `js` and `wasm` targets. A `compareTable` that
-    writes to an `out:` of its caller's gets text unless it is given
-    `renderer:`.
-  - `--processes` (and `--full`, which measures in 3) works on the `js` and
-    `wasm` targets. A program on the web cannot start itself again, so it
-    measured in one process, and V8 can run a whole process in a slower
-    mode. The runner now runs the program once per process and pools their
-    samples, as a native program does itself, with the same progress
-    display. It shows the pooled tables in the format of `--format` or the
-    first `--out`, writes `--save` and `--out` from them, in built-in
-    formats only, and leaves out the text the program prints between its
-    tables.
-  - `--baseline` works on the `js` and `wasm` targets. A program on the web
-    cannot read files, so it refused the option. The runner now reads the
-    file before the program starts, has the program save its tables, and
-    compares them, pooled or not, as a native program does: it shows the
-    changes and fails the run on a regression. A missing or unreadable file
-    stops the run before anything is compiled. `--update` still needs a
-    native target, and `--list` on the web ignores both, as it does on a
-    native one.
-  - Every table the runner measures records its program, by its path in
-    the project, so `--baseline` and `--update` find a program's own
-    tables in a file of several programs. In a file saved before, they use
-    the tables of the titles the program measures. A program started
-    without the runner has no name, so it refuses to `--update` a file of
-    several programs.
-  - `microbench diff` over a file of several programs matches each cell
-    within its program, and starts its label with the program's path.
-  - In AOT code, one aligned loop times every batch of a sync benchmark.
-    The compiler had copied it into some callers, so warmup and the rounds
-    timed with different copies, and the time it adds to a run depended on
-    where each copy landed: an empty run took 1.35-1.54 ns between builds,
-    and now 1.36.
-  - A closure benchmark (`benchmark`, `SyncBenchmark.from`) costs one call
-    a run, like a `SyncBenchmark` subclass, instead of two: the closure is
-    called from its own timing loop, not through `run`. An empty closure
-    took 2.42 ns a run in AOT code, and now 1.32, the same as an empty
-    class.
+    red ratios and a star on the best cell. This is the default when
+    standard output is a terminal with ANSI escapes, `TERM` is not `dumb`,
+    `CI` is not set, and neither `--format` nor `--out` names a format;
+    files, pipes and CI still get `text`. `--format=rich` or `--format=text`
+    picks one, `NO_COLOR` drops the colors, and a table wider than the
+    terminal is written as text. In code it is `RichRenderer`; a
+    `compareTable` writing to an `out:` of yours still gets text unless you
+    pass `renderer:`.
+- 🔧 **Improvements**
+  - `--processes` (and `--full`) work on the `js` and `wasm` targets, where
+    V8 can run a whole process in a slower mode. The runner runs the
+    program once per process and pools their samples, with the same
+    progress display. The pooled report is in a built-in format, without
+    the text the program prints between its tables.
+  - `--baseline` works on the `js` and `wasm` targets: the runner reads the
+    file before the program starts, then compares the program's tables,
+    pooled or not, and fails the run on a regression. `--update` still
+    needs a native target.
+  - Each table records the program that measured it, by its path in the
+    project, so `--baseline` and `--update` find a program's own tables in
+    a file of several programs, and `microbench diff` matches cells within
+    their program. Files saved before match by table title. A program
+    started without the runner cannot `--update` a file of several
+    programs.
+- ⚡ **Performance**
+  - Less harness overhead in AOT code. An empty sync benchmark takes
+    1.36 ns a run in every build; it took 1.35-1.54 ns, depending on where
+    the compiler copied the timing loop. An empty closure benchmark
+    (`benchmark`, `SyncBenchmark.from`) takes 1.32 ns instead of 2.42, as
+    little as a `SyncBenchmark` subclass.
 - 🐛 **Fixes**
-  - `dart run microbench --save=FILE` over several programs (several paths,
-    or a folder such as the default `benchmark/`) kept only the last
-    program's tables, since each program wrote FILE afresh. The runner now
-    saves every program's tables in FILE, in the order they ran.
-    `--update=FILE` likewise kept only the last program's tables: it now
-    keeps the tables of every program, and each program measures and
-    replaces only its own. `--out=FILE` kept only the last program's
-    report: the runner now writes it from all the tables after the last
-    program, in a built-in format, without the text the programs print
-    between their tables. Its `Measured on` line names the largest peak
-    memory of the programs, not the last one's.
-  - `--baseline=FILE` compared each program with every table of FILE, so
-    the rows of the other programs showed as removed and its own as added.
-    Each program now compares only with its own tables.
-  - `--baseline` wrote its comparison as text after the report, whatever
-    its format, so with `--format=json` or `csv`, or a first `--out` file
-    in such a format, the report no longer parsed. After a report in a
-    format other tools read, the comparison now goes to standard error,
-    as text. A Markdown report gets it as a Markdown table.
+  - Over several programs (several paths, or a folder such as the default
+    `benchmark/`), `--save` and `--update` kept only the last program's
+    tables, `--out` only its report, and `--baseline` compared each program
+    with every table of the file. Every program's tables are now kept,
+    `--out` is written from all of them after the last program, in a
+    built-in format, and each program is compared with its own tables.
+  - With `--baseline`, a JSON or CSV report no longer parsed, since the
+    comparison followed it as text. After such a format the comparison now
+    goes to standard error; a Markdown report gets it as a Markdown table.
   - `--save`, `--update` and `--out` with several targets
-    (`--target=jit,aot`) kept only the last target's tables. The runner now
-    refuses them with exit code 64: save each target in a run of its own.
+    (`--target=jit,aot`) kept only the last target's tables. They now stop
+    the run with exit code 64: save each target in a run of its own.
 
 # 0.10.2
 
