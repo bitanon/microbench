@@ -348,6 +348,45 @@ void main() {
     });
   });
 
+  group('baselineComparison', () {
+    final diff = BenchmarkDiff([
+      oneColumn('T', {'r': fixed(10)})
+    ], [
+      oneColumn('T', {'r': fixed(20)})
+    ]);
+    final text = '\nCompared with a.jsonl:\n\n${diff.render()}';
+
+    test('follows a text or Markdown report, in its format', () {
+      expect(baselineComparison(diff, 'a.jsonl', const TextRenderer()),
+          (text: text, aside: false));
+      expect(baselineComparison(diff, 'a.jsonl', const MarkdownRenderer()), (
+        text: '\nCompared with `a.jsonl`:\n\n${diff.renderMarkdown()}',
+        aside: false,
+      ));
+    });
+
+    test('goes aside, as text, from a report other tools read', () {
+      for (final renderer in [
+        const JsonRenderer(),
+        const CsvRenderer(),
+        const GoBenchRenderer(),
+        const HtmlRenderer(),
+        const TsvRenderer(),
+        null,
+      ]) {
+        expect(baselineComparison(diff, 'a.jsonl', renderer),
+            (text: text, aside: true),
+            reason: '$renderer');
+      }
+    });
+
+    test('builtInRenderer names only the built-in formats', () {
+      expect(builtInRenderer('md'), isA<MarkdownRenderer>());
+      expect(builtInRenderer('json'), isA<JsonRenderer>());
+      expect(builtInRenderer('tsv'), isNull);
+    });
+  });
+
   group('shareOptions', () {
     test('one process keeps the options', () {
       expect(shareOptions(MeasureOptions.full, 1), same(MeasureOptions.full));

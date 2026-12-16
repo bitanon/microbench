@@ -34,6 +34,11 @@ The summary ends with the geometric mean change of time over the cells
 measured in both runs. The program exits with code 1 when any cell
 regressed, whatever the geomean.
 
+The summary follows the report in its format: after a Markdown report
+(`--format=md`, or a first `--out` file ending in `.md`), it is a Markdown
+table. After a report that other tools read, such as `--format=json` or
+`csv`, it goes to standard error as text, so the report still parses.
+
 ## What counts as a regression
 
 The diff compares time per run, whatever the table shows. A cell is a

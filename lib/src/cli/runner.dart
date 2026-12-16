@@ -599,9 +599,10 @@ final class _Baseline {
 
   /// [arguments] for a program on the web that measures for [compare]:
   /// without `--baseline` and `--threshold`, and saving its tables to the
-  /// file of `--save`, or else to [save]. Returns them with the file.
-  static ({List<String> arguments, String save}) programArguments(
-      List<String> arguments, String save) {
+  /// file of `--save`, or else to [save]. Returns them with the file and
+  /// the options of [arguments].
+  static ({List<String> arguments, String save, ParsedArgs options})
+      programArguments(List<String> arguments, String save) {
     final options =
         parseArgs(arguments, const [...programOptions, ...otherOptions]);
     final path = options['save'] ?? save;
@@ -612,22 +613,35 @@ final class _Baseline {
         ...options.rest,
       ],
       save: path,
+      options: options,
     );
   }
 
   /// Compares [measured], the tables [program] measured, with those it
   /// measured in [path] (see [isProgramTable]), which may hold the tables
-  /// of other programs too, as the program does on a native runtime: logs
-  /// how they differ, and returns a message if a cell got slower by more
-  /// than [threshold], else `null`.
-  String? compare(List<Comparison> measured, String program,
+  /// of other programs too, as the program does on a native runtime: shows
+  /// how they differ after its report, shown with [options] (see
+  /// [baselineComparison]), on [log] or else on standard error, and
+  /// returns a message if a cell got slower by more than [threshold], else
+  /// `null`.
+  String? compare(List<Comparison> measured, String program, ParsedArgs options,
       void Function(String line) log) {
     final titles = {for (final t in measured) t.title};
     final diff = BenchmarkDiff([
       for (final t in tables)
         if (isProgramTable(t, program, titles.contains(t.title))) t,
     ], measured, threshold: threshold);
-    log('\nCompared with $path:\n\n${diff.render().trimRight()}');
+    final outs = options.all('out');
+    final (:text, :aside) = baselineComparison(
+        diff,
+        path,
+        builtInRenderer(options['format'] ??
+            (outs.isEmpty ? 'text' : formatOfPath(outs.first, const {}))));
+    if (aside) {
+      stderr.write(text);
+    } else {
+      log(text.trimRight());
+    }
     return diff.regressions.isEmpty
         ? null
         : 'A cell regressed against --baseline=$path';
@@ -669,7 +683,8 @@ Future<String?> _measureOnce(
     });
     if (failure != null) return failure;
   }
-  return baseline?.compare(measured ?? const [], program, log);
+  if (baseline == null || run == null) return null;
+  return baseline.compare(measured ?? const [], program, run.options, log);
 }
 
 /// Performs [step] of the run named [label]: a message if it failed, else
@@ -815,7 +830,7 @@ Future<String?> _measurePooled(
   if (failure != null) return failure;
   final tables = poolRuns(runs);
   final warned = reportPooled(tables, options, log);
-  return baseline?.compare(tables, program, log) ?? warned;
+  return baseline?.compare(tables, program, options, log) ?? warned;
 }
 
 /// Runs [node], a program compiled for the web as one of [processes]

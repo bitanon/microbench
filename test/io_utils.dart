@@ -5,6 +5,7 @@
 // processes.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:microbench/microbench.dart';
@@ -58,6 +59,16 @@ Future<String> standardOutputOf(FutureOr<void> Function() body) async {
   return out.text.toString();
 }
 
+/// What [body] writes to standard output and to standard error.
+Future<({String out, String error})> outputOf(
+    FutureOr<void> Function() body) async {
+  final out = _Capture();
+  final error = _Capture();
+  await IOOverrides.runZoned(() async => body(),
+      stdout: () => out, stderr: () => error);
+  return (out: '${out.text}', error: '${error.text}');
+}
+
 /// A standard output that keeps what is written and is not a terminal.
 class _Capture implements Stdout {
   final text = StringBuffer();
@@ -70,6 +81,10 @@ class _Capture implements Stdout {
 
   @override
   void write(Object? object) => text.write(object);
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) =>
+      stream.transform(utf8.decoder).forEach(text.write);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;

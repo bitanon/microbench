@@ -55,6 +55,11 @@ A run of several programs keeps every program's results in `--save`,
   - `--baseline=FILE` compared each program with every table of FILE, so
     the rows of the other programs showed as removed and its own as added.
     Each program now compares only with its own tables.
+  - `--baseline` wrote its comparison as text after the report, whatever
+    its format, so with `--format=json` or `csv`, or a first `--out` file
+    in such a format, the report no longer parsed. After a report in a
+    format other tools read, the comparison now goes to standard error,
+    as text. A Markdown report gets it as a Markdown table.
   - `--save`, `--update` and `--out` with several targets
     (`--target=jit,aot`) kept only the last target's tables. The runner now
     refuses them with exit code 64: save each target in a run of its own.

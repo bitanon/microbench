@@ -119,6 +119,23 @@ Future<void> main(List<String> args) => microbench(args, () {
   );
   show('--baseline output', _lastLine(baseline.stdout));
   check('--baseline exit code', baseline.exitCode, 0);
+  // After a report other tools read, the comparison goes to standard error,
+  // so the report still parses.
+  final json = await Process.run(
+    Platform.resolvedExecutable,
+    [
+      'run',
+      script.path,
+      '--quick',
+      '--threshold=1000',
+      '--baseline=$saved',
+      '--format=json',
+    ],
+  );
+  check('--baseline leaves a JSON report whole',
+      Comparison.parseAll('${json.stdout}').length, tables.length);
+  check('--baseline after JSON compares on standard error',
+      '${json.stderr}'.contains('Compared with $saved:'), true);
 
   // --update measures again only the suites --filter matches and those the
   // file lacks, and keeps the other cells: here none, so every cell keeps

@@ -49,6 +49,11 @@ void main() {
       expect(stub.environmentVariable('PATH'), isNull);
       expect(currentEnvironment(), isNot(contains('commit')));
     });
+
+    test('no standard error: its lines are printed', () async {
+      expect(await printed(() async => stub.standardError().write('a\nb\n')),
+          ['a', 'b']);
+    });
   });
 
   group('trailer', () {

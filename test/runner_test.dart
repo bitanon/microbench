@@ -816,6 +816,18 @@ void main(List<String> args) => microbench(args, () async {
             reason: lines.join('\n'));
         expect(lines.join('\n'), contains('Compared with $base:'));
         expect(lines.join('\n'), contains('1 unchanged'));
+        // After a report other tools read, on standard error instead.
+        final json = await outputOf(() async {
+          expect(await run(script, ['--baseline=$base', '--format=json']), 0,
+              reason: lines.join('\n'));
+        });
+        expect(lines.join('\n'), isNot(contains('Compared with')));
+        expect(
+            Comparison.parseAll(
+                lines.where((line) => line.startsWith('{')).join('\n')),
+            hasLength(1));
+        expect(json.error, contains('Compared with $base:'));
+        expect(json.error, contains('1 unchanged'));
 
         program(20);
         expect(

@@ -214,8 +214,32 @@ String formatOfPath(String path, Map<String, Renderer> formats) {
 /// - [FormatException] if neither names it.
 Renderer rendererNamed(String format, Map<String, Renderer> formats) =>
     formats[format] ??
-    _renderers[format] ??
+    builtInRenderer(format) ??
     (throw FormatException('unknown --format', format));
+
+/// The built-in renderer named [format]; `null` if none is.
+Renderer? builtInRenderer(String format) => _renderers[format];
+
+/// How a run shows [diff], its comparison with the `--baseline` file at
+/// [path], after a report that [renderer] writes. A text or Markdown
+/// report, which people read, is followed by the comparison in its own
+/// format. A report that other tools read, such as JSON or CSV, or one in
+/// a format of the program's own, or unknown ([renderer] `null`), would no
+/// longer parse with text after it: the comparison then goes `aside`, as
+/// text, to standard error.
+({String text, bool aside}) baselineComparison(
+        BenchmarkDiff diff, String path, Renderer? renderer) =>
+    switch (renderer) {
+      MarkdownRenderer() => (
+          text: '\nCompared with `$path`:\n\n${diff.renderMarkdown()}',
+          aside: false,
+        ),
+      TextRenderer() => (
+          text: '\nCompared with $path:\n\n${diff.render()}',
+          aside: false,
+        ),
+      _ => (text: '\nCompared with $path:\n\n${diff.render()}', aside: true),
+    };
 
 /// The value of the option [name] in [args] as a whole number of at least
 /// 1; `null` if not given.
@@ -871,6 +895,8 @@ Future<void> microbench(
   }
   final tables = <Comparison>[];
   final saved = savedRun();
+  // The comparison with `--baseline`, when it goes to standard error.
+  String? aside;
   final settings = RunSettings(
     options: shared,
     filter: parsed.filter ?? outer.filter,
@@ -946,7 +972,13 @@ Future<void> microbench(
         tables,
         threshold: double.parse(command['threshold'] ?? '5') / 100,
       );
-      out.write('\nCompared with $baseline:\n\n${diff.render()}');
+      final (:text, aside: toError) =
+          baselineComparison(diff, baseline!, renderer);
+      if (toError) {
+        aside = text;
+      } else {
+        out.write(text);
+      }
       if (diff.regressions.isNotEmpty) platform.setExitCode(1);
     }
     if (command.has('fail-on-warning') &&
@@ -956,6 +988,8 @@ Future<void> microbench(
   } finally {
     await progress?.finish();
     if (file != null) platform.closeOutput(file);
+    // After the display, which draws on standard error.
+    if (aside != null) platform.standardError().write(aside);
   }
 }
 

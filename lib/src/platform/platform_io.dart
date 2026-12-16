@@ -45,6 +45,9 @@ String? processShare() => Platform.environment[processShareVariable];
 /// Standard output.
 StringSink standardOutput() => stdout;
 
+/// Standard error.
+StringSink standardError() => stderr;
+
 /// The most memory this process has held, in bytes.
 int? peakMemory() => ProcessInfo.maxRss;
 

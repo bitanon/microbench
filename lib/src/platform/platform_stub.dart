@@ -29,6 +29,9 @@ String? processShare() => null;
 /// Standard output, through [print].
 StringSink standardOutput() => _PrintSink();
 
+/// Through [print], since there is no standard error.
+StringSink standardError() => _PrintSink();
+
 Never _noFiles() => throw UnsupportedError('Files need dart:io');
 
 /// Unknown without `dart:io`.

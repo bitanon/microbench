@@ -797,6 +797,46 @@ Future<void> main(List<String> args) async {
       expect(File(out).readAsStringSync(), contains('regression'));
     });
 
+    test('--baseline follows a Markdown report in Markdown', () async {
+      final saved = pathIn(temp(), 'base.jsonl');
+      Future<void> table() => compareTable(columns: ['x'], suites: oneRow(10));
+      await quiet(() => microbench(['--save=$saved'], table));
+      final out = pathIn(temp(), 'report.md');
+      await quiet(() => microbench(['--baseline=$saved', '--out=$out'], table));
+      expect(exitCode, 0);
+      final report = File(out).readAsStringSync();
+      expect(report, contains('Compared with `$saved`:'));
+      expect(report, contains('| --- | ---: | ---: | ---: | --- |'));
+    });
+
+    test(
+        '--baseline leaves a JSON or CSV report whole, with the comparison on '
+        'standard error', () async {
+      final saved = pathIn(temp(), 'base.jsonl');
+      Future<void> table() => compareTable(columns: ['x'], suites: oneRow(10));
+      await quiet(() => microbench(['--save=$saved'], table));
+
+      final json = pathIn(temp(), 'report.json');
+      final toFile = await outputOf(() => microbench(
+          ['--baseline=$saved', '--threshold=10', '--out=$json'],
+          () => compareTable(columns: ['x'], suites: oneRow(20))));
+      expect(exitCode, 1);
+      // Every line of the file and of its echo is a table.
+      expect(Comparison.parseAll(File(json).readAsStringSync()), hasLength(1));
+      expect(Comparison.parseAll(toFile.out), hasLength(1));
+      expect(toFile.error, contains('Compared with $saved:'));
+      expect(toFile.error, contains('1 regression'));
+
+      exitCode = 0;
+      final shown = await outputOf(
+          () => microbench(['--baseline=$saved', '--format=csv'], table));
+      expect(exitCode, 0);
+      expect(shown.out, isNot(contains('Compared with')));
+      expect(shown.out, startsWith('title,suite,row,column,'));
+      expect(shown.error, contains('Compared with $saved:'));
+      expect(shown.error, contains('1 unchanged'));
+    });
+
     test('--save and --baseline of one file compare with what it held',
         () async {
       final file = pathIn(temp(), 'same.jsonl');

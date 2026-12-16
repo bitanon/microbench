@@ -87,6 +87,7 @@ void main() => print(detectRuntime());
     test('not a child process; progress goes to standard error', () {
       expect(io.isProgressChild(), isFalse);
       expect(io.progressSink(), same(stderr));
+      expect(io.standardError(), same(stderr));
     });
 
     test('the clock moves forward', () async {
