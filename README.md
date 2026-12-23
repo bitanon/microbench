@@ -1,4 +1,15 @@
-<h1 align="center">microbench</h1>
+<h1 align="center">
+  <img src="https://raw.githubusercontent.com/bitanon/microbench/main/brand/icon.png" width="128" alt="The microbench logo: a cyan micro sign holding an amber dot"><br>
+  microbench
+</h1>
+
+<p align="center">
+  <b>A zero-dependency microbenchmark harness for Dart.</b>
+</p>
+
+<p align="center">
+  Side-by-side tables &middot; Significance tests &middot; Regression checks &middot; JIT / AOT / JS / WASM &middot; Markdown &middot; HTML &middot; Text &middot; JSON
+</p>
 
 <p align="center">
   <a href="https://pub.dev/packages/microbench"><img src="https://img.shields.io/pub/v/microbench?label=pub" alt="package version"></a>
@@ -10,15 +21,12 @@
 </p>
 
 <p align="center">
-  Guides and API reference: <a href="https://bitanon.dev/microbench/"><b>bitanon.dev/microbench</b></a>
-</p>
-
-<p align="center">
-  <b>A zero-dependency microbenchmark harness for Dart.</b>
-  <br>
-  <small>
-    Side-by-side tables &middot; Significance tests &middot; Regression checks &middot; JIT / AOT / JS / WASM &middot; Markdown &middot; HTML &middot; Text &middot; JSON
-  </small>
+  <b>
+    <a href="https://bitanon.dev/microbench/">Website</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/microbench/guides/">Guides</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/microbench/api/">API</a> &nbsp;|&nbsp;
+    <a href="https://bitanon.dev/microbench/changelog/">Changelog</a>
+  </b>
 </p>
 
 <p align="center">
