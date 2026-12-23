@@ -3,6 +3,7 @@
 /doc
 build/
 /benchmark
+/brand
 /tool
 /.github
 /.claude

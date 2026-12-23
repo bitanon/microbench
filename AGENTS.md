@@ -105,6 +105,10 @@ read `plugins/dart/skills/<name>/SKILL.md` there, or in a sibling checkout at
   report, and `demo.gif`, a recording of the live panel that the README
   shows too. Their page is transparent, for light and dark themes. Capture
   them again when the output changes how it looks.
+- `brand/`: the logo, its small and light-page versions, and `social.png`,
+  the preview picture of links to the repository (uploaded by hand in the
+  repository settings). `brand/README.md` says which file is for what. The
+  README shows `brand/icon.png` by its full URL, since pub.dev needs one.
 - `test_integration/`: a package of its own that depends on microbench and
   calls every public API the way a user would (scripts, comparisons, suites,
   files, the runner), on the VM and as dart2js output on node. Keep it in
