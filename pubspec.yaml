@@ -15,6 +15,8 @@ topics:
   - testing
 
 screenshots:
+  - description: The microbench logo, a cyan micro sign holding an amber dot.
+    path: brand/icon.png
   - description: A run in the terminal, with the live progress panel and
       then the comparison table it prints.
     path: screenshots/demo.gif
