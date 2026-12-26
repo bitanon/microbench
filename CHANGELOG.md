@@ -1,3 +1,12 @@
+# 0.10.5
+
+A logo for the pub.dev page and the README; the code is unchanged.
+
+- 📝 **Documentation**
+  - The package has a logo, shown on pub.dev and at the top of the README.
+  - The README links to the website, guides, API reference and changelog
+    from its header.
+
 # 0.10.4
 
 Text and terminal tables compare every cell with the best of its column,
